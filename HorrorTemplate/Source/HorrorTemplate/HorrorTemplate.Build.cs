@@ -26,6 +26,7 @@ public class HorrorTemplate : ModuleRules
 
 		PublicIncludePaths.AddRange(new string[] {
 			"HorrorTemplate",
+			"HorrorTemplate/Interaction/Public",
 			"HorrorTemplate/Items/Public",
 			"HorrorTemplate/Player/Public",
 			"HorrorTemplate/Variant_Horror",

@@ -4,7 +4,10 @@
 
 #include "CoreMinimal.h"
 #include "ItemBase.h"
+#include "Engine/EngineTypes.h"
 #include "ItemEquippable.generated.h"
+
+class IInteractableInterface;
 
 /**
  *  Item that can be equipped into a hand slot, e.g. a flashlight.
@@ -50,4 +53,14 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category="Item|Equip")
 	virtual void UseItem();
+
+protected:
+
+	/**
+	 *  Traces from the owner's first person camera and returns what it hit, cast to
+	 *  IInteractableInterface, if the hit actor implements the interface (null otherwise).
+	 *  For items that act on something else when used, e.g. a frying pan placed into a
+	 *  stove that's in range and under the crosshair.
+	 */
+	IInteractableInterface* TraceForInteractable(float TraceDistance = 250.0f, TEnumAsByte<ECollisionChannel> TraceChannel = ECC_Visibility) const;
 };

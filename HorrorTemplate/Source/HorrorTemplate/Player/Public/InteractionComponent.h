@@ -9,6 +9,7 @@
 
 class AItemBase;
 class APawn;
+class APlayerController;
 class UCameraComponent;
 class UInventoryComponent;
 
@@ -78,6 +79,10 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<AItemBase> InspectedItem;
 
+	/** Actor under the crosshair that implements IInteractableInterface, if any. Mutually exclusive with FocusedItem */
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> FocusedInteractable;
+
 	/** True while inspecting an item */
 	bool bIsInspecting = false;
 
@@ -140,4 +145,7 @@ protected:
 
 	/** Returns the inventory on the owning player controller, or null */
 	UInventoryComponent* GetInventory() const;
+
+	/** Returns the player controller possessing the owning pawn, or null */
+	APlayerController* ResolveInteractingController() const;
 };

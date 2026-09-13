@@ -4,10 +4,12 @@
 #include "InteractionComponent.h"
 #include "ItemBase.h"
 #include "InventoryComponent.h"
+#include "InteractableInterface.h"
 #include "HorrorMainPlayerController.h"
 #include "HorrorTemplateCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "HorrorTemplate.h"
@@ -57,7 +59,15 @@ void UInteractionComponent::Interact()
 {
 	if (!bIsInspecting)
 	{
-		BeginInspect();
+		if (FocusedItem)
+		{
+			BeginInspect();
+		}
+		else if (IInteractableInterface* Interactable = Cast<IInteractableInterface>(FocusedInteractable))
+		{
+			Interactable->OnInteract(ResolveInteractingController());
+		}
+
 		return;
 	}
 
@@ -97,7 +107,9 @@ void UInteractionComponent::UpdateFocus()
 	FHitResult Hit;
 	World->LineTraceSingleByChannel(Hit, Start, End, TraceChannel, QueryParams);
 
-	AItemBase* HitItem = Cast<AItemBase>(Hit.GetActor());
+	AActor* HitActor = Hit.GetActor();
+
+	AItemBase* HitItem = Cast<AItemBase>(HitActor);
 
 	// only items the player can actually interact with get focused / highlighted
 	if (HitItem && !HitItem->CanBeInspected())
@@ -106,6 +118,11 @@ void UInteractionComponent::UpdateFocus()
 	}
 
 	SetFocusedItem(HitItem);
+
+	// generic world interactables (doors, levers, ...) share the same trace and Interact key,
+	// but only take over when the trace isn't already focused on a pickup-able item
+	IInteractableInterface* HitInteractable = HitItem ? nullptr : Cast<IInteractableInterface>(HitActor);
+	FocusedInteractable = HitInteractable ? HitActor : nullptr;
 }
 
 void UInteractionComponent::SetFocusedItem(AItemBase* NewItem)
@@ -264,6 +281,16 @@ UInventoryComponent* UInteractionComponent::GetInventory() const
 		{
 			return PlayerController->GetInventory();
 		}
+	}
+
+	return nullptr;
+}
+
+APlayerController* UInteractionComponent::ResolveInteractingController() const
+{
+	if (const APawn* OwnerPawn = Cast<APawn>(GetOwner()))
+	{
+		return Cast<APlayerController>(OwnerPawn->GetController());
 	}
 
 	return nullptr;
