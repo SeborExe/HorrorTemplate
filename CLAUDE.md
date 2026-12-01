@@ -152,6 +152,25 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   of the camera and `DoMove` / `DoJumpStart` / hand use are suppressed. Hand use goes
   through the controller's inventory (`UseHandItem`). `DoStartSprint` / `DoStopSprint` /
   `DoUseLeftHand` / `DoUseRightHand` are `BlueprintCallable` for touch UI.
+  `NotifyControllerChanged` binds to the new controller's inventory `OnEquippedChanged`
+  (unbinds the old one, also in `EndPlay`) and forwards every hand change to a
+  `UHorrorPlayerAnimInstance` on both meshes (first person + `GetMesh()`).
+- `UHorrorPlayerAnimInstance` (abstract `UAnimInstance`) — hand hold poses chosen by the
+  equipped item's `ItemTag` (exact match): `RightHandHoldPoses` / `LeftHandHoldPoses`
+  maps (tag → `UAnimSequenceBase`), exposed as `RightHandHoldPose` + `bHasRightHandPose`
+  (and Left). Pose selection is event driven via `SetHandItem` / `ClearHandItems`.
+  The body doesn't pitch with the view, so while a hold pose is active
+  `NativeUpdateAnimation` computes `HoldPoseAimRotation` (component space, from the
+  level view direction to `GetBaseAimRotation()`); it returns early otherwise.
+  A two-handed item uses the right-hand map. BP subclass `ABP_HorrorPlayer` (copy of
+  `ABP_Unarmed`, used by both pawn meshes): `Main States` → `Layered blend per bone`
+  (branch `upperarm_r`, mesh-space rotation, weight = `bHasRightHandPose`, pose from a
+  Sequence Evaluator bound to `RightHandHoldPose`) → `Transform (Modify) Bone`
+  (`upperarm_r`, rotation Add to Existing in component space = `HoldPoseAimRotation`)
+  → `DefaultSlot` → foot IK. The pose
+  snaps in/out (no blend time), like the item itself. Map entry:
+  `Item.Flashlight → MM_Flashlight_Hold` (a copy of `MF_Pistol_Idle_ADS`, placeholder).
+  Left-hand poses are not wired in the anim graph yet.
 - `AHorrorMainPlayerController` — registers `DefaultMappingContexts` at
   `InputMappingPriority`; **owns `UInventoryComponent`** so the inventory survives pawn
   death / respawn. `OnPossess`: creates the HUD (`HUDWidgetClass`, local players only)
@@ -262,6 +281,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   as `HUDWidgetClass` on the controller BP; gameplay tags for keys (e.g.
   `Item.Key.*`); a BP door subclass of `AInteractiveObject`.
 - No way to drop an item back into the world yet; no save/load of the inventory.
+- Hand hold poses: `MM_Flashlight_Hold` is a placeholder from the pistol ADS pose; no
+  equip / unequip animation or blend time; left-hand pose branch not in `ABP_HorrorPlayer`.
 
 **Template sample — Horror variant (`Variant_Horror/`)** — reference only
 

@@ -50,7 +50,18 @@ protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category="Hold Poses")
 	bool bHasLeftHandPose = false;
 
+	/**
+	 *  Component space rotation that pitches a held item's arm with the view (the body
+	 *  itself does not pitch). Added to upperarm_r by the Anim Blueprint. Identity while
+	 *  no hold pose is active
+	 */
+	UPROPERTY(Transient, BlueprintReadOnly, Category="Hold Poses")
+	FRotator HoldPoseAimRotation = FRotator::ZeroRotator;
+
 public:
+
+	/** Updates HoldPoseAimRotation from the pawn's aim while a hold pose is active */
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 
 	/** Updates the hold pose for a hand. Item is null when the hand is cleared. Hand == Any means a two handed item */
 	void SetHandItem(EItemEquipHand Hand, const AItemBase* Item);
