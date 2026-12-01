@@ -6,8 +6,10 @@
 #include "ItemEquippable.h"
 #include "HorrorTemplateCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "HorrorTemplate.h"
 
@@ -17,97 +19,367 @@ UInventoryComponent::UInventoryComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-bool UInventoryComponent::AddItem(TSubclassOf<AItemBase> ItemClass)
+void UInventoryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (!ItemClass)
+	// the inventory owns its items; don't leave hidden actors behind
+	for (AItemBase* Item : Items)
 	{
-		return false;
+		if (IsValid(Item))
+		{
+			Item->Destroy();
+		}
 	}
 
-	OwnedItems.Add(ItemClass);
+	Items.Empty();
+	EquippedRightItem = nullptr;
+	EquippedLeftItem = nullptr;
+	bTwoHandedEquipped = false;
+
+	Super::EndPlay(EndPlayReason);
+}
+
+// ---------------------------------------------------------------------------
+// Adding / removing
+// ---------------------------------------------------------------------------
+
+AItemBase* UInventoryComponent::AddItem(TSubclassOf<AItemBase> ItemClass)
+{
+	UWorld* World = GetWorld();
+
+	if (!ItemClass || !World)
+	{
+		return nullptr;
+	}
+
+	APawn* OwningPawn = GetOwningPawn();
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = OwningPawn;
+	SpawnParams.Instigator = OwningPawn;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	const FTransform SpawnTransform = OwningPawn ? OwningPawn->GetActorTransform() : FTransform::Identity;
+
+	AItemBase* NewItem = World->SpawnActor<AItemBase>(ItemClass, SpawnTransform, SpawnParams);
+	if (!NewItem)
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("AddItem: failed to spawn '%s'"), *GetNameSafe(*ItemClass));
+		return nullptr;
+	}
+
+	AItemBase* HeldItem = AddItemActor(NewItem);
+	if (!HeldItem)
+	{
+		// not accepted (e.g. not pickup-able) - don't leave the spawned actor lying around
+		NewItem->Destroy();
+	}
+
+	return HeldItem;
+}
+
+AItemBase* UInventoryComponent::AddItemActor(AItemBase* Item)
+{
+	UWorld* World = GetWorld();
+
+	if (!IsValid(Item) || !World)
+	{
+		return nullptr;
+	}
+
+	if (Items.Contains(Item))
+	{
+		return Item;
+	}
+
+	if (!Item->CanBePickedUp())
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("AddItemActor: '%s' cannot be picked up"), *GetNameSafe(Item));
+		return nullptr;
+	}
+
+	// put it away first: this detaches it from the inspection camera and stops any running behaviour
+	StashItem(Item);
+
+	// a streamed level / World Partition cell destroys its actors when it unloads
+	if (Item->GetLevel() != World->PersistentLevel)
+	{
+		Item = MoveToPersistentLevel(Item);
+
+		if (!Item)
+		{
+			return nullptr;
+		}
+	}
+
+	Item->SetOwner(GetOwningPawn());
+	Items.Add(Item);
+
 	OnInventoryChanged.Broadcast();
-	return true;
+	return Item;
+}
+
+AItemBase* UInventoryComponent::MoveToPersistentLevel(AItemBase* Item)
+{
+	UWorld* World = GetWorld();
+
+	if (!Item || !World)
+	{
+		return nullptr;
+	}
+
+	// the template copies every UPROPERTY value, so state such as battery charge carries over
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Template = Item;
+	SpawnParams.Owner = GetOwningPawn();
+	SpawnParams.OverrideLevel = World->PersistentLevel;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	AItemBase* Copy = World->SpawnActor<AItemBase>(Item->GetClass(), Item->GetActorTransform(), SpawnParams);
+	if (!Copy)
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("AddItemActor: failed to move '%s' into the persistent level"), *GetNameSafe(Item));
+		return nullptr;
+	}
+
+	Item->Destroy();
+
+	// make sure the copy is in the same stashed state as the original
+	StashItem(Copy);
+
+	return Copy;
 }
 
 bool UInventoryComponent::RemoveItem(TSubclassOf<AItemBase> ItemClass)
 {
-	if (!ItemClass)
+	return RemoveItemActor(FindItemOfClass(ItemClass));
+}
+
+bool UInventoryComponent::RemoveItemActor(AItemBase* Item)
+{
+	if (!Item || !Items.Contains(Item))
 	{
 		return false;
 	}
 
-	const int32 RemoveIndex = OwnedItems.Find(ItemClass);
-	if (RemoveIndex == INDEX_NONE)
+	if (IsItemEquipped(Item))
 	{
-		return false;
+		// UnequipHand handles the two handed case (clears both slots)
+		UnequipHand(EquippedRightItem == Item ? EItemEquipHand::Right : EItemEquipHand::Left);
 	}
 
-	OwnedItems.RemoveAt(RemoveIndex);
-
-	// only unequip when the owner no longer has any copy of this item
-	if (!OwnedItems.Contains(ItemClass))
-	{
-		if (EquippedRightClass == ItemClass || EquippedLeftClass == ItemClass)
-		{
-			// UnequipHand handles the two handed case (clears both slots)
-			UnequipHand(EquippedRightClass == ItemClass ? EItemEquipHand::Right : EItemEquipHand::Left);
-		}
-	}
+	Items.Remove(Item);
+	Item->Destroy();
 
 	OnInventoryChanged.Broadcast();
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+
 bool UInventoryComponent::HasItem(TSubclassOf<AItemBase> ItemClass) const
 {
-	return ItemClass && OwnedItems.Contains(ItemClass);
+	return FindItemOfClass(ItemClass) != nullptr;
 }
+
+bool UInventoryComponent::HasItemWithTag(FGameplayTag Tag) const
+{
+	return FindItemWithTag(Tag) != nullptr;
+}
+
+AItemBase* UInventoryComponent::FindItemWithTag(FGameplayTag Tag) const
+{
+	if (!Tag.IsValid())
+	{
+		return nullptr;
+	}
+
+	AItemBase* EquippedMatch = nullptr;
+
+	for (AItemBase* Item : Items)
+	{
+		if (!IsValid(Item) || !Item->GetItemTag().MatchesTagExact(Tag))
+		{
+			continue;
+		}
+
+		if (!IsItemEquipped(Item))
+		{
+			return Item;
+		}
+
+		if (!EquippedMatch)
+		{
+			EquippedMatch = Item;
+		}
+	}
+
+	return EquippedMatch;
+}
+
+AItemBase* UInventoryComponent::FindItemOfClass(TSubclassOf<AItemBase> ItemClass, bool bStashedOnly) const
+{
+	if (!ItemClass)
+	{
+		return nullptr;
+	}
+
+	AItemBase* EquippedMatch = nullptr;
+
+	for (AItemBase* Item : Items)
+	{
+		if (!IsValid(Item) || Item->GetClass() != ItemClass)
+		{
+			continue;
+		}
+
+		if (!IsItemEquipped(Item))
+		{
+			return Item;
+		}
+
+		if (!EquippedMatch)
+		{
+			EquippedMatch = Item;
+		}
+	}
+
+	return bStashedOnly ? nullptr : EquippedMatch;
+}
+
+TArray<TSubclassOf<AItemBase>> UInventoryComponent::GetOwnedItems() const
+{
+	TArray<TSubclassOf<AItemBase>> Classes;
+	Classes.Reserve(Items.Num());
+
+	for (const AItemBase* Item : Items)
+	{
+		if (IsValid(Item))
+		{
+			Classes.Add(Item->GetClass());
+		}
+	}
+
+	return Classes;
+}
+
+TArray<AItemBase*> UInventoryComponent::GetItems() const
+{
+	TArray<AItemBase*> Result;
+	Result.Reserve(Items.Num());
+
+	for (AItemBase* Item : Items)
+	{
+		if (IsValid(Item))
+		{
+			Result.Add(Item);
+		}
+	}
+
+	return Result;
+}
+
+AItemBase* UInventoryComponent::GetEquippedItem(EItemEquipHand Hand) const
+{
+	switch (Hand)
+	{
+	case EItemEquipHand::Right:
+		return EquippedRightItem;
+
+	case EItemEquipHand::Left:
+		return EquippedLeftItem;
+
+	default:
+		return EquippedRightItem ? EquippedRightItem.Get() : EquippedLeftItem.Get();
+	}
+}
+
+bool UInventoryComponent::IsHandOccupied(EItemEquipHand Hand) const
+{
+	switch (Hand)
+	{
+	case EItemEquipHand::Right:
+		return EquippedRightItem != nullptr;
+
+	case EItemEquipHand::Left:
+		return EquippedLeftItem != nullptr;
+
+	default:
+		return EquippedRightItem != nullptr || EquippedLeftItem != nullptr;
+	}
+}
+
+bool UInventoryComponent::IsItemEquipped(const AItemBase* Item) const
+{
+	return Item && (EquippedRightItem.Get() == Item || EquippedLeftItem.Get() == Item);
+}
+
+// ---------------------------------------------------------------------------
+// Equipping
+// ---------------------------------------------------------------------------
 
 bool UInventoryComponent::EquipToHand(TSubclassOf<AItemBase> ItemClass, EItemEquipHand Hand)
 {
-	if (!ItemClass || !HasItem(ItemClass))
+	AItemBase* Item = FindItemOfClass(ItemClass);
+	if (!Item)
 	{
-		UE_LOG(LogHorrorTemplate, Warning, TEXT("EquipToHand: item is null or not owned"));
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("EquipToHand: no '%s' in the inventory"), *GetNameSafe(*ItemClass));
 		return false;
 	}
 
-	if (const AItemBase* DefaultItem = ItemClass.GetDefaultObject())
+	return EquipItemActor(Item, Hand);
+}
+
+bool UInventoryComponent::EquipItemActor(AItemBase* Item, EItemEquipHand Hand)
+{
+	if (!IsValid(Item) || !Items.Contains(Item))
 	{
-		if (!DefaultItem->CanBeEquipped())
-		{
-			UE_LOG(LogHorrorTemplate, Warning, TEXT("EquipToHand: '%s' is not equippable"), *GetNameSafe(*ItemClass));
-			return false;
-		}
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("EquipItemActor: item is null or not held"));
+		return false;
 	}
 
-	bool bTwoHanded = false;
-	EItemEquipHand AllowedHand = EItemEquipHand::Any;
-	GetItemDefaults(ItemClass, bTwoHanded, AllowedHand);
+	if (!Item->CanBeEquipped())
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("EquipItemActor: '%s' is not equippable"), *GetNameSafe(Item));
+		return false;
+	}
 
-	// two handed: ignore the requested hand, take both slots with a single instance
-	if (bTwoHanded)
+	// check up front so a missing pawn doesn't empty the player's hands for nothing
+	if (!GetAttachMesh())
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("EquipItemActor: no first person mesh to attach '%s' to"), *GetNameSafe(Item));
+		return false;
+	}
+
+	// moving an item that's already in a hand: take it out of that hand first
+	if (IsItemEquipped(Item))
+	{
+		UnequipHand(EquippedRightItem == Item ? EItemEquipHand::Right : EItemEquipHand::Left);
+	}
+
+	// two handed: ignore the requested hand, take both slots with the one actor
+	if (Item->RequiresBothHands())
 	{
 		UnequipAll();
 
-		AItemBase* SpawnedItem = SpawnAndAttach(ItemClass, ResolveAttachSocket(ItemClass, EItemEquipHand::Right));
-		if (!SpawnedItem)
+		if (!AttachToHand(Item, ResolveAttachSocket(Item, EItemEquipHand::Right)))
 		{
+			StashItem(Item);
 			return false;
 		}
 
-		EquippedRightClass = ItemClass;
-		EquippedLeftClass = ItemClass;
-		EquippedRightActor = SpawnedItem;
-		EquippedLeftActor = nullptr;
+		EquippedRightItem = Item;
+		EquippedLeftItem = Item;
 		bTwoHandedEquipped = true;
 
-		OnEquippedChanged.Broadcast(EItemEquipHand::Right, SpawnedItem);
-		OnEquippedChanged.Broadcast(EItemEquipHand::Left, SpawnedItem);
+		FinishEquip(Item, EItemEquipHand::Any);
 		return true;
 	}
 
 	// one handed: resolve which hand to use
 	EItemEquipHand TargetHand = Hand;
+	const EItemEquipHand AllowedHand = Item->GetEquipHand();
 
 	if (AllowedHand == EItemEquipHand::Left || AllowedHand == EItemEquipHand::Right)
 	{
@@ -122,78 +394,63 @@ bool UInventoryComponent::EquipToHand(TSubclassOf<AItemBase> ItemClass, EItemEqu
 			: EItemEquipHand::Right;
 	}
 
-	if (TargetHand != EItemEquipHand::Left && TargetHand != EItemEquipHand::Right)
-	{
-		return false;
-	}
-
 	// free the target hand (also clears a two handed item spanning both slots)
 	UnequipHand(TargetHand);
 
-	AItemBase* SpawnedItem = SpawnAndAttach(ItemClass, ResolveAttachSocket(ItemClass, TargetHand));
-	if (!SpawnedItem)
+	if (!AttachToHand(Item, ResolveAttachSocket(Item, TargetHand)))
 	{
+		StashItem(Item);
 		return false;
 	}
 
 	if (TargetHand == EItemEquipHand::Right)
 	{
-		EquippedRightClass = ItemClass;
-		EquippedRightActor = SpawnedItem;
+		EquippedRightItem = Item;
 	}
 	else
 	{
-		EquippedLeftClass = ItemClass;
-		EquippedLeftActor = SpawnedItem;
+		EquippedLeftItem = Item;
 	}
 
-	OnEquippedChanged.Broadcast(TargetHand, SpawnedItem);
+	FinishEquip(Item, TargetHand);
 	return true;
 }
 
 bool UInventoryComponent::AutoEquip(TSubclassOf<AItemBase> ItemClass)
 {
-	if (!ItemClass)
+	return AutoEquipItemActor(FindItemOfClass(ItemClass, true));
+}
+
+bool UInventoryComponent::AutoEquipItemActor(AItemBase* Item)
+{
+	if (!IsValid(Item) || !Items.Contains(Item) || IsItemEquipped(Item) || !Item->CanBeEquipped())
 	{
 		return false;
 	}
-
-	const AItemBase* DefaultItem = ItemClass.GetDefaultObject();
-	if (!DefaultItem || !DefaultItem->CanBeEquipped())
-	{
-		return false;
-	}
-
-	const FItemData& Data = DefaultItem->GetItemData();
 
 	// two handed only auto equips when both hands are empty
-	if (Data.bRequiresBothHands)
+	if (Item->RequiresBothHands())
 	{
-		if (IsHandOccupied(EItemEquipHand::Right) || IsHandOccupied(EItemEquipHand::Left))
-		{
-			return false;
-		}
-
-		return EquipToHand(ItemClass, EItemEquipHand::Any);
+		return !IsHandOccupied(EItemEquipHand::Any) && EquipItemActor(Item, EItemEquipHand::Any);
 	}
 
 	// one handed: only auto equip if the hand it wants is free
-	switch (Data.EquipHand)
+	switch (Item->GetEquipHand())
 	{
 	case EItemEquipHand::Right:
-		return !IsHandOccupied(EItemEquipHand::Right) && EquipToHand(ItemClass, EItemEquipHand::Right);
+		return !IsHandOccupied(EItemEquipHand::Right) && EquipItemActor(Item, EItemEquipHand::Right);
 
 	case EItemEquipHand::Left:
-		return !IsHandOccupied(EItemEquipHand::Left) && EquipToHand(ItemClass, EItemEquipHand::Left);
+		return !IsHandOccupied(EItemEquipHand::Left) && EquipItemActor(Item, EItemEquipHand::Left);
 
 	default: // Any: prefer the right hand, then the left
 		if (!IsHandOccupied(EItemEquipHand::Right))
 		{
-			return EquipToHand(ItemClass, EItemEquipHand::Right);
+			return EquipItemActor(Item, EItemEquipHand::Right);
 		}
 		if (!IsHandOccupied(EItemEquipHand::Left))
 		{
-			return EquipToHand(ItemClass, EItemEquipHand::Left);
+			return EquipItemActor(Item, EItemEquipHand::Left);
 		}
 		return false;
 	}
@@ -201,21 +458,21 @@ bool UInventoryComponent::AutoEquip(TSubclassOf<AItemBase> ItemClass)
 
 void UInventoryComponent::UseHandItem(EItemEquipHand Hand)
 {
+	// a two handed item answers to Left (LMB) only
+	if (bTwoHandedEquipped && Hand != EItemEquipHand::Left)
+	{
+		return;
+	}
+
 	AItemBase* Item = nullptr;
 
-	if (bTwoHandedEquipped)
+	if (Hand == EItemEquipHand::Left)
 	{
-		// single instance lives in the right hand slot; only Left activates it
-		if (Hand != EItemEquipHand::Left)
-		{
-			return;
-		}
-
-		Item = EquippedRightActor;
+		Item = EquippedLeftItem;
 	}
-	else
+	else if (Hand == EItemEquipHand::Right)
 	{
-		Item = GetEquippedItem(Hand);
+		Item = EquippedRightItem;
 	}
 
 	if (AItemEquippable* Equippable = Cast<AItemEquippable>(Item))
@@ -226,19 +483,24 @@ void UInventoryComponent::UseHandItem(EItemEquipHand Hand)
 
 void UInventoryComponent::UnequipHand(EItemEquipHand Hand)
 {
-	// a two handed item spans both slots, so any unequip drops the whole thing
+	// a two handed item spans both slots, so any unequip puts the whole thing away
 	if (bTwoHandedEquipped)
 	{
-		if (EquippedRightActor)
-		{
-			EquippedRightActor->Destroy();
-		}
+		AItemBase* Item = EquippedRightItem;
 
-		EquippedRightActor = nullptr;
-		EquippedLeftActor = nullptr;
-		EquippedRightClass = nullptr;
-		EquippedLeftClass = nullptr;
+		EquippedRightItem = nullptr;
+		EquippedLeftItem = nullptr;
 		bTwoHandedEquipped = false;
+
+		if (Item)
+		{
+			if (AItemEquippable* Equippable = Cast<AItemEquippable>(Item))
+			{
+				Equippable->OnUnequipped();
+			}
+
+			StashItem(Item);
+		}
 
 		OnEquippedChanged.Broadcast(EItemEquipHand::Right, nullptr);
 		OnEquippedChanged.Broadcast(EItemEquipHand::Left, nullptr);
@@ -258,30 +520,73 @@ void UInventoryComponent::UnequipHand(EItemEquipHand Hand)
 
 void UInventoryComponent::UnequipAll()
 {
-	if (bTwoHandedEquipped)
+	UnequipHand(EItemEquipHand::Any);
+}
+
+void UInventoryComponent::ClearHand(EItemEquipHand Hand)
+{
+	// Right / Left only; the two handed case is handled in UnequipHand
+	TObjectPtr<AItemBase>& Slot = (Hand == EItemEquipHand::Right) ? EquippedRightItem : EquippedLeftItem;
+
+	AItemBase* Item = Slot;
+	if (!Item)
 	{
-		// clears both slots
-		UnequipHand(EItemEquipHand::Right);
 		return;
 	}
 
-	ClearHand(EItemEquipHand::Right);
-	ClearHand(EItemEquipHand::Left);
+	Slot = nullptr;
+
+	if (AItemEquippable* Equippable = Cast<AItemEquippable>(Item))
+	{
+		Equippable->OnUnequipped();
+	}
+
+	StashItem(Item);
+
+	OnEquippedChanged.Broadcast(Hand, nullptr);
 }
+
+void UInventoryComponent::FinishEquip(AItemBase* Item, EItemEquipHand Hand)
+{
+	if (AItemEquippable* Equippable = Cast<AItemEquippable>(Item))
+	{
+		Equippable->OnEquipped(Hand);
+	}
+
+	if (Hand == EItemEquipHand::Any)
+	{
+		OnEquippedChanged.Broadcast(EItemEquipHand::Right, Item);
+		OnEquippedChanged.Broadcast(EItemEquipHand::Left, Item);
+	}
+	else
+	{
+		OnEquippedChanged.Broadcast(Hand, Item);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Pawn changes
+// ---------------------------------------------------------------------------
 
 void UInventoryComponent::HandlePawnChanged(APawn* NewPawn)
 {
-	// tear down visuals attached to the previous pawn, keep the class records
-	if (EquippedRightActor)
+	for (AItemBase* Item : Items)
 	{
-		EquippedRightActor->Destroy();
-		EquippedRightActor = nullptr;
+		if (IsValid(Item))
+		{
+			Item->SetOwner(NewPawn);
+		}
 	}
 
-	if (EquippedLeftActor)
+	// put the held items away with the old pawn; the hand slots are kept
+	if (EquippedRightItem)
 	{
-		EquippedLeftActor->Destroy();
-		EquippedLeftActor = nullptr;
+		StashItem(EquippedRightItem);
+	}
+
+	if (EquippedLeftItem && EquippedLeftItem != EquippedRightItem)
+	{
+		StashItem(EquippedLeftItem);
 	}
 
 	if (!NewPawn)
@@ -289,26 +594,51 @@ void UInventoryComponent::HandlePawnChanged(APawn* NewPawn)
 		return;
 	}
 
-	// rebuild the visuals from the surviving class records
-	if (bTwoHandedEquipped && EquippedRightClass)
+	// put them back in the new pawn's hands
+	if (bTwoHandedEquipped)
 	{
-		EquippedRightActor = SpawnAndAttach(EquippedRightClass, ResolveAttachSocket(EquippedRightClass, EItemEquipHand::Right));
-		OnEquippedChanged.Broadcast(EItemEquipHand::Right, EquippedRightActor);
-		OnEquippedChanged.Broadcast(EItemEquipHand::Left, EquippedRightActor);
+		AItemBase* Item = EquippedRightItem;
+
+		if (IsValid(Item) && AttachToHand(Item, ResolveAttachSocket(Item, EItemEquipHand::Right)))
+		{
+			FinishEquip(Item, EItemEquipHand::Any);
+		}
+		else
+		{
+			EquippedRightItem = nullptr;
+			EquippedLeftItem = nullptr;
+			bTwoHandedEquipped = false;
+
+			OnEquippedChanged.Broadcast(EItemEquipHand::Right, nullptr);
+			OnEquippedChanged.Broadcast(EItemEquipHand::Left, nullptr);
+		}
+
 		return;
 	}
 
-	if (EquippedRightClass)
+	ReattachHand(EItemEquipHand::Right);
+	ReattachHand(EItemEquipHand::Left);
+}
+
+void UInventoryComponent::ReattachHand(EItemEquipHand Hand)
+{
+	TObjectPtr<AItemBase>& Slot = (Hand == EItemEquipHand::Right) ? EquippedRightItem : EquippedLeftItem;
+
+	AItemBase* Item = Slot;
+	if (!Item)
 	{
-		EquippedRightActor = SpawnAndAttach(EquippedRightClass, ResolveAttachSocket(EquippedRightClass, EItemEquipHand::Right));
-		OnEquippedChanged.Broadcast(EItemEquipHand::Right, EquippedRightActor);
+		return;
 	}
 
-	if (EquippedLeftClass)
+	if (IsValid(Item) && AttachToHand(Item, ResolveAttachSocket(Item, Hand)))
 	{
-		EquippedLeftActor = SpawnAndAttach(EquippedLeftClass, ResolveAttachSocket(EquippedLeftClass, EItemEquipHand::Left));
-		OnEquippedChanged.Broadcast(EItemEquipHand::Left, EquippedLeftActor);
+		FinishEquip(Item, Hand);
+		return;
 	}
+
+	// the new pawn can't hold it - leave it stashed
+	Slot = nullptr;
+	OnEquippedChanged.Broadcast(Hand, nullptr);
 }
 
 void UInventoryComponent::NotifyInspectionStarted(AItemBase* Item)
@@ -321,50 +651,24 @@ void UInventoryComponent::NotifyInspectionEnded()
 	OnInspectionEnded.Broadcast();
 }
 
-AItemBase* UInventoryComponent::GetEquippedItem(EItemEquipHand Hand) const
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+APawn* UInventoryComponent::GetOwningPawn() const
 {
-	switch (Hand)
+	// the component lives on the controller; the items belong to the possessed pawn
+	if (const AController* OwningController = Cast<AController>(GetOwner()))
 	{
-	case EItemEquipHand::Right:
-		return EquippedRightActor;
-
-	case EItemEquipHand::Left:
-		return EquippedLeftActor;
-
-	default:
-		return EquippedRightActor ? EquippedRightActor : EquippedLeftActor;
+		return OwningController->GetPawn();
 	}
-}
 
-bool UInventoryComponent::IsHandOccupied(EItemEquipHand Hand) const
-{
-	switch (Hand)
-	{
-	case EItemEquipHand::Right:
-		return EquippedRightClass != nullptr;
-
-	case EItemEquipHand::Left:
-		return EquippedLeftClass != nullptr;
-
-	default:
-		return EquippedRightClass != nullptr || EquippedLeftClass != nullptr;
-	}
+	return Cast<APawn>(GetOwner());
 }
 
 USkeletalMeshComponent* UInventoryComponent::GetAttachMesh() const
 {
-	// the component lives on the controller; the hand sockets are on the possessed pawn
-	APawn* ControlledPawn = nullptr;
-	if (const AController* OwningController = Cast<AController>(GetOwner()))
-	{
-		ControlledPawn = OwningController->GetPawn();
-	}
-	else
-	{
-		ControlledPawn = Cast<APawn>(GetOwner());
-	}
-
-	if (const AHorrorTemplateCharacter* Character = Cast<AHorrorTemplateCharacter>(ControlledPawn))
+	if (const AHorrorTemplateCharacter* Character = Cast<AHorrorTemplateCharacter>(GetOwningPawn()))
 	{
 		return Character->GetFirstPersonMesh();
 	}
@@ -372,32 +676,10 @@ USkeletalMeshComponent* UInventoryComponent::GetAttachMesh() const
 	return nullptr;
 }
 
-bool UInventoryComponent::GetItemDefaults(TSubclassOf<AItemBase> ItemClass, bool& bOutTwoHanded, EItemEquipHand& OutHand)
-{
-	bOutTwoHanded = false;
-	OutHand = EItemEquipHand::Any;
-
-	if (!ItemClass)
-	{
-		return false;
-	}
-
-	const AItemBase* DefaultItem = ItemClass.GetDefaultObject();
-	if (!DefaultItem)
-	{
-		return false;
-	}
-
-	const FItemData& Data = DefaultItem->GetItemData();
-	bOutTwoHanded = Data.bRequiresBothHands;
-	OutHand = Data.EquipHand;
-	return true;
-}
-
-FName UInventoryComponent::ResolveAttachSocket(TSubclassOf<AItemBase> ItemClass, EItemEquipHand Hand) const
+FName UInventoryComponent::ResolveAttachSocket(const AItemBase* Item, EItemEquipHand Hand) const
 {
 	// item defined socket wins, so designers control exactly how it sits in the hand
-	if (const AItemEquippable* Equippable = Cast<AItemEquippable>(ItemClass.GetDefaultObject()))
+	if (const AItemEquippable* Equippable = Cast<AItemEquippable>(Item))
 	{
 		if (!Equippable->GetSocketName().IsNone())
 		{
@@ -408,66 +690,56 @@ FName UInventoryComponent::ResolveAttachSocket(TSubclassOf<AItemBase> ItemClass,
 	return (Hand == EItemEquipHand::Left) ? LeftHandSocketName : RightHandSocketName;
 }
 
-AItemBase* UInventoryComponent::SpawnAndAttach(TSubclassOf<AItemBase> ItemClass, FName SocketName)
+void UInventoryComponent::StashItem(AItemBase* Item)
 {
-	USkeletalMeshComponent* AttachMesh = GetAttachMesh();
-	UWorld* World = GetWorld();
-
-	if (!ItemClass || !AttachMesh || !World)
+	if (!IsValid(Item))
 	{
-		UE_LOG(LogHorrorTemplate, Warning, TEXT("SpawnAndAttach: missing item class, attach mesh or world"));
-		return nullptr;
+		return;
 	}
 
-	APawn* OwningPawn = Cast<APawn>(AttachMesh->GetOwner());
+	Item->Unhighlight();
+	Item->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = OwningPawn;
-	SpawnParams.Instigator = OwningPawn;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	AItemBase* SpawnedItem = World->SpawnActor<AItemBase>(ItemClass, AttachMesh->GetSocketTransform(SocketName), SpawnParams);
-	if (!SpawnedItem)
+	// a simulating mesh with collision off would fall out of the world while hidden
+	if (UStaticMeshComponent* ItemMesh = Item->GetMesh())
 	{
-		return nullptr;
+		ItemMesh->SetSimulatePhysics(false);
 	}
 
-	// held items don't collide with the world; per item attach transform / collision
-	// policy comes with the AItemBase extension
-	SpawnedItem->SetActorEnableCollision(false);
+	Item->SetActorEnableCollision(false);
+	Item->SetActorHiddenInGame(true);
 
-	const FAttachmentTransformRules AttachmentRule(EAttachmentRule::SnapToTarget, false);
-	SpawnedItem->AttachToComponent(AttachMesh, AttachmentRule, SocketName);
-
-	// equippables define how big they sit in the hand
-	if (const AItemEquippable* Equippable = Cast<AItemEquippable>(ItemClass.GetDefaultObject()))
-	{
-		SpawnedItem->SetActorRelativeScale3D(Equippable->GetHandScale());
-	}
-
-	return SpawnedItem;
+	Item->OnStashed();
 }
 
-void UInventoryComponent::ClearHand(EItemEquipHand Hand)
+bool UInventoryComponent::AttachToHand(AItemBase* Item, FName SocketName)
 {
-	// Right / Left only; the two handed case is handled in UnequipHand
-	const bool bRight = (Hand == EItemEquipHand::Right);
+	USkeletalMeshComponent* AttachMesh = GetAttachMesh();
 
-	TObjectPtr<AItemBase>& SlotActor = bRight ? EquippedRightActor : EquippedLeftActor;
-	TSubclassOf<AItemBase>& SlotClass = bRight ? EquippedRightClass : EquippedLeftClass;
-
-	const bool bWasOccupied = (SlotActor != nullptr) || (SlotClass != nullptr);
-
-	if (SlotActor)
+	if (!IsValid(Item) || !AttachMesh)
 	{
-		SlotActor->Destroy();
+		return false;
 	}
 
-	SlotActor = nullptr;
-	SlotClass = nullptr;
+	Item->SetOwner(AttachMesh->GetOwner());
 
-	if (bWasOccupied)
+	if (UStaticMeshComponent* ItemMesh = Item->GetMesh())
 	{
-		OnEquippedChanged.Broadcast(Hand, nullptr);
+		ItemMesh->SetSimulatePhysics(false);
 	}
+
+	// held items don't collide with the world
+	Item->SetActorEnableCollision(false);
+
+	const FAttachmentTransformRules AttachmentRule(EAttachmentRule::SnapToTarget, false);
+	Item->AttachToComponent(AttachMesh, AttachmentRule, SocketName);
+
+	// equippables define how big they sit in the hand
+	if (const AItemEquippable* Equippable = Cast<AItemEquippable>(Item))
+	{
+		Item->SetActorRelativeScale3D(Equippable->GetHandScale());
+	}
+
+	Item->SetActorHiddenInGame(false);
+	return true;
 }

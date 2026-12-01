@@ -1,0 +1,122 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+
+#include "HorrorHUDWidget.h"
+#include "InventoryComponent.h"
+#include "InteractionComponent.h"
+#include "InteractableInterface.h"
+#include "ItemBase.h"
+
+void UHorrorHUDWidget::SetupInventory(UInventoryComponent* InInventory)
+{
+	if (Inventory == InInventory)
+	{
+		return;
+	}
+
+	if (Inventory)
+	{
+		Inventory->OnInventoryChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleInventoryChanged);
+		Inventory->OnEquippedChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleEquippedChanged);
+	}
+
+	Inventory = InInventory;
+
+	if (Inventory)
+	{
+		Inventory->OnInventoryChanged.AddDynamic(this, &UHorrorHUDWidget::HandleInventoryChanged);
+		Inventory->OnEquippedChanged.AddDynamic(this, &UHorrorHUDWidget::HandleEquippedChanged);
+
+		// push the current state so the widget starts in sync
+		HandleInventoryChanged();
+		HandleEquippedChanged(EItemEquipHand::Right, Inventory->GetEquippedItem(EItemEquipHand::Right));
+		HandleEquippedChanged(EItemEquipHand::Left, Inventory->GetEquippedItem(EItemEquipHand::Left));
+	}
+}
+
+void UHorrorHUDWidget::SetupInteraction(UInteractionComponent* InInteraction)
+{
+	if (Interaction == InInteraction)
+	{
+		return;
+	}
+
+	if (Interaction)
+	{
+		Interaction->OnFocusedItemChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleFocusedItemChanged);
+		Interaction->OnFocusedInteractableChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleFocusedInteractableChanged);
+		Interaction->OnInspectStateChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleInspectStateChanged);
+	}
+
+	Interaction = InInteraction;
+
+	if (Interaction)
+	{
+		Interaction->OnFocusedItemChanged.AddDynamic(this, &UHorrorHUDWidget::HandleFocusedItemChanged);
+		Interaction->OnFocusedInteractableChanged.AddDynamic(this, &UHorrorHUDWidget::HandleFocusedInteractableChanged);
+		Interaction->OnInspectStateChanged.AddDynamic(this, &UHorrorHUDWidget::HandleInspectStateChanged);
+	}
+
+	RefreshPrompt();
+}
+
+void UHorrorHUDWidget::NativeDestruct()
+{
+	SetupInteraction(nullptr);
+	SetupInventory(nullptr);
+
+	Super::NativeDestruct();
+}
+
+void UHorrorHUDWidget::RefreshPrompt()
+{
+	if (!Interaction || Interaction->IsInspecting())
+	{
+		BP_InteractionPromptChanged(false, FText::GetEmpty(), false);
+		return;
+	}
+
+	if (const AItemBase* Item = Interaction->GetFocusedItem())
+	{
+		BP_InteractionPromptChanged(true, Item->GetDisplayName(), true);
+		return;
+	}
+
+	AActor* Interactable = Interaction->GetFocusedInteractable();
+	if (IsValid(Interactable))
+	{
+		BP_InteractionPromptChanged(true, IInteractableInterface::Execute_GetInteractionText(Interactable), false);
+		return;
+	}
+
+	BP_InteractionPromptChanged(false, FText::GetEmpty(), false);
+}
+
+void UHorrorHUDWidget::HandleFocusedItemChanged(AItemBase* Item)
+{
+	RefreshPrompt();
+}
+
+void UHorrorHUDWidget::HandleFocusedInteractableChanged(AActor* Interactable)
+{
+	RefreshPrompt();
+}
+
+void UHorrorHUDWidget::HandleInspectStateChanged(bool bInspecting)
+{
+	AItemBase* Item = (bInspecting && Interaction) ? Interaction->GetInspectedItem() : nullptr;
+
+	BP_InspectionChanged(bInspecting, Item, Item && Item->CanBePickedUp());
+
+	RefreshPrompt();
+}
+
+void UHorrorHUDWidget::HandleInventoryChanged()
+{
+	BP_InventoryChanged(Inventory ? Inventory->GetItems() : TArray<AItemBase*>());
+}
+
+void UHorrorHUDWidget::HandleEquippedChanged(EItemEquipHand Hand, AItemBase* Item)
+{
+	BP_EquippedChanged(Hand, Item);
+}

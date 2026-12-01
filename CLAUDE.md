@@ -15,9 +15,21 @@ Repository root is one level above the Unreal project.
     ├── Content/                  <- binary assets, do not edit
     └── Source/
         ├── HorrorTemplate/       <- primary game module
+        │   ├── *.h/.cpp          <- shared FP framework (template)
+        │   ├── Interaction/      <- OWN: world interactables (Public/ + Private/)
+        │   ├── Items/            <- OWN: item hierarchy + inventory (Public/ + Private/)
+        │   ├── Player/           <- OWN: horror player pawn, controller, interaction
+        │   ├── UI/               <- OWN: HUD widget base class
+        │   ├── Variant_Horror/   <- template sample (reference only)
+        │   └── Variant_Shooter/  <- template sample (reference only)
         ├── HorrorTemplate.Target.cs
         └── HorrorTemplateEditor.Target.cs
 ```
+
+`Interaction/`, `Items/`, `Player/` and `UI/` are the actual game being built. `Variant_Horror/`
+and `Variant_Shooter/` are untouched Epic template code kept for reference. New game
+code goes into the OWN folders (or new sibling folders with the same `Public/` +
+`Private/` split, added to `PublicIncludePaths` in `HorrorTemplate.Build.cs`).
 
 Absolute paths on this machine:
 
@@ -37,8 +49,10 @@ Plugins in use (from `HorrorTemplate/HorrorTemplate.uproject`):
 
 The primary module additionally links Enhanced Input, `AIModule` (AI perception, EQS,
 navigation) and `UMG`/`Slate` — see `Source/HorrorTemplate/HorrorTemplate.Build.cs`
-(`EnhancedInput`, `AIModule`, `StateTreeModule`, `GameplayStateTreeModule`, `UMG`,
-`Slate`). The `.uproject` also names `Engine`, `AIModule` and `UMG` as additional
+(`EnhancedInput`, `AIModule`, `StateTreeModule`, `GameplayStateTreeModule`,
+`GameplayTags`, `UMG`, `Slate`). `GameplayTags` is used for `AItemBase::ItemTag`. Every
+source folder is listed in `PublicIncludePaths`, so includes are by bare file name
+(`#include "ItemBase.h"`). The `.uproject` also names `Engine`, `AIModule` and `UMG` as additional
 module dependencies. These are engine features rather than separately toggled plugins.
 
 ## Hard rules
@@ -46,14 +60,24 @@ module dependencies. These are engine features rather than separately toggled pl
 1. **Never guess engine API.** Before using any UE type, function or macro, grep
    `C:\Program Files\Epic Games\UE_5.8\Engine\Source` and confirm the exact signature.
    My training data predates UE 5.8 — anything I "remember" about 5.8 APIs may be wrong.
-2. **Never edit `.uasset` or `.umap`.** They are binary. If a change belongs in a
-   Blueprint, describe the node changes so I can apply them in the editor, or propose
-   moving the logic to C++.
+2. **Never edit `.uasset` / `.umap` files directly** (no text tools, no scripts writing
+   their bytes) — they are binary. **Changing assets through the running editor is
+   allowed and preferred:** use the unreal-mcp tools to spawn / move / duplicate actors,
+   prototype levels, create or edit Blueprints, materials, widgets, set properties and
+   run Live Coding; the editor saves the assets. For editor work:
+   - small, clearly requested changes: just do them;
+   - larger changes (many actors, a level layout, restructuring a Blueprint): give the
+     plan in a few lines and wait for my OK, and remind me to commit first — binary
+     assets can't be diffed or merged;
+   - when done, save the changed assets and list them (asset paths);
+   - if the MCP connection to the editor is not available, say so, then fall back to
+     describing the clicks or writing an editor Python script.
 3. **Never launch or close the Unreal Editor without asking.**
 4. **Ask before touching `Config/*.ini`.** Renderer and scalability settings there
    affect every performance measurement.
 5. Ignore entirely: `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`,
-   `Content/`, `.idea/`.
+   `.idea/`. Don't read or grep the files in `Content/` — inspect and change assets
+   through the editor (MCP) instead.
 
 ## Build and test
 
@@ -91,7 +115,9 @@ tell me to close the editor rather than killing the process yourself.
 
 ## C++ / Blueprint split
 
-The project is the Unreal "First Person" sample with two variants (Horror, Shooter).
+The project started as the Unreal "First Person" sample with two variants (Horror,
+Shooter); the game's own systems (items, inventory, interaction, player) are built on
+top of the shared framework in `Interaction/`, `Items/`, `Player/` and `UI/`.
 **Every gameplay system currently lives in C++**, each as an `abstract` class; Blueprints
 only subclass them to supply assets — meshes, `UInputAction` / `UInputMappingContext`,
 montages, anim instances — plus data tables, StateTree assets, AI perception config,
@@ -116,7 +142,128 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `AHorrorTemplateGameMode` — minimal `AGameModeBase`.
 - `HorrorTemplate.h/.cpp` — module bootstrap and the `LogHorrorTemplate` log category.
 
-**Horror variant (`Variant_Horror/`)**
+**Game core — player (`Player/`)** — this is the game's real player setup
+
+- `AHorrorPlayerPawn` (`: AHorrorTemplateCharacter`) — the game's FP pawn. Tick off.
+  Hold-to-sprint (`WalkSpeed` 150 / `SprintSpeed` 400 cm/s, no stamina — unlike the
+  template's `AHorrorCharacter`). Owns `UInteractionComponent`. Input actions:
+  `SprintAction`, `InteractAction` (E), `CancelAction` (Esc), `UseLeftAction` (LMB),
+  `UseRightAction` (RMB). While inspecting, `DoAim` rotates the inspected item instead
+  of the camera and `DoMove` / `DoJumpStart` / hand use are suppressed. Hand use goes
+  through the controller's inventory (`UseHandItem`). `DoStartSprint` / `DoStopSprint` /
+  `DoUseLeftHand` / `DoUseRightHand` are `BlueprintCallable` for touch UI.
+- `AHorrorMainPlayerController` — registers `DefaultMappingContexts` at
+  `InputMappingPriority`; **owns `UInventoryComponent`** so the inventory survives pawn
+  death / respawn. `OnPossess`: creates the HUD (`HUDWidgetClass`, local players only)
+  and binds it to the inventory + the pawn's interaction component, *then* calls
+  `Inventory->HandlePawnChanged()`. `OnUnPossess`: hands items off and unbinds the HUD.
+- `UInteractionComponent` (on the pawn) — focus line trace from the FP camera on a
+  **timer** (`FocusCheckInterval` 0.05 s, `TraceDistance` 250 cm, `ECC_Visibility`).
+  An `AItemBase` with `CanBeInspected()` under the crosshair is highlighted; otherwise
+  an actor implementing `IInteractableInterface` (C++ or BP, tested with
+  `Implements<>`) becomes `FocusedInteractable` and is highlighted through
+  `Execute_SetInteractionHighlight`. `Interact()` flow: focused item → `BeginInspect`
+  (attach to camera at `InspectDistance`; collision, physics and transform saved and
+  turned off); interact again → `ConfirmPickup` if `CanBePickedUp()` (hands **the actor
+  itself** to `Inventory->AddItemActor`, then `AutoEquipItemActor`; puts it back if
+  there's no inventory); `CancelInspect()` restores it. Focused interactable →
+  `Execute_OnInteract(PlayerController)`. Delegates: `OnFocusedItemChanged`,
+  `OnFocusedInteractableChanged` (also re-fired after each use so prompts refresh),
+  `OnInspectStateChanged`; also forwards to the inventory's inspection delegates.
+
+**Game core — items (`Items/`)**
+
+- `ItemTypes.h` — `EItemEquipHand` (Any / Left / Right) and `FItemData` (DisplayName,
+  soft `Icon`, `bRequiresBothHands`, `EquipHand`).
+- `AItemBase` (abstract, tick off) — `TObjectPtr` static mesh root, `FItemData`,
+  `FGameplayTag ItemTag` (matched exactly by locks), outline highlight via Custom Depth
+  (`HighlightStencilValue`, read by an outline post-process material),
+  `BP_OnHighlightChanged`. Constructor takes `FObjectInitializer` and the whole item
+  chain forwards it (`AItemBase` → `AItemEquippable` → `ALightItem` → `AFlashlightItem`),
+  so subobject class overrides are explicit. Virtual `OnStashed()` (+ `BP_OnStashed`) is
+  called whenever the inventory puts the item away out of sight. Capability virtuals
+  `CanBeInspected` / `CanBePickedUp` / `CanBeEquipped` define the item kind:
+  - `AItemEquippable` — inspect + pick up + equip. `SocketName` (None → inventory's hand
+    socket), `HandScale`, virtual `UseItem()`, `OnEquipped(Hand)` / `OnUnequipped()`
+    (+ BP events; Hand = Any for a two-handed item), helper `TraceForInteractable()`
+    returning the `AActor*` under the crosshair that implements the interface.
+  - `AItemUsable` — inspect + pick up (e.g. key). No code of its own: a key is an
+    `AItemUsable` Blueprint with an `ItemTag` that a lock's `RequiredItemTag` matches.
+  - `AItemInspectable` — inspect only (view-only prop).
+- `ALightItem` (`: AItemEquippable`) — carryable light; `UPointLightComponent` (named
+  `LightComponentName`) so subclasses can swap the class. `UseItem` toggles on/off;
+  `OnStashed` switches it off. Percentage battery drained on a **timer**
+  (`BatteryLifeSeconds`, `BatteryDrainTickInterval`) unless `bIsInfinite`; auto-off at
+  0; `LowBatteryResponse()` called each drain tick at/below `LowBatteryThreshold`.
+- `AFlashlightItem` (`: ALightItem`) — swaps in `USpotLightComponent` via
+  `SetDefaultSubobjectClass`; random flicker (`LowBatteryFlickerChance`,
+  `FlickerOffDuration`) while battery is low.
+- `UInventoryComponent` (on the controller, tick off) — holds **the item actors
+  themselves** (`TArray<TObjectPtr<AItemBase>> Items`), so per-item state such as
+  battery charge persists through pickup, unequip and respawn. Stashed items are
+  hidden, collision + physics off, detached. Equipped items (`EquippedRightItem` /
+  `EquippedLeftItem`) are shown and attached to the pawn's FP mesh at `hand_r` /
+  `hand_l` (or the item's own socket). A two-handed item is one actor in both slots
+  (`bTwoHandedEquipped`); `UseHandItem` only activates it from Left (LMB). Picking up an
+  actor from a streamed level / World Partition cell re-spawns it in the persistent
+  level (`SpawnParams.Template` copies its UPROPERTY values) so unloading can't destroy
+  it. The component destroys all its items in `EndPlay`. API (class-based calls act on
+  the first matching item, stashed copies first): `AddItem(Class)` → spawns default
+  item, `AddItemActor(Actor)` → returns the held actor (may be a copy — use the return
+  value), `RemoveItem` / `RemoveItemActor`, `HasItem`, `HasItemWithTag` /
+  `FindItemWithTag` (exact tag match), `EquipToHand` / `EquipItemActor` (moves an
+  equipped item between hands), `AutoEquip` / `AutoEquipItemActor` (never displaces),
+  `UseHandItem`, `UnequipHand`, `UnequipAll`, `HandlePawnChanged`, `GetItems`,
+  `GetOwnedItems` (classes), `GetEquippedItem`, `IsItemEquipped`. Delegates:
+  `OnInventoryChanged`, `OnEquippedChanged(Hand, Item)`, `OnInspectionStarted`,
+  `OnInspectionEnded`.
+
+**Game core — interaction (`Interaction/`)**
+
+- `IInteractableInterface` (`Blueprintable`) — interface for doors, levers, switches…
+  All functions are `BlueprintNativeEvent`s: `OnInteract(APlayerController*)`,
+  `SetInteractionHighlight(bool)`, `GetInteractionText() const`. C++ classes override
+  the `*_Implementation` functions; Blueprints add the interface in Class Settings.
+  **Always** call `IInteractableInterface::Execute_*` and test with
+  `Actor->Implements<UInteractableInterface>()` — a `Cast` to the I-class misses BP
+  implementations.
+- `AInteractiveObject` (abstract, tick off) — base actor implementing the interface:
+  - lock: `RequiredItemTag` (empty = unlocked), `bConsumeRequiredItem`,
+    `bStayUnlocked`, `bUnlocked`, `IsLocked()`, `Unlock()`. `OnInteract` finds the
+    inventory with `FindComponentByClass` on the controller, checks
+    `FindItemWithTag`, and fires `Interaction Denied` / `Unlocked` BP events;
+  - behaviour: C++ subclasses override `PerformInteract` (call Super); BP subclasses
+    implement the **`Interacted`** event. Never override the interface's `On Interact`
+    event in a BP subclass — that bypasses the lock;
+  - outline: caches its primitive components on BeginPlay, toggles Custom Depth with
+    `HighlightStencilValue`, `Highlight Changed` BP event;
+  - prompt: `InteractionText` / `LockedText`.
+  No concrete subclasses yet.
+
+**UI (`UI/`)**
+
+- `UHorrorHUDWidget` (abstract `UUserWidget`) — spawned by `AHorrorMainPlayerController`.
+  `SetupInventory` / `SetupInteraction` bind (and unbind) the delegates; everything is
+  forwarded to BP events so the layout lives in a `WBP_` subclass:
+  `Interaction Prompt Changed (bVisible, Text, bIsItem)`,
+  `Inspection Changed (bInspecting, Item, bCanPickUp)`, `Inventory Changed (Items)`,
+  `Equipped Changed (Hand, Item)`. The current state is pushed on setup.
+
+**Known gaps / review candidates in the game core**
+
+- Not yet built or tested in the editor after the Dec 2026 rework (inventory holds
+  actors, interface became BlueprintNativeEvent, HUD widget). Build, then test:
+  flashlight battery across pickup / unequip / respawn, a BP door with a key, prompts.
+- Blueprint-facing changes from that rework: inventory properties `OwnedItems`,
+  `EquippedRightClass`, `EquippedLeftClass` were replaced by `Items`,
+  `EquippedRightItem`, `EquippedLeftItem`; `AddItem` now returns the item instead of a
+  bool. Any BP node using the old ones must be refreshed / replaced.
+- Assets still to make in the editor: a `WBP_` HUD subclass of `UHorrorHUDWidget` set
+  as `HUDWidgetClass` on the controller BP; gameplay tags for keys (e.g.
+  `Item.Key.*`); a BP door subclass of `AInteractiveObject`.
+- No way to drop an item back into the world yet; no save/load of the inventory.
+
+**Template sample — Horror variant (`Variant_Horror/`)** — reference only
 
 - `AHorrorCharacter` — head-mounted `USpotLightComponent` flashlight plus a stamina-based
   sprint system driven by a fixed-interval **timer** (not `Tick`): burns / regenerates a
@@ -128,7 +275,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Player1`, …) `PlayerStart` selection.
 - `UHorrorUI` — listens to the sprint delegates and forwards to BP events.
 
-**Shooter variant (`Variant_Shooter/`)**
+**Template sample — Shooter variant (`Variant_Shooter/`)** — reference only
 
 Weapons (`Weapons/`):
 
@@ -218,3 +365,13 @@ Profiling workflow:
 - Small, reviewable diffs. One concern per commit.
 - Explain trade-offs in one or two sentences, not in essays.
 - If a task needs the editor or a Blueprint change, stop and tell me what to click.
+- Keep this file current: when a system is added or its behaviour changes, update the
+  matching section here in the same change.
+
+## Two Claude setups on this project
+
+- **Claude Code in Rider** (terminal, run from the repo root) — full local access: builds,
+  tests, engine-source grep, and the unreal-mcp connection to the live editor.
+- **Claude app (claude.ai / desktop) with this folder connected** — reads and writes
+  repo files, plans and reviews code, but cannot build, run the editor or reach MCP.
+  Anything written there must be built and verified from Rider before it counts as done.

@@ -4,7 +4,8 @@
 #include "ItemBase.h"
 #include "Components/StaticMeshComponent.h"
 
-AItemBase::AItemBase()
+AItemBase::AItemBase(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
 {
 	// items are event driven, no per-frame work
 	PrimaryActorTick.bCanEverTick = false;
@@ -21,6 +22,11 @@ void AItemBase::BeginPlay()
 	// set up the outline stencil once; the outline itself is toggled in Highlight/Unhighlight
 	Mesh->SetCustomDepthStencilValue(HighlightStencilValue);
 	Mesh->SetRenderCustomDepth(false);
+}
+
+void AItemBase::OnStashed()
+{
+	BP_OnStashed();
 }
 
 void AItemBase::Highlight()

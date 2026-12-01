@@ -8,12 +8,14 @@
 
 class UInputMappingContext;
 class UInventoryComponent;
+class UHorrorHUDWidget;
 
 /**
  *  First person Player Controller for the Horror game.
  *  Registers the Enhanced Input mapping contexts for the local player.
  *  Owns the inventory component, which survives pawn death / respawn.
- *  Blueprint subclasses supply the actual UInputMappingContext assets.
+ *  Spawns the HUD widget for local players and rebinds it to each possessed pawn.
+ *  Blueprint subclasses supply the actual UInputMappingContext assets and HUD class.
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API AHorrorMainPlayerController : public APlayerController
@@ -39,6 +41,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Inventory", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInventoryComponent> Inventory;
 
+	/** HUD widget class to spawn for the local player. Leave empty for no HUD */
+	UPROPERTY(EditAnywhere, Category="UI")
+	TSubclassOf<UHorrorHUDWidget> HUDWidgetClass;
+
+	/** The spawned HUD widget */
+	UPROPERTY(Transient)
+	TObjectPtr<UHorrorHUDWidget> HUDWidget;
+
 	/** Registers the Enhanced Input mapping contexts */
 	virtual void SetupInputComponent() override;
 
@@ -53,4 +63,8 @@ public:
 	/** Returns the inventory component */
 	UFUNCTION(BlueprintPure, Category="Inventory")
 	UInventoryComponent* GetInventory() const { return Inventory; }
+
+	/** Returns the HUD widget, or null if none was spawned */
+	UFUNCTION(BlueprintPure, Category="UI")
+	UHorrorHUDWidget* GetHUDWidget() const { return HUDWidget; }
 };

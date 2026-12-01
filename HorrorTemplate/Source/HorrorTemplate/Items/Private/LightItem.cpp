@@ -9,6 +9,7 @@
 FName ALightItem::LightComponentName(TEXT("LightComponent"));
 
 ALightItem::ALightItem(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
 {
 	LightComponent = CreateDefaultSubobject<UPointLightComponent>(LightComponentName);
 	LightComponent->SetupAttachment(GetMesh());
@@ -26,6 +27,13 @@ void ALightItem::EndPlay(EEndPlayReason::Type EndPlayReason)
 void ALightItem::UseItem()
 {
 	IsOn() ? TurnOff() : TurnOn();
+}
+
+void ALightItem::OnStashed()
+{
+	TurnOff();
+
+	Super::OnStashed();
 }
 
 void ALightItem::TurnOn()

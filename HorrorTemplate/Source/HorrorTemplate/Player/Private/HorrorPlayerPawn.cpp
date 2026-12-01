@@ -5,6 +5,9 @@
 #include "InteractionComponent.h"
 #include "InventoryComponent.h"
 #include "HorrorMainPlayerController.h"
+#include "HorrorPlayerAnimInstance.h"
+#include "ItemBase.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HorrorTemplate.h"
@@ -26,6 +29,71 @@ void AHorrorPlayerPawn::BeginPlay()
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->MaxWalkSpeed = WalkSpeed;
+	}
+}
+
+void AHorrorPlayerPawn::NotifyControllerChanged()
+{
+	Super::NotifyControllerChanged();
+
+	UnbindInventory();
+
+	const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
+	UInventoryComponent* NewInventory = PlayerController ? PlayerController->GetInventory() : nullptr;
+
+	if (!NewInventory)
+	{
+		return;
+	}
+
+	BoundInventory = NewInventory;
+	NewInventory->OnEquippedChanged.AddDynamic(this, &AHorrorPlayerPawn::HandleEquippedChanged);
+
+	// push the current hands; the controller re-broadcasts them again once the items are attached
+	if (NewInventory->IsTwoHandedEquipped())
+	{
+		HandleEquippedChanged(EItemEquipHand::Any, NewInventory->GetEquippedItem(EItemEquipHand::Right));
+	}
+	else
+	{
+		HandleEquippedChanged(EItemEquipHand::Right, NewInventory->GetEquippedItem(EItemEquipHand::Right));
+		HandleEquippedChanged(EItemEquipHand::Left, NewInventory->GetEquippedItem(EItemEquipHand::Left));
+	}
+}
+
+void AHorrorPlayerPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UnbindInventory();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AHorrorPlayerPawn::HandleEquippedChanged(EItemEquipHand Hand, AItemBase* Item)
+{
+	for (const USkeletalMeshComponent* MeshComp : { GetFirstPersonMesh(), GetMesh() })
+	{
+		if (UHorrorPlayerAnimInstance* AnimInstance = MeshComp ? Cast<UHorrorPlayerAnimInstance>(MeshComp->GetAnimInstance()) : nullptr)
+		{
+			AnimInstance->SetHandItem(Hand, Item);
+		}
+	}
+}
+
+void AHorrorPlayerPawn::UnbindInventory()
+{
+	if (UInventoryComponent* OldInventory = BoundInventory.Get())
+	{
+		OldInventory->OnEquippedChanged.RemoveDynamic(this, &AHorrorPlayerPawn::HandleEquippedChanged);
+	}
+
+	BoundInventory.Reset();
+
+	for (const USkeletalMeshComponent* MeshComp : { GetFirstPersonMesh(), GetMesh() })
+	{
+		if (UHorrorPlayerAnimInstance* AnimInstance = MeshComp ? Cast<UHorrorPlayerAnimInstance>(MeshComp->GetAnimInstance()) : nullptr)
+		{
+			AnimInstance->ClearHandItems();
+		}
 	}
 }
 

@@ -28,7 +28,7 @@ class HORRORTEMPLATE_API AItemBase : public AActor
 
 	/** Visible mesh and root component for the item */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
-	UStaticMeshComponent* Mesh;
+	TObjectPtr<UStaticMeshComponent> Mesh;
 
 protected:
 
@@ -49,8 +49,12 @@ protected:
 
 public:
 
-	/** Constructor */
-	AItemBase();
+	/**
+	 *  Constructor. Takes the object initializer so subclasses can override default
+	 *  subobject classes (e.g. AFlashlightItem swapping in a spot light) and pass it
+	 *  all the way down the hierarchy.
+	 */
+	AItemBase(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 protected:
 
@@ -70,6 +74,18 @@ public:
 	/** Passes highlight state changes to Blueprint for extra feedback (sound, VFX) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Item", meta = (DisplayName = "OnHighlightChanged"))
 	void BP_OnHighlightChanged(bool bHighlighted);
+
+	/**
+	 *  Called by the inventory whenever the item is put away out of sight: picked up
+	 *  without going into a hand, or taken out of a hand. The actor itself is kept
+	 *  (hidden), so all of its state survives. Override to stop running behaviour,
+	 *  e.g. ALightItem switches itself off.
+	 */
+	virtual void OnStashed();
+
+	/** Passes stashing to Blueprint */
+	UFUNCTION(BlueprintImplementableEvent, Category="Item", meta = (DisplayName = "OnStashed"))
+	void BP_OnStashed();
 
 	/** Whether the player can hold this item up in front of the camera and inspect it */
 	UFUNCTION(BlueprintPure, Category="Item")

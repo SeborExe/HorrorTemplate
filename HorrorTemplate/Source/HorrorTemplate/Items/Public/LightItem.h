@@ -79,6 +79,9 @@ public:
 	/** Toggles the light on or off depending on its current state */
 	virtual void UseItem() override;
 
+	/** Switches the light off when it's put away, so a stashed light doesn't drain its battery */
+	virtual void OnStashed() override;
+
 	/** Switches the light on */
 	UFUNCTION(BlueprintCallable, Category="Item|Light")
 	virtual void TurnOn();

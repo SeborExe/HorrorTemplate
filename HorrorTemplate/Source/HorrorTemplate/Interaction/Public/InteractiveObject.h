@@ -4,28 +4,106 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
 #include "InteractableInterface.h"
 #include "InteractiveObject.generated.h"
 
 class APlayerController;
+class UPrimitiveComponent;
 
 /**
  *  Abstract base class for world actors the player interacts with directly
  *  (doors, levers, switches, ...) - as opposed to AItemBase, which is picked up
  *  / inspected through UInteractionComponent.
- *  Implements IInteractableInterface; subclasses override OnInteract to provide
- *  the actual behaviour.
+ *
+ *  Provides:
+ *   - an optional lock: set RequiredItemTag (e.g. Item.Key.Basement) and the player
+ *     needs an inventory item with exactly that ItemTag to use it;
+ *   - a Custom Depth outline while focused (same stencil approach as AItemBase);
+ *   - prompt text (InteractionText / LockedText).
+ *
+ *  C++ subclasses override PerformInteract. Blueprint subclasses implement the
+ *  "Interacted" event - do NOT override the interface's "On Interact" event in a
+ *  Blueprint subclass, that would bypass the lock check.
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API AInteractiveObject : public AActor, public IInteractableInterface
 {
 	GENERATED_BODY()
 
+protected:
+
+	/** Prompt text while usable, e.g. "Open" */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction")
+	FText InteractionText;
+
+	/** Prompt text while locked, e.g. "Locked". Falls back to InteractionText when empty */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Lock")
+	FText LockedText;
+
+	/** Item tag the player must hold to use this object, e.g. Item.Key.Basement. Leave empty for no lock */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Lock")
+	FGameplayTag RequiredItemTag;
+
+	/** If true, the required item is removed from the inventory when it's used */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Lock")
+	bool bConsumeRequiredItem = false;
+
+	/** If true, the lock opens for good the first time the required item is used. If false, the item is needed every time */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Lock")
+	bool bStayUnlocked = true;
+
+	/** True once the lock has been opened for good */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Interaction|Lock")
+	bool bUnlocked = false;
+
+	/** Stencil value written to the Custom Depth buffer while focused. Read by the outline post process material */
+	UPROPERTY(EditAnywhere, Category="Interaction|Highlight", meta = (ClampMin = 0, ClampMax = 255))
+	int32 HighlightStencilValue = 1;
+
+	/** Primitive components that get the outline. Gathered on BeginPlay */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UPrimitiveComponent>> HighlightComponents;
+
 public:
 
 	/** Constructor */
 	AInteractiveObject();
 
-	/** Called by the player when interacting with this object */
-	virtual void OnInteract(APlayerController* InteractingController) override;
+	// IInteractableInterface
+	virtual void OnInteract_Implementation(APlayerController* InteractingController) override;
+	virtual void SetInteractionHighlight_Implementation(bool bHighlighted) override;
+	virtual FText GetInteractionText_Implementation() const override;
+
+	/** Returns true while the object needs an item the player hasn't used on it yet */
+	UFUNCTION(BlueprintPure, Category="Interaction|Lock")
+	bool IsLocked() const { return RequiredItemTag.IsValid() && !bUnlocked; }
+
+	/** Opens the lock for good without needing the item, e.g. from a scripted event */
+	UFUNCTION(BlueprintCallable, Category="Interaction|Lock")
+	void Unlock();
+
+protected:
+
+	/** Gathers the outline components */
+	virtual void BeginPlay() override;
+
+	/** The actual behaviour, run once the lock check passed. Calls the "Interacted" Blueprint event; C++ subclasses override and call Super */
+	virtual void PerformInteract(APlayerController* InteractingController);
+
+	/** Blueprint behaviour of the object (open the door, pull the lever, ...) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Interaction", meta = (DisplayName = "Interacted"))
+	void BP_OnInteracted(APlayerController* InteractingController);
+
+	/** The player tried to use the object while locked and without the required item */
+	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Lock", meta = (DisplayName = "Interaction Denied"))
+	void BP_OnInteractDenied(APlayerController* InteractingController);
+
+	/** The lock was opened for good (by the required item or by Unlock). InteractingController is null for Unlock */
+	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Lock", meta = (DisplayName = "Unlocked"))
+	void BP_OnUnlocked(APlayerController* InteractingController);
+
+	/** Passes focus highlight changes to Blueprint for extra feedback */
+	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Highlight", meta = (DisplayName = "Highlight Changed"))
+	void BP_OnHighlightChanged(bool bHighlighted);
 };

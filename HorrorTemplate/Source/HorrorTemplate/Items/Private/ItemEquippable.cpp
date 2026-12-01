@@ -6,11 +6,26 @@
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 
+AItemEquippable::AItemEquippable(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+}
+
 void AItemEquippable::UseItem()
 {
 }
 
-IInteractableInterface* AItemEquippable::TraceForInteractable(float TraceDistance, TEnumAsByte<ECollisionChannel> TraceChannel) const
+void AItemEquippable::OnEquipped(EItemEquipHand Hand)
+{
+	BP_OnEquipped(Hand);
+}
+
+void AItemEquippable::OnUnequipped()
+{
+	BP_OnUnequipped();
+}
+
+AActor* AItemEquippable::TraceForInteractable(float TraceDistance, TEnumAsByte<ECollisionChannel> TraceChannel) const
 {
 	const AHorrorTemplateCharacter* Character = Cast<AHorrorTemplateCharacter>(GetOwner());
 	UCameraComponent* Camera = Character ? Character->GetFirstPersonCameraComponent() : nullptr;
@@ -31,5 +46,7 @@ IInteractableInterface* AItemEquippable::TraceForInteractable(float TraceDistanc
 	FHitResult Hit;
 	World->LineTraceSingleByChannel(Hit, Start, End, TraceChannel, QueryParams);
 
-	return Cast<IInteractableInterface>(Hit.GetActor());
+	// Implements<> also finds Blueprint-implemented interfaces, unlike a Cast to the I-class
+	AActor* HitActor = Hit.GetActor();
+	return (HitActor && HitActor->Implements<UInteractableInterface>()) ? HitActor : nullptr;
 }

@@ -14,7 +14,7 @@ bool FStateTreeLineOfSightToTargetCondition::TestCondition(FStateTreeExecutionCo
 {
 	const FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
 
-	// ensure the target is valid
+	// ensure the target is valid.
 	if (!IsValid(InstanceData.Target))
 	{
 		return !InstanceData.bMustHaveLineOfSight;

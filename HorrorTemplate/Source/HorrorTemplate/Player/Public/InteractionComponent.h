@@ -19,6 +19,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFocusedItemChangedDelegate, AItemBa
 /** Broadcast when the player enters or leaves item inspection */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FInspectStateChangedDelegate, bool, bInspecting);
 
+/** Broadcast when the IInteractableInterface actor under the crosshair changes (null when none), and again after it's used */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFocusedInteractableChangedDelegate, AActor*, Interactable);
+
 /**
  *  First person interaction, meant to live on the player pawn.
  *  Runs a periodic line trace from the camera; the AItemBase under the crosshair
@@ -26,6 +29,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FInspectStateChangedDelegate, bool, 
  *  Interact (E) with a focused item lifts it in front of the camera for inspection;
  *  while inspecting, look input rotates the item instead of the player.
  *  Interact again picks the item up into the inventory; Cancel (Esc) puts it back.
+ *  When no item is focused, an actor implementing IInteractableInterface (C++ or
+ *  Blueprint) under the crosshair is focused instead: highlighted through
+ *  SetInteractionHighlight and used through OnInteract on Interact.
  */
 UCLASS(ClassGroup=(Horror), meta=(BlueprintSpawnableComponent))
 class HORRORTEMPLATE_API UInteractionComponent : public UActorComponent
@@ -44,6 +50,10 @@ public:
 	/** Broadcast when inspection starts or ends */
 	UPROPERTY(BlueprintAssignable, Category="Interaction")
 	FInspectStateChangedDelegate OnInspectStateChanged;
+
+	/** Broadcast when the focused interactable changes, and again right after it's used so prompts can refresh */
+	UPROPERTY(BlueprintAssignable, Category="Interaction")
+	FFocusedInteractableChangedDelegate OnFocusedInteractableChanged;
 
 protected:
 
@@ -92,6 +102,9 @@ protected:
 	/** Collision enabled state to restore the inspected item to on cancel */
 	bool bInspectRestoreCollision = true;
 
+	/** Physics simulation state to restore the inspected item to on cancel */
+	bool bInspectRestoreSimulatePhysics = false;
+
 	/** Handle for the periodic focus trace */
 	FTimerHandle FocusTimer;
 
@@ -120,6 +133,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	AItemBase* GetInspectedItem() const { return InspectedItem; }
 
+	/** Returns the IInteractableInterface actor under the crosshair, or null */
+	UFUNCTION(BlueprintPure, Category="Interaction")
+	AActor* GetFocusedInteractable() const { return FocusedInteractable; }
+
 protected:
 
 	/** Gameplay initialization */
@@ -134,10 +151,16 @@ protected:
 	/** Swaps the focused item, driving Highlight / Unhighlight and the delegate */
 	void SetFocusedItem(AItemBase* NewItem);
 
+	/** Swaps the focused interactable, driving SetInteractionHighlight and the delegate */
+	void SetFocusedInteractable(AActor* NewInteractable);
+
+	/** Detaches the item from the camera and puts it back where inspection started */
+	void RestoreInspectedItem(AItemBase* Item);
+
 	/** Lifts the focused item in front of the camera */
 	void BeginInspect();
 
-	/** Moves the inspected item into the inventory and destroys the world actor */
+	/** Moves the inspected item actor into the inventory (keeping its state) and auto equips it. Puts it back if there's no inventory */
 	void ConfirmPickup();
 
 	/** Returns the pawn's first person camera */

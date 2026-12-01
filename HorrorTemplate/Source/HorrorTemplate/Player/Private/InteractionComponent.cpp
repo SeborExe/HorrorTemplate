@@ -8,6 +8,7 @@
 #include "HorrorMainPlayerController.h"
 #include "HorrorTemplateCharacter.h"
 #include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
@@ -52,6 +53,8 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		SetFocusedItem(nullptr);
 	}
 
+	SetFocusedInteractable(nullptr);
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -63,9 +66,16 @@ void UInteractionComponent::Interact()
 		{
 			BeginInspect();
 		}
-		else if (IInteractableInterface* Interactable = Cast<IInteractableInterface>(FocusedInteractable))
+		else if (AActor* Interactable = FocusedInteractable.Get(); IsValid(Interactable))
 		{
-			Interactable->OnInteract(ResolveInteractingController());
+			// Execute_ dispatches to both C++ and Blueprint implementations
+			IInteractableInterface::Execute_OnInteract(Interactable, ResolveInteractingController());
+
+			// the interaction may have changed the prompt (e.g. unlocked) - let listeners refresh
+			if (FocusedInteractable == Interactable)
+			{
+				OnFocusedInteractableChanged.Broadcast(Interactable);
+			}
 		}
 
 		return;
@@ -120,9 +130,33 @@ void UInteractionComponent::UpdateFocus()
 	SetFocusedItem(HitItem);
 
 	// generic world interactables (doors, levers, ...) share the same trace and Interact key,
-	// but only take over when the trace isn't already focused on a pickup-able item
-	IInteractableInterface* HitInteractable = HitItem ? nullptr : Cast<IInteractableInterface>(HitActor);
-	FocusedInteractable = HitInteractable ? HitActor : nullptr;
+	// but only take over when the trace isn't already focused on an item.
+	// Implements<> also finds Blueprint implementations, unlike a Cast to the I-class.
+	const bool bHitInteractable = !HitItem && HitActor && HitActor->Implements<UInteractableInterface>();
+	SetFocusedInteractable(bHitInteractable ? HitActor : nullptr);
+}
+
+void UInteractionComponent::SetFocusedInteractable(AActor* NewInteractable)
+{
+	if (FocusedInteractable == NewInteractable)
+	{
+		return;
+	}
+
+	// the previous one may have been destroyed while focused
+	if (IsValid(FocusedInteractable.Get()))
+	{
+		IInteractableInterface::Execute_SetInteractionHighlight(FocusedInteractable.Get(), false);
+	}
+
+	FocusedInteractable = NewInteractable;
+
+	if (FocusedInteractable)
+	{
+		IInteractableInterface::Execute_SetInteractionHighlight(FocusedInteractable.Get(), true);
+	}
+
+	OnFocusedInteractableChanged.Broadcast(FocusedInteractable);
 }
 
 void UInteractionComponent::SetFocusedItem(AItemBase* NewItem)
@@ -165,6 +199,15 @@ void UInteractionComponent::BeginInspect()
 	InspectRestoreTransform = Item->GetActorTransform();
 	bInspectRestoreCollision = Item->GetActorEnableCollision();
 
+	UStaticMeshComponent* ItemMesh = Item->GetMesh();
+	bInspectRestoreSimulatePhysics = ItemMesh && ItemMesh->IsSimulatingPhysics();
+
+	// a simulating body would ignore the attachment and drop away from the camera
+	if (bInspectRestoreSimulatePhysics)
+	{
+		ItemMesh->SetSimulatePhysics(false);
+	}
+
 	Item->SetActorEnableCollision(false);
 
 	// snap location / rotation to the camera but keep the item's own world scale
@@ -196,25 +239,49 @@ void UInteractionComponent::ConfirmPickup()
 	InspectedItem = nullptr;
 	bIsInspecting = false;
 
-	if (UInventoryComponent* Inventory = GetInventory())
+	UInventoryComponent* Inventory = GetInventory();
+
+	// the inventory takes the actor itself, so its state (e.g. battery charge) is kept.
+	// It may hand back a different actor if the item had to move to the persistent level.
+	AItemBase* HeldItem = Inventory ? Inventory->AddItemActor(Item) : nullptr;
+
+	if (HeldItem)
 	{
-		const TSubclassOf<AItemBase> ItemClass = Item->GetClass();
-
-		Inventory->AddItem(ItemClass);
-
 		// equippable items drop straight into a free matching hand
-		Inventory->AutoEquip(ItemClass);
-
-		Inventory->NotifyInspectionEnded();
+		Inventory->AutoEquipItemActor(HeldItem);
 	}
 	else
 	{
-		UE_LOG(LogHorrorTemplate, Warning, TEXT("InteractionComponent: no inventory found, item picked up but not stored"));
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("InteractionComponent: '%s' could not be stored (no inventory?), putting it back"), *GetNameSafe(Item));
+		RestoreInspectedItem(Item);
 	}
 
-	Item->Destroy();
-
 	OnInspectStateChanged.Broadcast(false);
+
+	if (Inventory)
+	{
+		Inventory->NotifyInspectionEnded();
+	}
+}
+
+void UInteractionComponent::RestoreInspectedItem(AItemBase* Item)
+{
+	if (!IsValid(Item))
+	{
+		return;
+	}
+
+	Item->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Item->SetActorTransform(InspectRestoreTransform);
+	Item->SetActorEnableCollision(bInspectRestoreCollision);
+
+	if (bInspectRestoreSimulatePhysics)
+	{
+		if (UStaticMeshComponent* ItemMesh = Item->GetMesh())
+		{
+			ItemMesh->SetSimulatePhysics(true);
+		}
+	}
 }
 
 void UInteractionComponent::CancelInspect()
@@ -229,9 +296,7 @@ void UInteractionComponent::CancelInspect()
 	InspectedItem = nullptr;
 	bIsInspecting = false;
 
-	Item->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-	Item->SetActorTransform(InspectRestoreTransform);
-	Item->SetActorEnableCollision(bInspectRestoreCollision);
+	RestoreInspectedItem(Item);
 
 	OnInspectStateChanged.Broadcast(false);
 

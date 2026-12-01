@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
 #include "ItemTypes.h"
 #include "InventoryComponent.generated.h"
 
@@ -26,10 +27,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FInspectionEndedDelegate);
 /**
  *  Inventory for a first person character, meant to live on the Player Controller
  *  so it survives pawn death / respawn.
- *  Tracks the owned item classes plus the item equipped in each hand. A two handed
- *  item (FItemData::bRequiresBothHands) occupies both hand slots. Equipped items are
- *  spawned as AItemBase actors and attached to the pawn's first person mesh at the
- *  hand_r / hand_l sockets.
+ *
+ *  Holds the actual item actors, not just their classes, so per-item state (e.g. a
+ *  flashlight's battery) is never lost. Items not in a hand are stashed: hidden, no
+ *  collision, no physics, detached. Equipped items are shown and attached to the
+ *  pawn's first person mesh at the hand_r / hand_l sockets (or the item's own socket).
+ *  A two handed item (FItemData::bRequiresBothHands) is one actor occupying both slots.
+ *  The inventory destroys every item it holds when it ends play.
  */
 UCLASS(ClassGroup=(Horror), meta=(BlueprintSpawnableComponent))
 class HORRORTEMPLATE_API UInventoryComponent : public UActorComponent
@@ -41,7 +45,7 @@ public:
 	/** Constructor */
 	UInventoryComponent();
 
-	/** Broadcast when OwnedItems changes */
+	/** Broadcast when the owned item list changes */
 	UPROPERTY(BlueprintAssignable, Category="Inventory")
 	FInventoryChangedDelegate OnInventoryChanged;
 
@@ -59,25 +63,17 @@ public:
 
 protected:
 
-	/** Classes of every item the owner currently holds. Duplicates are allowed */
+	/** Every item the owner holds, equipped or stashed. Duplicates of a class are separate actors */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Inventory")
-	TArray<TSubclassOf<AItemBase>> OwnedItems;
+	TArray<TObjectPtr<AItemBase>> Items;
 
-	/** Item class equipped in the right hand, if any. Survives pawn changes */
+	/** Item held in the right hand, if any. A two handed item is held in both slots */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Inventory")
-	TSubclassOf<AItemBase> EquippedRightClass;
+	TObjectPtr<AItemBase> EquippedRightItem;
 
-	/** Item class equipped in the left hand, if any. Survives pawn changes */
+	/** Item held in the left hand, if any. A two handed item is held in both slots */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Inventory")
-	TSubclassOf<AItemBase> EquippedLeftClass;
-
-	/** Spawned instance held in the right hand. Recreated per possessed pawn */
-	UPROPERTY(Transient)
-	TObjectPtr<AItemBase> EquippedRightActor;
-
-	/** Spawned instance held in the left hand. Recreated per possessed pawn */
-	UPROPERTY(Transient)
-	TObjectPtr<AItemBase> EquippedLeftActor;
+	TObjectPtr<AItemBase> EquippedLeftItem;
 
 	/** True while a two handed item occupies both hand slots */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Inventory")
@@ -93,53 +89,81 @@ protected:
 
 public:
 
-	/** Adds an item class to the owned list */
+	/** Spawns a new item of the given class with its default state and stashes it. Returns the new item, or null */
 	UFUNCTION(BlueprintCallable, Category="Inventory")
-	bool AddItem(TSubclassOf<AItemBase> ItemClass);
+	AItemBase* AddItem(TSubclassOf<AItemBase> ItemClass);
 
-	/** Removes one copy of an item class from the owned list. Unequips it if that was the last copy */
+	/**
+	 *  Takes an existing item actor (e.g. one picked up from the world) into the
+	 *  inventory, keeping its state, and stashes it. An item placed in a streamed level
+	 *  or World Partition cell is re-spawned in the persistent level (copying its
+	 *  property values) so it isn't destroyed when that level unloads.
+	 *  Returns the actor that is now held - use it instead of Item - or null on failure.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	AItemBase* AddItemActor(AItemBase* Item);
+
+	/** Removes and destroys one item of the given class. Prefers a stashed copy over an equipped one */
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	bool RemoveItem(TSubclassOf<AItemBase> ItemClass);
 
-	/** Returns true if the owned list contains the item class */
+	/** Removes and destroys a specific held item, unequipping it first if needed */
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	bool RemoveItemActor(AItemBase* Item);
+
+	/** Returns true if the inventory holds at least one item of the class */
 	UFUNCTION(BlueprintPure, Category="Inventory")
 	bool HasItem(TSubclassOf<AItemBase> ItemClass) const;
 
+	/** Returns true if the inventory holds an item whose ItemTag exactly matches Tag */
+	UFUNCTION(BlueprintPure, Category="Inventory")
+	bool HasItemWithTag(FGameplayTag Tag) const;
+
+	/** Returns a held item whose ItemTag exactly matches Tag (stashed copies first), or null */
+	UFUNCTION(BlueprintPure, Category="Inventory")
+	AItemBase* FindItemWithTag(FGameplayTag Tag) const;
+
 	/**
-	 *  Equips an owned item into a hand and spawns its visual on the pawn.
-	 *  A two handed item ignores Hand and takes both slots.
-	 *  Hand == Any picks a free hand, honoring the item's own EquipHand restriction.
-	 *  Any item already in the target hand(s) is unequipped first.
+	 *  Equips an owned item of the class into a hand. Uses a stashed copy if there is
+	 *  one, otherwise moves the equipped copy. A two handed item ignores Hand and takes
+	 *  both slots. Hand == Any picks a free hand, honoring the item's own EquipHand.
+	 *  Whatever is in the target hand(s) is stashed first.
 	 */
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	bool EquipToHand(TSubclassOf<AItemBase> ItemClass, EItemEquipHand Hand);
 
+	/** Same as EquipToHand, for a specific held item */
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	bool EquipItemActor(AItemBase* Item, EItemEquipHand Hand);
+
 	/**
-	 *  Equips ItemClass into its natural hand when that hand is free (both hands for a
-	 *  two handed item). No-op if the item isn't equippable or the hand is taken;
-	 *  never displaces an already equipped item. The item must already be owned.
+	 *  Equips a stashed item of the class into its natural hand when that hand is free
+	 *  (both hands for a two handed item). Never displaces an equipped item.
 	 *  Returns true if it got equipped.
 	 */
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	bool AutoEquip(TSubclassOf<AItemBase> ItemClass);
 
+	/** Same as AutoEquip, for a specific held item */
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	bool AutoEquipItemActor(AItemBase* Item);
+
 	/**
 	 *  Activates UseItem on the item equipped in the given hand (Left or Right).
-	 *  A two handed item is a single instance stored in the right hand slot, so only
-	 *  Left activates it, matching the mouse button convention.
+	 *  A two handed item is activated only by Left, matching the mouse button convention.
 	 */
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	void UseHandItem(EItemEquipHand Hand);
 
-	/** Clears a hand slot and destroys its visual. Clears both slots for a two handed item */
+	/** Stashes the item in a hand. Clears both slots for a two handed item. Any = both hands */
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	void UnequipHand(EItemEquipHand Hand);
 
-	/** Clears both hand slots */
+	/** Stashes the items in both hands */
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	void UnequipAll();
 
-	/** Destroys the equipped visuals and rebuilds them on NewPawn. Call from the controller on possess / unpossess */
+	/** Moves the equipped items onto NewPawn (or hides them if null). Call from the controller on possess / unpossess */
 	void HandlePawnChanged(APawn* NewPawn);
 
 	/** Fires OnInspectionStarted. Called by the interaction component when the player begins inspecting Item */
@@ -148,11 +172,15 @@ public:
 	/** Fires OnInspectionEnded. Called by the interaction component when the player stops inspecting */
 	void NotifyInspectionEnded();
 
-	/** Returns the owned item classes */
+	/** Returns the class of every held item (one entry per item) */
 	UFUNCTION(BlueprintPure, Category="Inventory")
-	TArray<TSubclassOf<AItemBase>> GetOwnedItems() const { return OwnedItems; }
+	TArray<TSubclassOf<AItemBase>> GetOwnedItems() const;
 
-	/** Returns the spawned item instance held in the given hand, or null */
+	/** Returns every held item actor */
+	UFUNCTION(BlueprintPure, Category="Inventory")
+	TArray<AItemBase*> GetItems() const;
+
+	/** Returns the item held in the given hand, or null. Any = right, then left */
 	UFUNCTION(BlueprintPure, Category="Inventory")
 	AItemBase* GetEquippedItem(EItemEquipHand Hand) const;
 
@@ -160,24 +188,46 @@ public:
 	UFUNCTION(BlueprintPure, Category="Inventory")
 	bool IsHandOccupied(EItemEquipHand Hand) const;
 
+	/** Returns true if the item is currently in a hand */
+	UFUNCTION(BlueprintPure, Category="Inventory")
+	bool IsItemEquipped(const AItemBase* Item) const;
+
 	/** Returns true if a two handed item occupies both hands */
 	UFUNCTION(BlueprintPure, Category="Inventory")
 	bool IsTwoHandedEquipped() const { return bTwoHandedEquipped; }
 
 protected:
 
+	/** Destroys every held item */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Returns the pawn the items belong to: the owning controller's pawn, or the owner itself if it's a pawn */
+	APawn* GetOwningPawn() const;
+
 	/** Resolves the possessed pawn's first person mesh */
 	USkeletalMeshComponent* GetAttachMesh() const;
 
-	/** Reads bRequiresBothHands / EquipHand from the item class default object */
-	static bool GetItemDefaults(TSubclassOf<AItemBase> ItemClass, bool& bOutTwoHanded, EItemEquipHand& OutHand);
+	/** Returns the first held item of exactly this class, preferring a stashed one. With bStashedOnly, equipped items are skipped */
+	AItemBase* FindItemOfClass(TSubclassOf<AItemBase> ItemClass, bool bStashedOnly = false) const;
 
-	/** Spawns an item actor and attaches it to the given socket on the attach mesh */
-	AItemBase* SpawnAndAttach(TSubclassOf<AItemBase> ItemClass, FName SocketName);
+	/** Re-spawns Item in the persistent level with Item as the property template, destroys the original and returns the copy */
+	AItemBase* MoveToPersistentLevel(AItemBase* Item);
 
-	/** Returns the socket to attach ItemClass to: the item's own equip socket, else the hand socket */
-	FName ResolveAttachSocket(TSubclassOf<AItemBase> ItemClass, EItemEquipHand Hand) const;
+	/** Calls OnEquipped on an equippable item and broadcasts OnEquippedChanged. Hand == Any means a two handed item (both slots) */
+	void FinishEquip(AItemBase* Item, EItemEquipHand Hand);
 
-	/** Destroys the visual and clears the class record for a single hand (Right or Left only) */
+	/** Re-attaches the item recorded in a single hand slot (Right or Left) to the current pawn, clearing the slot if that fails */
+	void ReattachHand(EItemEquipHand Hand);
+
+	/** Returns the socket to attach Item to: the item's own equip socket, else the hand socket */
+	FName ResolveAttachSocket(const AItemBase* Item, EItemEquipHand Hand) const;
+
+	/** Hides the item, disables its collision and physics, detaches it and calls OnStashed */
+	void StashItem(AItemBase* Item);
+
+	/** Shows the item and attaches it to the given socket on the pawn's first person mesh */
+	bool AttachToHand(AItemBase* Item, FName SocketName);
+
+	/** Stashes the item in a single hand slot (Right or Left only) and clears the slot */
 	void ClearHand(EItemEquipHand Hand);
 };
