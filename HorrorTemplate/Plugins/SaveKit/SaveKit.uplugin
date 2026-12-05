@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "SaveKit",
+	"Description": "System zapisu gry: sloty, autosave, miniatury, zapis stanu leveli i World Partition, respawn aktorow runtime, async I/O, wsparcie konsol (ISaveGameSystem).",
+	"Category": "Gameplay",
+	"CreatedBy": "MK Studios",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "SaveKit",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
