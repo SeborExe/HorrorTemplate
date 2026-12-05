@@ -268,6 +268,13 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Inspection Changed (bInspecting, Item, bCanPickUp)`, `Inventory Changed (Items)`,
   `Equipped Changed (Hand, Item)`. The current state is pushed on setup.
 
+**Post process (assets only, no C++)** — in `/Game/Blueprints/Materials/`:
+`M_PP_Outline` / `MI_PP_Outline` (item outline, `BL_SceneColorAfterDOF`) and
+`M_PP_VHS` / `MI_PP_VHS` (VHS look, `BL_SceneColorAfterTonemapping`, so it runs after
+the outline; spec in `Docs/VHS_PostProcess.md`). Both are blendables on the single
+unbound Post Process Volume in `Lvl_FirstPerson`, which also carries the VHS built-in
+settings (grain, fringe, vignette, bloom, grading, motion blur 0).
+
 **Known gaps / review candidates in the game core**
 
 - Not yet built or tested in the editor after the Dec 2026 rework (inventory holds
