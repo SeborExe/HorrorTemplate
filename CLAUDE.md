@@ -21,6 +21,7 @@ Repository root is one level above the Unreal project.
         │   ├── Interaction/      <- OWN: world interactables (Public/ + Private/)
         │   ├── Items/            <- OWN: item hierarchy + inventory (Public/ + Private/)
         │   ├── Player/           <- OWN: horror player pawn, controller, interaction
+        │   ├── Story/            <- OWN: glue to the Quest / Dialogue plugins, native event tags
         │   ├── UI/               <- OWN: HUD widget base class
         │   ├── Variant_Horror/   <- template sample (reference only)
         │   └── Variant_Shooter/  <- template sample (reference only)
@@ -28,7 +29,7 @@ Repository root is one level above the Unreal project.
         └── HorrorTemplateEditor.Target.cs
 ```
 
-`Interaction/`, `Items/`, `Player/` and `UI/` are the actual game being built. `Variant_Horror/`
+`Interaction/`, `Items/`, `Player/`, `Story/` and `UI/` are the actual game being built. `Variant_Horror/`
 and `Variant_Shooter/` are untouched Epic template code kept for reference. New game
 code goes into the OWN folders (or new sibling folders with the same `Public/` +
 `Private/` split, added to `PublicIncludePaths` in `HorrorTemplate.Build.cs`).
@@ -62,8 +63,10 @@ navigation) and `UMG`/`Slate` — see `Source/HorrorTemplate/HorrorTemplate.Buil
 source folder is listed in `PublicIncludePaths`, so includes are by bare file name
 (`#include "ItemBase.h"`). The `.uproject` also names `Engine`, `AIModule` and `UMG` as additional
 module dependencies. These are engine features rather than separately toggled plugins.
-The game module does **not** yet depend on `QuestSystem`, `DialogueSystem` or `SaveKit`
-— add them to `PublicDependencyModuleNames` before including their headers from game C++.
+The game module also depends publicly on the project plugins `QuestSystem`,
+`DialogueSystem` and `SaveKit`. Their headers are included by bare name too
+(`#include "QuestFunctionLibrary.h"`), except DialogueSystem's, which sit in a
+`Dialogue/` subfolder (`#include "Dialogue/DialogueAction.h"`).
 
 ## Hard rules
 
@@ -182,9 +185,13 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Item.Flashlight → MM_Flashlight_Hold` (a copy of `MF_Pistol_Idle_ADS`, placeholder).
   Left-hand poses are not wired in the anim graph yet.
 - `AHorrorMainPlayerController` — registers `DefaultMappingContexts` at
-  `InputMappingPriority`; **owns `UInventoryComponent`** so the inventory survives pawn
-  death / respawn. `OnPossess`: creates the HUD (`HUDWidgetClass`, local players only)
-  and binds it to the inventory + the pawn's interaction component, *then* calls
+  `InputMappingPriority`; **owns `UInventoryComponent`** and **`UQuestManagerComponent`**
+  (`QuestManager`, the quest log + story tags; `GetQuestManager()`), so both survive pawn
+  death / respawn. `UQuestFunctionLibrary::GetQuestManager` finds it through its fallback
+  even with Manager Location = GameState. Implements `IDialogueStateProvider`:
+  `GetDialogueTags` returns the quest log's granted tags plus the `ItemTag` of every held
+  item. `OnPossess`: creates the HUD (`HUDWidgetClass`, local players only) and binds it
+  to the inventory, the quest log and the pawn's interaction component, *then* calls
   `Inventory->HandlePawnChanged()`. `OnUnPossess`: hands items off and unbinds the HUD.
 - `UInteractionComponent` (on the pawn) — focus line trace from the FP camera on a
   **timer** (`FocusCheckInterval` 0.05 s, `TraceDistance` 250 cm, `ECC_Visibility`).
@@ -195,7 +202,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   (attach to camera at `InspectDistance`; collision, physics and transform saved and
   turned off); interact again → `ConfirmPickup` if `CanBePickedUp()` (hands **the actor
   itself** to `Inventory->AddItemActor`, then `AutoEquipItemActor`; puts it back if
-  there's no inventory); `CancelInspect()` restores it. Focused interactable →
+  there's no inventory) and reports the quest event `Event.Item.PickedUp` (context =
+  the item's `ItemTag`, instigator = the pawn); `CancelInspect()` restores it. Focused interactable →
   `Execute_OnInteract(PlayerController)`. Delegates: `OnFocusedItemChanged`,
   `OnFocusedInteractableChanged` (also re-fired after each use so prompts refresh),
   `OnInspectStateChanged`; also forwards to the inventory's inspection delegates.
@@ -266,8 +274,23 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
     event in a BP subclass — that bypasses the lock;
   - outline: caches its primitive components on BeginPlay, toggles Custom Depth with
     `HighlightStencilValue`, `Highlight Changed` BP event;
-  - prompt: `InteractionText` / `LockedText`.
-  No concrete subclasses yet.
+  - prompt: `InteractionText` / `LockedText`;
+  - quests: `InteractableTag` (e.g. `Object.Door.Basement`) is the context tag of the
+    events it reports through `ReportQuestEvent` — `Event.Interact.Denied` (locked, no
+    item), `Event.Interact.Unlocked` (also from `Unlock()`; context adds
+    `RequiredItemTag`) and `Event.Interact.Used` (after `PerformInteract`).
+  No concrete C++ subclasses yet (`BP_Door` is a Blueprint one).
+
+**Game core — story (`Story/`)** — glue between the game and the Quest / Dialogue plugins
+
+- `HorrorGameplayTags.h` — native tags in namespace `HorrorTags` (defined in C++, no ini
+  entry needed): `Event_Item_PickedUp`, `Event_Interact_Used`, `Event_Interact_Unlocked`,
+  `Event_Interact_Denied`. Add new event tags the game reports here.
+- `StoryDialogueActions.h` — `UDialogueAction` subclasses for dialogue options:
+  **Grant Story Tags** (`TagsToGrant` / `TagsToRemove` on the quest log),
+  **Report Quest Event** (`EventTag`, `ContextTags`, `Amount`), **Start Quest**
+  (`QuestTag`, `bIgnoreRequirements`). They find the quest log from the conversation's
+  player controller. The plugins don't know each other; this is the only bridge.
 
 **UI (`UI/`)**
 
@@ -276,7 +299,9 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   forwarded to BP events so the layout lives in a `WBP_` subclass:
   `Interaction Prompt Changed (bVisible, Text, bIsItem)`,
   `Inspection Changed (bInspecting, Item, bCanPickUp)`, `Inventory Changed (Items)`,
-  `Equipped Changed (Hand, Item)`. The current state is pushed on setup.
+  `Equipped Changed (Hand, Item)`. `SetupQuests` binds the quest log's
+  `OnQuestDataChanged` → `Quests Changed (ActiveQuests: TArray<FQuestView>)`.
+  The current state is pushed on setup.
 
 **Post process (assets only, no C++)** — in `/Game/Blueprints/Materials/`:
 `M_PP_Outline` / `MI_PP_Outline` (item outline, `BL_SceneColorAfterDOF`) and
@@ -304,9 +329,12 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
 - Key tags live in the `DT_GameplayTag_Keys` table (`Item.Key.*`); `BP_Key`
   (`AItemUsable`) + `BP_Door` (`AInteractiveObject`) are the first lock/key pair.
 - No way to drop an item back into the world yet.
-- The project plugins are not wired into the game yet (see "Project plugins" →
-  integration status): no quest events reported, no dialogue state provider, nothing
-  saved through SaveKit (inventory, item state, door lock state).
+- Plugin wiring (Dec 7 2026: Build.cs deps, quest log on the controller, quest events,
+  dialogue state provider, dialogue actions, HUD quest hook) was written from the
+  Claude app and **not built yet** — build, then test in the editor. If
+  `BP_MainHorrorPlayerController` got a QuestManagerComponent added by hand, remove it
+  (there must be one, the C++ one). Nothing is saved through SaveKit yet (inventory,
+  item state, door lock state, quest log).
 - Hand hold poses: `MM_Flashlight_Hold` is a placeholder from the pistol ADS pose; no
   equip / unequip animation or blend time; left-hand pose branch not in `ABP_HorrorPlayer`.
 
@@ -314,7 +342,7 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
 
 Own, game-independent C++ plugins. Each has a `README.md` (Polish) with setup, full API
 and examples — read it before using or changing a plugin. They do not depend on game
-code; the game depends on them (once linked in `Build.cs`).
+code; the game depends on them (all three are linked in `Build.cs`).
 
 - **QuestSystem 1.1** (`QuestSystem` runtime + `QuestSystemEditor`) — Gameplay Tag quest
   system with a node graph editor (Add → Gameplay → Quest). A quest
@@ -341,7 +369,7 @@ code; the game depends on them (once linked in `Build.cs`).
   unless `bManageInputMode = false`), `UTypewriterSubsystem`. Start with
   `UDialogueFunctionLibrary::BeginDialogue`. Tag conditions read an
   `IDialogueStateProvider` found on PlayerState → Controller → Pawn and their
-  components — none exists in the game yet.
+  components — in this game that is `AHorrorMainPlayerController`.
 - **SaveKit** (`SaveKit` runtime, MK Studios) — save slots, async save/load, autosave,
   thumbnails, level / World Partition state, respawn of runtime actors.
   `USaveKitSubsystem` (session, `SaveGame`, autosave, load, slots, events such as
@@ -352,13 +380,13 @@ code; the game depends on them (once linked in `Build.cs`).
   `FSaveKitActorRef`. Settings: Project Settings → Plugins → Save Kit
   (`DefaultGame.ini`).
 
-Integration status (what the game still has to do — tracked in `Docs/ROADMAP.md`,
-phase 0): link the three modules in `Build.cs`; `QuestManagerComponent` on
-`BP_MainHorrorPlayerController` + a `QuestDatabase`; report events from pickup
-(`Event.Item.PickedUp` with the `ItemTag` as context), interaction and unlocking; an
-`IDialogueStateProvider` backed by the quest manager's granted tags (one source of truth
-for story flags); `ISaveKitSaveable` on the inventory, items and `AInteractiveObject`,
-and the quest state saved through SaveKit; a quest list on the HUD.
+Integration status (tracked in `Docs/ROADMAP.md`, phase 0): done in code (not built
+yet) — module deps, quest log on `AHorrorMainPlayerController`, quest events from
+pickup and `AInteractiveObject`, `IDialogueStateProvider` on the controller (granted
+tags = the one source of truth for story flags), dialogue actions in `Story/`, HUD
+`Quests Changed`. Still to do — a `QuestDatabase` asset set in Project Settings, the
+`WBP_HUD` quest list layout, and SaveKit: `ISaveKitSaveable` on the inventory, items,
+`AInteractiveObject` and the quest log.
 
 **Template sample — Horror variant (`Variant_Horror/`)** — reference only
 

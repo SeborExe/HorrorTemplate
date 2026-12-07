@@ -1,6 +1,6 @@
 # Roadmapa mechanik — HorrorTemplate (styl Fears to Fathom)
 
-Stan na 2026-12-07. Legenda: ✅ gotowe · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
+Stan na 2026-12-07. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
 
 Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako kopia w Projekcie
 „Horrt Template UE5”. Po skończeniu punktu odhacz go w obu miejscach.
@@ -24,17 +24,22 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 
 ## Faza 0: podpięcie pluginów (najpierw, mało pracy)
 
-- ❌ Dodać `QuestSystem`, `DialogueSystem`, `SaveKit` do `PublicDependencyModuleNames` w `HorrorTemplate.Build.cs`
-  (bez tego C++ gry nie widzi pluginów; z Blueprintów działają).
-- ❌ Zbudować QuestSystem — w folderze pluginu nie ma jeszcze `Binaries/`, więc wersja 1.1 nie była budowana.
-- ❌ `QuestManagerComponent` na `BP_MainHorrorPlayerController` + `QuestDatabase` w Project Settings.
-- ❌ Raportowanie zdarzeń z gry: podniesienie przedmiotu (`Event.Item.PickedUp` + `ItemTag` w kontekście),
-  użycie `AInteractiveObject` (np. `Event.Interact.*` z tagiem obiektu), odblokowanie zamka.
-- ❌ `IDialogueStateProvider` czytający tagi z QuestManagera — jedno źródło prawdy dla flag fabuły.
-- ❌ Akcja dialogu `GrantTag` / `ReportQuestEvent` (np. rozmowa zalicza cel questa).
+Kod napisany 2026-12-07 w aplikacji Claude — 🔨 = czeka na build i test w edytorze.
+
+- 🔨 `QuestSystem`, `DialogueSystem`, `SaveKit` w `PublicDependencyModuleNames` (`HorrorTemplate.Build.cs`),
+  nowy folder `Story/` w `PublicIncludePaths`.
+- ❌ Zbudować projekt (QuestSystem 1.1 nie był jeszcze budowany — brak `Binaries/`).
+- 🔨 `UQuestManagerComponent` jako komponent C++ na `AHorrorMainPlayerController` (`QuestManager`).
+  Jeśli w `BP_MainHorrorPlayerController` dodano go ręcznie — usunąć duplikat.
+- ❌ `QuestDatabase` (Data Asset) + ustawić go w Project Settings → Plugins → Quest System.
+- 🔨 Zdarzenia z gry (natywne tagi w `Story/HorrorGameplayTags.h`):
+  `Event.Item.PickedUp` (kontekst: `ItemTag`), `Event.Interact.Used` / `.Unlocked` / `.Denied`
+  (kontekst: nowe pole `InteractableTag` na `AInteractiveObject`, np. `Object.Door.Basement`).
+- 🔨 `IDialogueStateProvider` na kontrolerze: tagi przyznane przez questy + `ItemTag` trzymanych przedmiotów.
+- 🔨 Akcje dialogu (`Story/StoryDialogueActions.h`): Grant Story Tags, Report Quest Event, Start Quest.
+- 🔨 HUD: `Quests Changed (ActiveQuests)` w `UHorrorHUDWidget`. ❌ Układ listy zadań w `WBP_HUD`.
 - ❌ SaveKit: `ISaveKitSaveable` na ekwipunku (referencje do przedmiotów przez `FSaveKitActorRef` albo klasa + stan),
   przedmiotach (bateria), `AInteractiveObject` (`bUnlocked`, otwarte/zamknięte) i QuestManagerze.
-- ❌ Lista celów na HUD (`OnQuestDataChanged` + `GetQuestViews`).
 
 ## Faza 1: skryptowanie zdarzeń
 

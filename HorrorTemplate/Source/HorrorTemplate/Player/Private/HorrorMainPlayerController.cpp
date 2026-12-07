@@ -6,6 +6,8 @@
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
 #include "InventoryComponent.h"
+#include "ItemBase.h"
+#include "QuestManagerComponent.h"
 #include "HorrorPlayerPawn.h"
 #include "HorrorHUDWidget.h"
 #include "Blueprint/UserWidget.h"
@@ -14,6 +16,7 @@
 AHorrorMainPlayerController::AHorrorMainPlayerController()
 {
 	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
+	QuestManager = CreateDefaultSubobject<UQuestManagerComponent>(TEXT("QuestManager"));
 }
 
 void AHorrorMainPlayerController::SetupInputComponent()
@@ -57,6 +60,7 @@ void AHorrorMainPlayerController::OnPossess(APawn* InPawn)
 			{
 				HUDWidget->AddToPlayerScreen(0);
 				HUDWidget->SetupInventory(Inventory);
+				HUDWidget->SetupQuests(QuestManager);
 			}
 			else
 			{
@@ -92,4 +96,25 @@ void AHorrorMainPlayerController::OnUnPossess()
 	}
 
 	Super::OnUnPossess();
+}
+
+void AHorrorMainPlayerController::GetDialogueTags_Implementation(FGameplayTagContainer& OutTags) const
+{
+	// story flags granted by quests, dialogue actions or scripted events
+	if (QuestManager)
+	{
+		OutTags.AppendTags(QuestManager->GetGrantedTags());
+	}
+
+	// held items, so a line can ask "does the player have the basement key?"
+	if (Inventory)
+	{
+		for (const AItemBase* Item : Inventory->GetItems())
+		{
+			if (Item && Item->GetItemTag().IsValid())
+			{
+				OutTags.AddTag(Item->GetItemTag());
+			}
+		}
+	}
 }

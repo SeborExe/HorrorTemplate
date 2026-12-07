@@ -1,0 +1,81 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "StoryDialogueActions.h"
+#include "GameFramework/PlayerController.h"
+#include "QuestFunctionLibrary.h"
+#include "QuestManagerComponent.h"
+#include "HorrorTemplate.h"
+
+#define LOCTEXT_NAMESPACE "StoryDialogueActions"
+
+namespace StoryDialogueActionsPrivate
+{
+	/** The quest log of the player in the conversation (or the first local player's) */
+	static UQuestManagerComponent* FindQuestManager(const UObject* WorldContext, APlayerController* PlayerController)
+	{
+		UQuestManagerComponent* Manager = UQuestFunctionLibrary::GetQuestManager(WorldContext, PlayerController);
+
+		if (!Manager)
+		{
+			UE_LOG(LogHorrorTemplate, Warning, TEXT("Dialogue action '%s': no quest manager found."), *GetNameSafe(WorldContext));
+		}
+
+		return Manager;
+	}
+}
+
+// ---------------------------------------------------------------- Grant Story Tags
+
+void UDialogueAction_GrantStoryTags::Execute_Implementation(APlayerController* PlayerController, AActor* Speaker)
+{
+	if (UQuestManagerComponent* Manager = StoryDialogueActionsPrivate::FindQuestManager(this, PlayerController))
+	{
+		Manager->RemoveTags(TagsToRemove);
+		Manager->GrantTags(TagsToGrant);
+	}
+}
+
+FText UDialogueAction_GrantStoryTags::GetDescription_Implementation() const
+{
+	return FText::Format(LOCTEXT("GrantDesc", "Grant {0} / remove {1}"),
+		FText::FromString(TagsToGrant.ToStringSimple()),
+		FText::FromString(TagsToRemove.ToStringSimple()));
+}
+
+// ---------------------------------------------------------------- Report Quest Event
+
+void UDialogueAction_ReportQuestEvent::Execute_Implementation(APlayerController* PlayerController, AActor* Speaker)
+{
+	if (!EventTag.IsValid())
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Dialogue action '%s': EventTag is empty."), *GetNameSafe(this));
+		return;
+	}
+
+	UQuestFunctionLibrary::ReportQuestEvent(this, EventTag, ContextTags, Amount, PlayerController);
+}
+
+FText UDialogueAction_ReportQuestEvent::GetDescription_Implementation() const
+{
+	return FText::Format(LOCTEXT("ReportDesc", "Quest event {0}"), FText::FromString(EventTag.ToString()));
+}
+
+// ---------------------------------------------------------------- Start Quest
+
+void UDialogueAction_StartQuest::Execute_Implementation(APlayerController* PlayerController, AActor* Speaker)
+{
+	UQuestManagerComponent* Manager = StoryDialogueActionsPrivate::FindQuestManager(this, PlayerController);
+
+	if (Manager && !Manager->StartQuestByTag(QuestTag, bIgnoreRequirements))
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Dialogue action '%s': quest %s did not start (unknown, already running or requirements not met)."),
+			*GetNameSafe(this), *QuestTag.ToString());
+	}
+}
+
+FText UDialogueAction_StartQuest::GetDescription_Implementation() const
+{
+	return FText::Format(LOCTEXT("StartDesc", "Start quest {0}"), FText::FromString(QuestTag.ToString()));
+}
+
+#undef LOCTEXT_NAMESPACE

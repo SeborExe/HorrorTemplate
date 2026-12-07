@@ -6,6 +6,7 @@
 #include "InteractionComponent.h"
 #include "InteractableInterface.h"
 #include "ItemBase.h"
+#include "QuestManagerComponent.h"
 
 void UHorrorHUDWidget::SetupInventory(UInventoryComponent* InInventory)
 {
@@ -60,10 +61,34 @@ void UHorrorHUDWidget::SetupInteraction(UInteractionComponent* InInteraction)
 	RefreshPrompt();
 }
 
+void UHorrorHUDWidget::SetupQuests(UQuestManagerComponent* InQuestManager)
+{
+	if (QuestManager == InQuestManager)
+	{
+		return;
+	}
+
+	if (QuestManager)
+	{
+		QuestManager->OnQuestDataChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleQuestDataChanged);
+	}
+
+	QuestManager = InQuestManager;
+
+	if (QuestManager)
+	{
+		QuestManager->OnQuestDataChanged.AddDynamic(this, &UHorrorHUDWidget::HandleQuestDataChanged);
+
+		// push the current state so the widget starts in sync
+		HandleQuestDataChanged();
+	}
+}
+
 void UHorrorHUDWidget::NativeDestruct()
 {
 	SetupInteraction(nullptr);
 	SetupInventory(nullptr);
+	SetupQuests(nullptr);
 
 	Super::NativeDestruct();
 }
@@ -119,4 +144,9 @@ void UHorrorHUDWidget::HandleInventoryChanged()
 void UHorrorHUDWidget::HandleEquippedChanged(EItemEquipHand Hand, AItemBase* Item)
 {
 	BP_EquippedChanged(Hand, Item);
+}
+
+void UHorrorHUDWidget::HandleQuestDataChanged()
+{
+	BP_QuestsChanged(QuestManager ? QuestManager->GetQuestViews(EQuestStatus::Active) : TArray<FQuestView>());
 }

@@ -6,6 +6,8 @@
 #include "ItemBase.h"
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HorrorGameplayTags.h"
+#include "QuestFunctionLibrary.h"
 
 AInteractiveObject::AInteractiveObject()
 {
@@ -41,6 +43,7 @@ void AInteractiveObject::OnInteract_Implementation(APlayerController* Interactin
 		if (!RequiredItem)
 		{
 			BP_OnInteractDenied(InteractingController);
+			ReportQuestEvent(HorrorTags::Event_Interact_Denied, InteractingController);
 			return;
 		}
 
@@ -53,10 +56,14 @@ void AInteractiveObject::OnInteract_Implementation(APlayerController* Interactin
 		{
 			bUnlocked = true;
 			BP_OnUnlocked(InteractingController);
+			ReportQuestEvent(HorrorTags::Event_Interact_Unlocked, InteractingController, RequiredItemTag);
 		}
 	}
 
 	PerformInteract(InteractingController);
+
+	// reported after the behaviour ran, so the quest sees e.g. an already opened door
+	ReportQuestEvent(HorrorTags::Event_Interact_Used, InteractingController);
 }
 
 void AInteractiveObject::PerformInteract(APlayerController* InteractingController)
@@ -73,6 +80,26 @@ void AInteractiveObject::Unlock()
 
 	bUnlocked = true;
 	BP_OnUnlocked(nullptr);
+	ReportQuestEvent(HorrorTags::Event_Interact_Unlocked, nullptr, RequiredItemTag);
+}
+
+void AInteractiveObject::ReportQuestEvent(const FGameplayTag& EventTag, AActor* Instigator, const FGameplayTag& ExtraContext) const
+{
+	FQuestEvent Event(EventTag);
+
+	if (InteractableTag.IsValid())
+	{
+		Event.ContextTags.AddTag(InteractableTag);
+	}
+
+	if (ExtraContext.IsValid())
+	{
+		Event.ContextTags.AddTag(ExtraContext);
+	}
+
+	// the instigator picks the player's quest log; null falls back to the first local player
+	Event.Instigator = Instigator;
+	UQuestFunctionLibrary::ReportEvent(this, Event);
 }
 
 void AInteractiveObject::SetInteractionHighlight_Implementation(bool bHighlighted)

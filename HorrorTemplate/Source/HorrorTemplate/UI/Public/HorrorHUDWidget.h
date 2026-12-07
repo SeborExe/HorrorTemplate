@@ -5,11 +5,13 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "ItemTypes.h"
+#include "QuestSystemTypes.h"
 #include "HorrorHUDWidget.generated.h"
 
 class AItemBase;
 class UInventoryComponent;
 class UInteractionComponent;
+class UQuestManagerComponent;
 
 /**
  *  Base HUD widget for the horror game. Spawned by AHorrorMainPlayerController.
@@ -20,6 +22,7 @@ class UInteractionComponent;
  *   - Inspection Changed          - enter / leave item inspection ("E: Take", "Esc: Put back")
  *   - Inventory Changed           - rebuild an item list
  *   - Equipped Changed            - update hand slot icons
+ *   - Quests Changed              - rebuild the task list from the quest log
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -36,6 +39,10 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInteractionComponent> Interaction;
 
+	/** Quest log being displayed (lives on the controller) */
+	UPROPERTY(Transient)
+	TObjectPtr<UQuestManagerComponent> QuestManager;
+
 public:
 
 	/** Binds to an inventory and pushes its current state to Blueprint. Call once after creation */
@@ -43,6 +50,9 @@ public:
 
 	/** Binds to a pawn's interaction component, unbinding the previous one. Call on every possess (null on unpossess) */
 	void SetupInteraction(UInteractionComponent* InInteraction);
+
+	/** Binds to a quest log and pushes its active quests to Blueprint. Call once after creation */
+	void SetupQuests(UQuestManagerComponent* InQuestManager);
 
 protected:
 
@@ -67,6 +77,9 @@ protected:
 	UFUNCTION()
 	void HandleEquippedChanged(EItemEquipHand Hand, AItemBase* Item);
 
+	UFUNCTION()
+	void HandleQuestDataChanged();
+
 	/**
 	 *  Show or hide the interaction prompt. Text is the item's display name when
 	 *  bIsItem is true, otherwise the interactable's GetInteractionText (e.g. "Open").
@@ -85,4 +98,12 @@ protected:
 	/** A hand slot changed. Item is null when the hand was emptied */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Equipped Changed"))
 	void BP_EquippedChanged(EItemEquipHand Hand, AItemBase* Item);
+
+	/**
+	 *  Something in the quest log changed (fired once per change, not per objective).
+	 *  ActiveQuests holds title, current step and objectives with "x / N" progress -
+	 *  Get Objective Progress Text turns an objective into "3 / 5"
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Quests Changed"))
+	void BP_QuestsChanged(const TArray<FQuestView>& ActiveQuests);
 };

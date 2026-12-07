@@ -14,6 +14,8 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "HorrorTemplate.h"
+#include "HorrorGameplayTags.h"
+#include "QuestFunctionLibrary.h"
 
 UInteractionComponent::UInteractionComponent()
 {
@@ -249,6 +251,15 @@ void UInteractionComponent::ConfirmPickup()
 	{
 		// equippable items drop straight into a free matching hand
 		Inventory->AutoEquipItemActor(HeldItem);
+
+		// let quests react ("pick up the key"); the item's tag says which item it was
+		FQuestEvent PickupEvent(HorrorTags::Event_Item_PickedUp);
+		if (HeldItem->GetItemTag().IsValid())
+		{
+			PickupEvent.ContextTags.AddTag(HeldItem->GetItemTag());
+		}
+		PickupEvent.Instigator = GetOwner();
+		UQuestFunctionLibrary::ReportEvent(this, PickupEvent);
 	}
 	else
 	{

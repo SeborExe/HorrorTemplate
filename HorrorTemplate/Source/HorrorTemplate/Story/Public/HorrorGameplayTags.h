@@ -1,0 +1,28 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "NativeGameplayTags.h"
+
+/**
+ *  Native gameplay tags the game code reports to the Quest System.
+ *  Defined in C++, so they exist without any entry in Config/DefaultGameplayTags.ini
+ *  and show up in every tag picker (quest objectives, dialogue conditions, ...).
+ *
+ *  Event tags match hierarchically in quest objectives: an objective listening to
+ *  Event.Interact progresses on Event.Interact.Used, .Unlocked and .Denied alike.
+ */
+namespace HorrorTags
+{
+	/** An item was picked up into the inventory. Context: the item's ItemTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Item_PickedUp);
+
+	/** An AInteractiveObject was used (lock check passed). Context: its InteractableTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Used);
+
+	/** An AInteractiveObject's lock was opened for good. Context: its InteractableTag and RequiredItemTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Unlocked);
+
+	/** The player tried a locked AInteractiveObject without the required item. Context: its InteractableTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Denied);
+}

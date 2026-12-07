@@ -19,7 +19,11 @@ public class HorrorTemplate : ModuleRules
 			"GameplayStateTreeModule",
 			"GameplayTags",
 			"UMG",
-			"Slate"
+			"Slate",
+			// own project plugins (HorrorTemplate/Plugins)
+			"QuestSystem",
+			"DialogueSystem",
+			"SaveKit"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
@@ -29,6 +33,7 @@ public class HorrorTemplate : ModuleRules
 			"HorrorTemplate/Interaction/Public",
 			"HorrorTemplate/Items/Public",
 			"HorrorTemplate/Player/Public",
+			"HorrorTemplate/Story/Public",
 			"HorrorTemplate/UI/Public",
 			"HorrorTemplate/Variant_Horror",
 			"HorrorTemplate/Variant_Horror/UI",

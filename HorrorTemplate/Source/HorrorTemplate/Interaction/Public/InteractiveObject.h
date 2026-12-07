@@ -20,7 +20,8 @@ class UPrimitiveComponent;
  *   - an optional lock: set RequiredItemTag (e.g. Item.Key.Basement) and the player
  *     needs an inventory item with exactly that ItemTag to use it;
  *   - a Custom Depth outline while focused (same stencil approach as AItemBase);
- *   - prompt text (InteractionText / LockedText).
+ *   - prompt text (InteractionText / LockedText);
+ *   - quest events Event.Interact.Used / .Unlocked / .Denied with InteractableTag as context.
  *
  *  C++ subclasses override PerformInteract. Blueprint subclasses implement the
  *  "Interacted" event - do NOT override the interface's "On Interact" event in a
@@ -32,6 +33,14 @@ class HORRORTEMPLATE_API AInteractiveObject : public AActor, public IInteractabl
 	GENERATED_BODY()
 
 protected:
+
+	/**
+	 *  Identifies this object to quests, e.g. Object.Door.Basement. Sent as the context tag of
+	 *  Event.Interact.Used / .Unlocked / .Denied, so a quest objective can wait for this exact object.
+	 *  Leave empty if no quest cares about it
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction")
+	FGameplayTag InteractableTag;
 
 	/** Prompt text while usable, e.g. "Open" */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction")
@@ -102,6 +111,9 @@ protected:
 	/** The lock was opened for good (by the required item or by Unlock). InteractingController is null for Unlock */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Lock", meta = (DisplayName = "Unlocked"))
 	void BP_OnUnlocked(APlayerController* InteractingController);
+
+	/** Reports a quest event with InteractableTag (plus ExtraContext) as context. Instigator may be null */
+	void ReportQuestEvent(const FGameplayTag& EventTag, AActor* Instigator, const FGameplayTag& ExtraContext = FGameplayTag()) const;
 
 	/** Passes focus highlight changes to Blueprint for extra feedback */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Highlight", meta = (DisplayName = "Highlight Changed"))
