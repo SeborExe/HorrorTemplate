@@ -32,8 +32,8 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   (kontekst: `InteractableTag` na `AInteractiveObject`, np. `Object.Door.Basement`).
 - ✅ `IDialogueStateProvider` na kontrolerze: tagi przyznane przez questy + `ItemTag` trzymanych przedmiotów.
 - ✅ Akcje dialogu (`Story/StoryDialogueActions.h`): Grant Story Tags, Report Quest Event, Start Quest.
-- ✅ HUD: `Quests Changed (ActiveQuests)` w `UHorrorHUDWidget`. ❌ Układ listy zadań w `WBP_HUD` (później).
-- 🔨 SaveKit (2026-12-07, czeka na build i test):
+- ✅ HUD: `Quests Changed (ActiveQuests)` w `UHorrorHUDWidget`, `WBP_QuestView` pokazuje śledzony quest i cele.
+- ✅ SaveKit (build i test 2026-12-07):
   - przedmioty: pola `SaveGame` (latarka: bateria + włączona), leżące w świecie zapisuje SaveKit z transformem;
   - ekwipunek zapisuje swoje przedmioty sam (klasa + ręka + pola `SaveGame`) i odtwarza je przy wczytaniu,
     podniesiony przedmiot z levelu zostaje zapamiętany jako zniszczony;
@@ -45,7 +45,7 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 ## Faza 1: skryptowanie zdarzeń
 
 - ✅ Flagi fabuły → tagi przyznawane przez QuestSystem (zapisywane).
-- ✅ Cele / zadania („Wynieś śmieci”, „Zamknij drzwi”) → QuestSystem. ❌ Lista zadań na HUD.
+- ✅ Cele / zadania („Wynieś śmieci”, „Zamknij drzwi”) → QuestSystem, lista na HUD (`WBP_QuestView`).
 - ✅ Trigger „dojdź do miejsca” → `QuestTriggerVolume`.
 - ❌ Ogólny trigger zdarzeń niezależny od questów (odpala jumpscare, dźwięk, sekwencję; warunek na tag).
   `QuestTriggerVolume` tylko raportuje zdarzenie do questów.
@@ -53,9 +53,9 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 
 ## Faza 2: kamera i odczucia
 
-- 🔨 Camera shake na życzenie (2026-12-07, czeka na build): presety Impact / Rumble / Fear (pętla),
-  `UHorrorCameraLibrary` Play / Play At Location / Stop + globalna intensywność (pod ustawienia),
-  akcja dialogu Play Camera Shake.
+- 🔨 Camera shake na życzenie: presety Impact / Rumble / Fear (pętla), `UHorrorCameraLibrary` Play /
+  Play At Location / Stop + globalna intensywność (pod ustawienia), akcja dialogu Play Camera Shake.
+  Działa (test 2026-12-07); presety przestrojone (włączona rotacja, mocniejsze wartości) — czeka na build i test.
 - ❌ Wymuszone spojrzenie na punkt (z blokadą sterowania).
 - ❌ Head bob, kroki zależne od powierzchni (Physical Material).
 - ❌ Aktor jumpscare: dźwięk + mesh + shake + wymuszone spojrzenie.
@@ -97,7 +97,7 @@ Has Line of Sight.
 
 ## Faza 7: domknięcie gry
 
-- 🔨 Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: autosave fabularny =
+- ✅ Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: autosave fabularny =
   zaznaczone `bAutoSave` na kroku questa (graf questa → szczegóły kroku). ❌ Do zrobienia: menu zapisu / wczytania.
 - 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
 - ❌ Monolog / napisy w trakcie gry, bez zatrzymywania sterowania (widget dialogu przejmuje input —

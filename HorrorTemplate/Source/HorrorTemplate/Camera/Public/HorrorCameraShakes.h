@@ -14,6 +14,11 @@
  *
  *  Play any of them with UHorrorCameraLibrary::PlayCameraShake ("Play Camera Shake" node).
  *  Rotation amplitudes are in degrees, location amplitudes in cm, frequencies in Hz.
+ *  Presets are tuned so Scale 1 is the full-strength version; use 0.3-0.6 for lighter events.
+ *
+ *  Gotcha for shakes made from scratch: the engine's Perlin Noise pattern defaults
+ *  Rotation Amplitude Multiplier to 0, so rotation does nothing until you set it to 1.
+ *  Subclasses of UHorrorCameraShakeBase have it set to 1 already.
  */
 
 /** Base for the presets: swaps the root pattern for a Perlin noise one, like UDefaultCameraShakeBase */
@@ -27,7 +32,7 @@ public:
 	UHorrorCameraShakeBase(const FObjectInitializer& ObjectInitializer);
 };
 
-/** Short, hard hit: a door slamming, something falling, a jumpscare. ~0.4 s */
+/** Short, hard jolt that dies away: a jumpscare, getting hit, something crashing next to you. ~0.55 s. Scale 0.3-0.5 for a door slam */
 UCLASS(meta = (DisplayName = "Horror Shake: Impact"))
 class HORRORTEMPLATE_API UHorrorShake_Impact : public UHorrorCameraShakeBase
 {
@@ -38,7 +43,7 @@ public:
 	UHorrorShake_Impact(const FObjectInitializer& ObjectInitializer);
 };
 
-/** Heavy, slow rumble: a train passing, a distant blast, the house shaking. ~2.5 s */
+/** Fast, constant vibration: a train passing, an earthquake, the house shaking. ~3 s */
 UCLASS(meta = (DisplayName = "Horror Shake: Rumble"))
 class HORRORTEMPLATE_API UHorrorShake_Rumble : public UHorrorCameraShakeBase
 {
@@ -50,7 +55,7 @@ public:
 };
 
 /**
- *  Barely visible, continuous tremble while the player is scared. Runs until stopped:
+ *  Slow, uneasy handheld sway while the player is scared. Runs until stopped:
  *  keep the instance returned by Play Camera Shake and pass it to Stop Camera Shake
  *  (or use Stop Camera Shakes Of Class). Only one plays at a time
  */

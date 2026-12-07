@@ -163,10 +163,15 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `HorrorCameraShakes.h` — `UHorrorCameraShakeBase` (abstract, `: UCameraShakeBase`): root
   pattern swapped to `UPerlinNoiseCameraShakePattern` via `SetDefaultSubobjectClass`
   (`"RootShakePattern"`, same as the engine's `UDefaultCameraShakeBase`). Presets tuned in
-  their constructors (degrees / cm / Hz): `UHorrorShake_Impact` (0.4 s hard jolt: slam,
-  jumpscare), `UHorrorShake_Rumble` (2.5 s heavy, `bSingleInstance`), `UHorrorShake_Fear`
-  (Duration 0 = loops until stopped, subtle tremble, `bSingleInstance`). Tweak through BP
-  subclasses (Class Defaults → Root Shake Pattern).
+  their constructors (degrees / cm / Hz), Scale 1 = full strength: `UHorrorShake_Impact`
+  (0.55 s jolt, no blend-in: jumpscare, hit; 0.3–0.5 for a door slam),
+  `UHorrorShake_Rumble` (3 s fast vibration, `bSingleInstance`), `UHorrorShake_Fear`
+  (Duration 0 = loops until stopped, slow handheld sway, `bSingleInstance`). Tweak through
+  BP subclasses (Class Defaults → Root Shake Pattern).
+  **Gotcha:** `UPerlinNoiseCameraShakePattern`'s constructor sets
+  `RotationAmplitudeMultiplier = 0` (location-only by default) — presets and
+  `UHorrorCameraShakeBase` set it back to 1; a from-scratch BP shake must too. Rotation is
+  what sells a first-person shake; FOV reads as a zoom, so presets leave it at 0.
 - `UHorrorCameraLibrary` (BP function library, local player 0 by default) —
   `PlayCameraShake(Shake, Scale)` → returns the instance (needed to stop a looping one),
   `PlayCameraShakeAtLocation(Shake, Epicenter, InnerRadius, OuterRadius, Scale, Falloff)`
@@ -398,10 +403,10 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
 - Plugin wiring (quest log on the controller, quest events, dialogue state provider,
   dialogue actions, HUD quest hook) builds (Dec 7 2026). The SaveKit integration (same
   day: items, inventory, interactive objects, quest log, controller, pawn, save library,
-  Quest System settings moved to Project Settings → Game) and the `Camera/` module
+  Quest System settings moved to Project Settings → Game), the `Camera/` module
   (shakes, library, Play Camera Shake dialogue action) and the quest step `bAutoSave`
-  (plugin + `UHorrorQuestManagerComponent`) were written from the Claude app and **not
-  built yet** — build, then test save / load, step autosave and the shakes.
+  (plugin + `UHorrorQuestManagerComponent`) are built and tested (Dec 7 2026). The shake
+  retune (rotation enabled, new values) is **not built yet**.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP
@@ -459,11 +464,12 @@ code; the game depends on them (all three are linked in `Build.cs`).
 Integration status (tracked in `Docs/ROADMAP.md`, phase 0): built — module deps, quest
 log on `AHorrorMainPlayerController`, quest events from pickup and `AInteractiveObject`,
 `IDialogueStateProvider` on the controller (granted tags = the one source of truth for
-story flags), dialogue actions in `Story/`, HUD `Quests Changed`. Written, not built
-yet — SaveKit: `ISaveKitSaveable` on items, the inventory, `AInteractiveObject`, the
-quest log (`UHorrorQuestManagerComponent`), the controller and the pawn. Still to do —
-the `WBP_HUD` quest list layout, a main menu that starts or loads the session (story
-saves come from quest steps with `bAutoSave`).
+story flags), dialogue actions in `Story/`, HUD `Quests Changed`, and SaveKit:
+`ISaveKitSaveable` on items, the inventory, `AInteractiveObject`, the quest log
+(`UHorrorQuestManagerComponent`), the controller and the pawn (built and tested Dec 7
+2026). `WBP_QuestView` shows the tracked quest (title + step / objectives from
+`FQuestView`). Still to do — a main menu that starts or loads the session (story saves
+come from quest steps with `bAutoSave`).
 
 **Template sample — Horror variant (`Variant_Horror/`)** — reference only
 
