@@ -9,10 +9,12 @@ Repository root is one level above the Unreal project.
 ├── .gitignore
 ├── README.md
 ├── CLAUDE.md                     <- this file
+├── Docs/                         <- design docs / specs (ROADMAP.md, VHS_PostProcess.md)
 └── HorrorTemplate/               <- Unreal project
     ├── HorrorTemplate.uproject
     ├── Config/
     ├── Content/                  <- binary assets, do not edit
+    ├── Plugins/                  <- own project plugins: QuestSystem, DialogueSystem, SaveKit
     └── Source/
         ├── HorrorTemplate/       <- primary game module
         │   ├── *.h/.cpp          <- shared FP framework (template)
@@ -46,6 +48,12 @@ Plugins in use (from `HorrorTemplate/HorrorTemplate.uproject`):
   drives the Shooter NPC AI.
 - **ModelingToolsEditorMode** — editor-only mesh modelling tools, allow-listed to the
   `Editor` target. No runtime impact.
+- **ModelContextProtocol**, **AllToolsets** — the editor-side MCP server and its toolsets
+  that the unreal-mcp connection from Claude Code in Rider talks to.
+
+Project plugins in `HorrorTemplate/Plugins/` (not listed in the `.uproject`; project
+plugins load by default) — see "Project plugins" below: **QuestSystem**,
+**DialogueSystem** (pulls in **CommonUI**), **SaveKit**.
 
 The primary module additionally links Enhanced Input, `AIModule` (AI perception, EQS,
 navigation) and `UMG`/`Slate` — see `Source/HorrorTemplate/HorrorTemplate.Build.cs`
@@ -54,6 +62,8 @@ navigation) and `UMG`/`Slate` — see `Source/HorrorTemplate/HorrorTemplate.Buil
 source folder is listed in `PublicIncludePaths`, so includes are by bare file name
 (`#include "ItemBase.h"`). The `.uproject` also names `Engine`, `AIModule` and `UMG` as additional
 module dependencies. These are engine features rather than separately toggled plugins.
+The game module does **not** yet depend on `QuestSystem`, `DialogueSystem` or `SaveKit`
+— add them to `PublicDependencyModuleNames` before including their headers from game C++.
 
 ## Hard rules
 
@@ -277,19 +287,78 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
 
 **Known gaps / review candidates in the game core**
 
-- Not yet built or tested in the editor after the Dec 2026 rework (inventory holds
-  actors, interface became BlueprintNativeEvent, HUD widget). Build, then test:
-  flashlight battery across pickup / unequip / respawn, a BP door with a key, prompts.
+- After the Dec 2026 rework (inventory holds actors, interface became
+  BlueprintNativeEvent, HUD widget) the module builds and interaction + outline work in
+  the editor. Still worth testing: flashlight battery across pickup / unequip / respawn,
+  key consumption on `BP_Door`.
 - Blueprint-facing changes from that rework: inventory properties `OwnedItems`,
   `EquippedRightClass`, `EquippedLeftClass` were replaced by `Items`,
   `EquippedRightItem`, `EquippedLeftItem`; `AddItem` now returns the item instead of a
   bool. Any BP node using the old ones must be refreshed / replaced.
-- Assets still to make in the editor: a `WBP_` HUD subclass of `UHorrorHUDWidget` set
-  as `HUDWidgetClass` on the controller BP; gameplay tags for keys (e.g.
-  `Item.Key.*`); a BP door subclass of `AInteractiveObject`.
-- No way to drop an item back into the world yet; no save/load of the inventory.
+- Game setup in the editor: `GM_Horror` (pawn `BP_HorrorPlayerPawn`, controller
+  `BP_MainHorrorPlayerController` with `HUDWidgetClass = WBP_HUD`) must be the GameMode
+  Override of every level that uses this game core — the `Variant_Horror` game mode /
+  controller are template classes without inventory or interaction.
+- Outline needs Custom Depth-Stencil Pass = Enabled with Stencil; it also shows through
+  occluders (no depth test yet).
+- Key tags live in the `DT_GameplayTag_Keys` table (`Item.Key.*`); `BP_Key`
+  (`AItemUsable`) + `BP_Door` (`AInteractiveObject`) are the first lock/key pair.
+- No way to drop an item back into the world yet.
+- The project plugins are not wired into the game yet (see "Project plugins" →
+  integration status): no quest events reported, no dialogue state provider, nothing
+  saved through SaveKit (inventory, item state, door lock state).
 - Hand hold poses: `MM_Flashlight_Hold` is a placeholder from the pistol ADS pose; no
   equip / unequip animation or blend time; left-hand pose branch not in `ABP_HorrorPlayer`.
+
+### Project plugins (`HorrorTemplate/Plugins/`)
+
+Own, game-independent C++ plugins. Each has a `README.md` (Polish) with setup, full API
+and examples — read it before using or changing a plugin. They do not depend on game
+code; the game depends on them (once linked in `Build.cs`).
+
+- **QuestSystem 1.1** (`QuestSystem` runtime + `QuestSystemEditor`) — Gameplay Tag quest
+  system with a node graph editor (Add → Gameplay → Quest). A quest
+  (`UQuestDefinition`, listed in a `UQuestDatabase` set in Project Settings → Plugins →
+  Quest System) is a graph of steps; each step has objectives (Single Event, Counter,
+  Have Amount, Has Granted Tags, Custom BP via `UQuestObjectiveLogic`; C++ types derive
+  from `FQuestObjective`) and exits: Success plus any number of branches (e.g. Fail,
+  loop back). The game only **reports events** — `UQuestFunctionLibrary::ReportEvent` /
+  BP `Report Quest Event` (`FQuestEvent`: tag, amount, context tags, instigator).
+  `UQuestManagerComponent` (one per game; location set in settings: PlayerController /
+  GameState / PlayerState) holds state, replicates it, grants **world-state tags**
+  (`GrantTag` / `RemoveTag` / `HasGrantedTag` — use these as the story flags), exposes
+  `FQuestView` + `OnQuestDataChanged` for UI and saves via `ExportSaveData` /
+  `ImportSaveData` or `SerializeQuestState(FArchive&)`. Helpers: `AQuestTriggerVolume`
+  (reports an event when the player enters a box), `UQuestMarkerComponent`. Tag
+  conventions: `Quest.*`, `Step.*`, `Objective.*`, `Event.*`, `Fact.*` / `Progress.*`.
+  Console: `Quest.Start`, `Quest.Event`, `Quest.SetStep`, `Quest.Dump`, … Not built
+  yet in this project (no `Binaries/` in the plugin folder).
+- **DialogueSystem** (`DialogueSystem` runtime + `DialogueSystemEditor`; needs CommonUI)
+  — graph dialogues from the Lombard project. `UDialogueAsset` (Line / Option / Branch
+  nodes), `UDialogueComponent` on the speaker, conditions (`FDialogueRequirement_*`
+  on tags, or BP `UDialogueCondition`), option actions (`UDialogueAction`), view
+  `UDialogueMainWidget` (`WBP_DialogueMainWidget` in plugin content; manages input mode
+  unless `bManageInputMode = false`), `UTypewriterSubsystem`. Start with
+  `UDialogueFunctionLibrary::BeginDialogue`. Tag conditions read an
+  `IDialogueStateProvider` found on PlayerState → Controller → Pawn and their
+  components — none exists in the game yet.
+- **SaveKit** (`SaveKit` runtime, MK Studios) — save slots, async save/load, autosave,
+  thumbnails, level / World Partition state, respawn of runtime actors.
+  `USaveKitSubsystem` (session, `SaveGame`, autosave, load, slots, events such as
+  `OnBeforeSave` / full-world-restored). Objects opt in with `ISaveKitSaveable`: every
+  `UPROPERTY(SaveGame)` is saved automatically (tagged format, fields inside structs
+  need the flag too) plus optional `SerializeCustomData(FArchive&, DataVersion)`.
+  Stable actor ids: `USaveKitIdComponent`; saveable actor references:
+  `FSaveKitActorRef`. Settings: Project Settings → Plugins → Save Kit
+  (`DefaultGame.ini`).
+
+Integration status (what the game still has to do — tracked in `Docs/ROADMAP.md`,
+phase 0): link the three modules in `Build.cs`; `QuestManagerComponent` on
+`BP_MainHorrorPlayerController` + a `QuestDatabase`; report events from pickup
+(`Event.Item.PickedUp` with the `ItemTag` as context), interaction and unlocking; an
+`IDialogueStateProvider` backed by the quest manager's granted tags (one source of truth
+for story flags); `ISaveKitSaveable` on the inventory, items and `AInteractiveObject`,
+and the quest state saved through SaveKit; a quest list on the HUD.
 
 **Template sample — Horror variant (`Variant_Horror/`)** — reference only
 
@@ -395,6 +464,8 @@ Profiling workflow:
 - If a task needs the editor or a Blueprint change, stop and tell me what to click.
 - Keep this file current: when a system is added or its behaviour changes, update the
   matching section here in the same change.
+- Planned mechanics and their order live in `Docs/ROADMAP.md` (Polish). Check it before
+  starting a new system, and tick items off there when one is done.
 
 ## Two Claude setups on this project
 
