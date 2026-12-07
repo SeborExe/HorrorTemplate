@@ -62,6 +62,11 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void UInteractionComponent::Interact()
 {
+	if (IsInteractionBlocked())
+	{
+		return;
+	}
+
 	if (!bIsInspecting)
 	{
 		if (FocusedItem)
@@ -95,10 +100,29 @@ void UInteractionComponent::Interact()
 	}
 }
 
+void UInteractionComponent::SetInteractionBlocked(bool bBlocked)
+{
+	InteractionBlockCount = FMath::Max(InteractionBlockCount + (bBlocked ? 1 : -1), 0);
+
+	if (IsInteractionBlocked())
+	{
+		SetFocusedItem(nullptr);
+		SetFocusedInteractable(nullptr);
+	}
+}
+
 void UInteractionComponent::UpdateFocus()
 {
 	if (bIsInspecting)
 	{
+		return;
+	}
+
+	// blocked: nothing is focused, so no outline and no prompt
+	if (IsInteractionBlocked())
+	{
+		SetFocusedItem(nullptr);
+		SetFocusedInteractable(nullptr);
 		return;
 	}
 

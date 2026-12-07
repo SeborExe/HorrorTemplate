@@ -47,9 +47,13 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 - ✅ Flagi fabuły → tagi przyznawane przez QuestSystem (zapisywane).
 - ✅ Cele / zadania („Wynieś śmieci”, „Zamknij drzwi”) → QuestSystem, lista na HUD (`WBP_QuestView`).
 - ✅ Trigger „dojdź do miejsca” → `QuestTriggerVolume`.
-- ❌ Ogólny trigger zdarzeń niezależny od questów (odpala jumpscare, dźwięk, sekwencję; warunek na tag).
-  `QuestTriggerVolume` tylko raportuje zdarzenie do questów.
-- ❌ Blokada sterowania na czas scenek, fade in/out, przeskok czasu („idziesz spać”).
+- 🔨 Ogólny trigger zdarzeń (2026-12-07, czeka na build): `AHorrorEventTrigger` w `Events/` — box lub wywołanie
+  z BP, flagi fabuły, Watch Rule, opóźnienie, raz (zapis) lub powtarzalny z cooldownem; reakcje: flagi fabuły,
+  dźwięk (Focus Point / 2D), shake, strach, wymuszone spojrzenie, lista jumpscare'ów, event Event Triggered,
+  dispatcher On Triggered, `Event.Trigger.Fired` do questów.
+- 🔨 Sterowanie scenkami (2026-12-07, czeka na build): `USceneControlComponent` na kontrolerze — Lock / Unlock
+  Controls (ruch, rozglądanie, interakcja), Fade Out / In, Show / Hide Scene Text (eventy w HUD); węzły
+  asynchroniczne Fade Screen i Time Skip (Blackout / Finished).
 
 ## Faza 2: kamera i odczucia
 

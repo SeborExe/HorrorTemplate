@@ -108,6 +108,9 @@ protected:
 	/** Handle for the periodic focus trace */
 	FTimerHandle FocusTimer;
 
+	/** Active SetInteractionBlocked(true) calls */
+	int32 InteractionBlockCount = 0;
+
 public:
 
 	/** Context action bound to the Interact key. Focused item -> inspect; inspecting -> pick up */
@@ -136,6 +139,17 @@ public:
 	/** Returns the IInteractableInterface actor under the crosshair, or null */
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	AActor* GetFocusedInteractable() const { return FocusedInteractable; }
+
+	/**
+	 *  Blocks interaction (scripted scenes): no focus, no prompt, Interact does nothing.
+	 *  Counted - every true needs a false. USceneControlComponent::LockControls uses it
+	 */
+	UFUNCTION(BlueprintCallable, Category="Interaction")
+	void SetInteractionBlocked(bool bBlocked);
+
+	/** True while at least one block is active */
+	UFUNCTION(BlueprintPure, Category="Interaction")
+	bool IsInteractionBlocked() const { return InteractionBlockCount > 0; }
 
 protected:
 

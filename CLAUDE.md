@@ -19,7 +19,7 @@ Repository root is one level above the Unreal project.
         ├── HorrorTemplate/       <- primary game module
         │   ├── *.h/.cpp          <- shared FP framework (template)
         │   ├── Camera/           <- OWN: camera shakes, forced look, on-demand camera effects library
-        │   ├── Events/           <- OWN: scripted world events (jumpscare), player gaze (watchable)
+        │   ├── Events/           <- OWN: scripted world events (event trigger, jumpscare), player gaze (watchable)
         │   ├── Interaction/      <- OWN: world interactables (Public/ + Private/)
         │   ├── Items/            <- OWN: item hierarchy + inventory (Public/ + Private/)
         │   ├── Player/           <- OWN: horror player pawn, controller, interaction
@@ -256,7 +256,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `AHorrorMainPlayerController` — registers `DefaultMappingContexts` at
   `InputMappingPriority`; **owns `UInventoryComponent`** and **`UHorrorQuestManagerComponent`**
   (`QuestManager`, the quest log + story tags; `GetQuestManager()`), so both survive pawn
-  death / respawn; also `UForcedLookComponent` (`ForcedLook`, `GetForcedLook()`). `ISaveKitSaveable`: global record `Player` (fixed id), saved together with
+  death / respawn; also `UForcedLookComponent` (`ForcedLook`, `GetForcedLook()`) and
+  `USceneControlComponent` (`SceneControl`, `GetSceneControlComponent()`). `ISaveKitSaveable`: global record `Player` (fixed id), saved together with
   its saveable components (inventory, quest log) and `SavedControlRotation` (view rotation,
   restored only when the world comes from a save file). `BeginPlay`: if
   `bStartSaveSessionIfNone` and no SaveKit session is active (level played directly, no main
@@ -268,6 +269,16 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   item. `OnPossess`: creates the HUD (`HUDWidgetClass`, local players only) and binds it
   to the inventory, the quest log and the pawn's interaction component, *then* calls
   `Inventory->HandlePawnChanged()`. `OnUnPossess`: hands items off and unbinds the HUD.
+- `USceneControlComponent` (on the controller; `GetSceneControl(WorldContext)` finds it or
+  adds one) — `LockControls(bMovement, bLook, bInteraction)` / `UnlockControls` (engine
+  stacked ignore-input counters, each taken once; interaction via the pawn's
+  `UInteractionComponent::SetInteractionBlocked`, inspection cancelled first; released in
+  EndPlay), `FadeOut(Duration, Color, bFadeAudio)` (camera manager `StartCameraFade` from the
+  current `FadeAmount`, held) / `FadeIn`, `ShowSceneText` / `HideSceneText` → HUD events.
+- `SceneAsyncActions.h` — async BP nodes (`UBlueprintAsyncActionBase`, timers on the world):
+  **Fade Screen** (`bFadeOut`, Duration, Color → `Finished`) and **Time Skip** (Text, FadeTime
+  1.5, TextTime 3, bLockControls → lock, fade out, `Blackout`, scene text, hide, 0.4 s, fade in,
+  unlock, `Finished`; aborts safely — fade in + unlock — if the scene control disappears).
 - `UInteractionComponent` (on the pawn) — focus line trace from the FP camera on a
   **timer** (`FocusCheckInterval` 0.05 s, `TraceDistance` 250 cm, `ECC_Visibility`).
   An `AItemBase` with `CanBeInspected()` under the crosshair is highlighted; otherwise
@@ -282,6 +293,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Execute_OnInteract(PlayerController)`. Delegates: `OnFocusedItemChanged`,
   `OnFocusedInteractableChanged` (also re-fired after each use so prompts refresh),
   `OnInspectStateChanged`; also forwards to the inventory's inspection delegates.
+  `SetInteractionBlocked(bool)` (counted) clears focus and makes `Interact` a no-op.
 
 **Game core — items (`Items/`)**
 
@@ -403,6 +415,16 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `LookTarget`, hidden or not, via `UHorrorVisionLibrary::EvaluatePoints`); otherwise it is
   pending and `CheckPending` runs every 0.1 s — from an overlap while the player stays in
   the box, from a BP call until it fires or `CancelPendingJumpscare`. `IsJumpscarePending`.
+- `AHorrorEventTrigger` (Blueprintable, tick off, `ISaveKitSaveable`) — generic scripted event,
+  independent of quests. Components `Root`, `Trigger` (box, player pawns), `FocusPoint` (3D
+  sound, forced look and gaze rule target). Conditions like the jumpscare: `bTriggerOnce`
+  (saved `bHasFired`) or repeatable with `RetriggerCooldown`, `RequiredStoryTags` /
+  `BlockedByStoryTags`, `WatchRule` (`EJumpscareWatchRule`, pending loop identical to the
+  jumpscare's), `TriggerDelay`. Reactions in `RunReactions` (virtual): grant / remove story
+  tags, sound (at `FocusPoint` or 2D), `CameraShake` × `ShakeScale`, `FearAmount`, forced look
+  at `FocusPoint`, `Jumpscares` array → `TriggerJumpscare`, BP **`Event Triggered`**,
+  dispatcher `OnTriggered(Instigator)` (bind from the Level BP), quest event
+  `Event.Trigger.Fired` (context `TriggerTag`).
 - `UHorrorVisionLibrary` — "can the player see it": `EWatchState` NotVisible / Peripheral (on
   screen) / LookedAt. `EvaluatePoints(PC, Points, LookAngle, MaxDistance, IgnoreActor)`: a point
   counts when `ProjectWorldLocationToScreen` lands inside the viewport and a Visibility trace
@@ -431,7 +453,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 
 - `HorrorGameplayTags.h` — native tags in namespace `HorrorTags` (defined in C++, no ini
   entry needed): `Event_Item_PickedUp`, `Event_Interact_Used`, `Event_Interact_Unlocked`,
-  `Event_Interact_Denied`, `Event_Scare_Triggered`, `Event_Watch_Seen`, `Event_Watch_LookedAt`. Add new event tags the game reports here.
+  `Event_Interact_Denied`, `Event_Scare_Triggered`, `Event_Watch_Seen`, `Event_Watch_LookedAt`, `Event_Trigger_Fired`. Add new event tags the game reports here.
 - `UHorrorQuestManagerComponent` (`: UQuestManagerComponent, ISaveKitSaveable`) — the quest
   log the controller creates. `SerializeCustomData` → `SerializeQuestState(Ar)` (whole
   state: quests, steps, objective progress, granted tags, tracked quest; import re-evaluates).
@@ -462,6 +484,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Inspection Changed (bInspecting, Item, bCanPickUp)`, `Inventory Changed (Items)`,
   `Equipped Changed (Hand, Item)`. `SetupQuests` binds the quest log's
   `OnQuestDataChanged` → `Quests Changed (ActiveQuests: TArray<FQuestView>)`.
+  `ShowSceneText` / `HideSceneText` (called by `USceneControlComponent`) → BP
+  `Show Scene Text (Text)` / `Hide Scene Text` — a line over the screen, drawn above fades.
   The current state is pushed on setup.
 
 **Post process (assets only, no C++)** — in `/Game/Blueprints/Materials/`:
@@ -509,9 +533,11 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   (plugin + `UHorrorQuestManagerComponent`) are built and tested (Dec 7 2026), shake retune
   too, as are `UseItemText`, `UForcedLookComponent` and `AJumpscareActor` (Dec 7 2026).
   `UHeadBobComponent` (footsteps too), `UFearComponent` + the VHS fear wiring and jumpscare
-  `FearAmount` are tested (Dec 7 2026). **Not built yet** (written from the Claude app,
-  Dec 7 2026): `UHorrorVisionLibrary`, `UWatchSubsystem`, `UWatchableComponent`, jumpscare
-  `WatchRule`, `Event.Watch.*` tags (new files → regenerate project files).
+  `FearAmount` are tested (Dec 7 2026), as are `UHorrorVisionLibrary`, `UWatchSubsystem`,
+  `UWatchableComponent` (Player in events) and jumpscare `WatchRule`. **Not built yet**
+  (written from the Claude app, Dec 7 2026): `AHorrorEventTrigger`, `USceneControlComponent`,
+  `SceneAsyncActions`, `UInteractionComponent::SetInteractionBlocked`, HUD scene text,
+  `Event.Trigger.Fired` (new files → regenerate project files).
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

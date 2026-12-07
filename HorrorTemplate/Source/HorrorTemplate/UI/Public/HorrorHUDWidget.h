@@ -23,6 +23,7 @@ class UQuestManagerComponent;
  *   - Inventory Changed           - rebuild an item list
  *   - Equipped Changed            - update hand slot icons
  *   - Quests Changed              - rebuild the task list from the quest log
+ *   - Show / Hide Scene Text      - a line over the screen during scenes ("3:00 AM"), drawn above fades
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -53,6 +54,12 @@ public:
 
 	/** Binds to a quest log and pushes its active quests to Blueprint. Call once after creation */
 	void SetupQuests(UQuestManagerComponent* InQuestManager);
+
+	/** Shows a line of scene text (USceneControlComponent, Time Skip) */
+	void ShowSceneText(const FText& Text) { BP_ShowSceneText(Text); }
+
+	/** Hides the scene text */
+	void HideSceneText() { BP_HideSceneText(); }
 
 protected:
 
@@ -106,4 +113,12 @@ protected:
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Quests Changed"))
 	void BP_QuestsChanged(const TArray<FQuestView>& ActiveQuests);
+
+	/** Show a line of text over the screen (time skip "3:00 AM", chapter title). Fades / animations are up to the widget */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Show Scene Text"))
+	void BP_ShowSceneText(const FText& Text);
+
+	/** Hide the scene text */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Hide Scene Text"))
+	void BP_HideSceneText();
 };

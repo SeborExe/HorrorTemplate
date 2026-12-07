@@ -9,6 +9,7 @@
 #include "ItemBase.h"
 #include "HorrorQuestManagerComponent.h"
 #include "ForcedLookComponent.h"
+#include "SceneControlComponent.h"
 #include "SaveKitSubsystem.h"
 #include "HorrorPlayerPawn.h"
 #include "HorrorHUDWidget.h"
@@ -20,6 +21,7 @@ AHorrorMainPlayerController::AHorrorMainPlayerController()
 	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
 	QuestManager = CreateDefaultSubobject<UHorrorQuestManagerComponent>(TEXT("QuestManager"));
 	ForcedLook = CreateDefaultSubobject<UForcedLookComponent>(TEXT("ForcedLook"));
+	SceneControl = CreateDefaultSubobject<USceneControlComponent>(TEXT("SceneControl"));
 }
 
 void AHorrorMainPlayerController::BeginPlay()

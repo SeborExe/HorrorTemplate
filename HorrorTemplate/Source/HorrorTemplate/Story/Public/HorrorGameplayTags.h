@@ -34,4 +34,7 @@ namespace HorrorTags
 
 	/** The player looked at a UWatchableComponent (for its LookTimeThreshold, if set). Context: its WatchTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Watch_LookedAt);
+
+	/** An AHorrorEventTrigger fired. Context: its TriggerTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Trigger_Fired);
 }

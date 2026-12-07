@@ -1,0 +1,305 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "HorrorEventTrigger.h"
+#include "Components/BoxComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
+#include "FearComponent.h"
+#include "HorrorCameraLibrary.h"
+#include "HorrorGameplayTags.h"
+#include "HorrorVisionLibrary.h"
+#include "QuestFunctionLibrary.h"
+#include "QuestManagerComponent.h"
+
+AHorrorEventTrigger::AHorrorEventTrigger()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+
+	Trigger = CreateDefaultSubobject<UBoxComponent>(TEXT("Trigger"));
+	Trigger->SetupAttachment(Root);
+	Trigger->SetBoxExtent(FVector(100.0f, 100.0f, 100.0f));
+	Trigger->SetCollisionProfileName(TEXT("Trigger"));
+	Trigger->SetGenerateOverlapEvents(true);
+	Trigger->ShapeColor = FColor(255, 200, 40);
+
+	FocusPoint = CreateDefaultSubobject<USceneComponent>(TEXT("FocusPoint"));
+	FocusPoint->SetupAttachment(Root);
+	FocusPoint->SetRelativeLocation(FVector(400.0f, 0.0f, 150.0f));
+}
+
+void AHorrorEventTrigger::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (bTriggerOnOverlap)
+	{
+		Trigger->OnComponentBeginOverlap.AddUniqueDynamic(this, &ThisClass::HandleTriggerOverlap);
+	}
+
+	ApplyRestingState();
+}
+
+void AHorrorEventTrigger::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearAllTimersForObject(this);
+
+	Super::EndPlay(EndPlayReason);
+}
+
+bool AHorrorEventTrigger::CanTrigger() const
+{
+	if (bTriggerOnce && bHasFired)
+	{
+		return false;
+	}
+
+	// repeatable: wait out the cooldown (also covers the TriggerDelay of the last firing)
+	if (!bTriggerOnce && LastFireTime >= 0.0)
+	{
+		const UWorld* World = GetWorld();
+		if (World && World->GetTimeSeconds() - LastFireTime < FMath::Max(RetriggerCooldown, TriggerDelay))
+		{
+			return false;
+		}
+	}
+
+	if (RequiredStoryTags.IsEmpty() && BlockedByStoryTags.IsEmpty())
+	{
+		return true;
+	}
+
+	// story flags live in the quest log; without one, an event with requirements stays off
+	const UQuestManagerComponent* QuestLog = UQuestFunctionLibrary::GetQuestManager(this);
+	if (!QuestLog)
+	{
+		return false;
+	}
+
+	return QuestLog->HasAllGrantedTags(RequiredStoryTags) && !QuestLog->HasAnyGrantedTags(BlockedByStoryTags);
+}
+
+void AHorrorEventTrigger::TriggerEvent(AActor* InstigatorActor)
+{
+	TryTrigger(InstigatorActor, false);
+}
+
+void AHorrorEventTrigger::TryTrigger(AActor* InstigatorActor, bool bFromOverlap)
+{
+	if (!CanTrigger())
+	{
+		return;
+	}
+
+	if (IsWatchRuleMet())
+	{
+		CancelPendingEvent();
+		FireEvent(InstigatorActor);
+		return;
+	}
+
+	// wait for the gaze; a Blueprint call keeps waiting even if an overlap also armed it
+	bPendingFromOverlap = bPending ? (bPendingFromOverlap && bFromOverlap) : bFromOverlap;
+	bPending = true;
+	PendingInstigator = InstigatorActor;
+
+	if (!GetWorldTimerManager().IsTimerActive(PendingTimer))
+	{
+		GetWorldTimerManager().SetTimer(PendingTimer, this, &ThisClass::CheckPending, 0.1f, true);
+	}
+}
+
+void AHorrorEventTrigger::CheckPending()
+{
+	if (!bPending)
+	{
+		CancelPendingEvent();
+		return;
+	}
+
+	// started by walking in: give up once the player walked out
+	if (bPendingFromOverlap)
+	{
+		const AActor* Player = PendingInstigator.Get();
+		if (!Player || !Trigger->IsOverlappingActor(Player))
+		{
+			CancelPendingEvent();
+			return;
+		}
+	}
+
+	if (bTriggerOnce && bHasFired)
+	{
+		CancelPendingEvent();
+		return;
+	}
+
+	if (CanTrigger() && IsWatchRuleMet())
+	{
+		AActor* InstigatorActor = PendingInstigator.Get();
+		CancelPendingEvent();
+		FireEvent(InstigatorActor);
+	}
+}
+
+void AHorrorEventTrigger::CancelPendingEvent()
+{
+	bPending = false;
+	bPendingFromOverlap = false;
+	GetWorldTimerManager().ClearTimer(PendingTimer);
+}
+
+bool AHorrorEventTrigger::IsWatchRuleMet() const
+{
+	if (WatchRule == EJumpscareWatchRule::Always)
+	{
+		return true;
+	}
+
+	const APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
+	if (!PlayerController)
+	{
+		return WatchRule == EJumpscareWatchRule::WhenNotSeen;
+	}
+
+	// FocusPoint, plus the actor's own meshes if a subclass adds any
+	TArray<FVector> Points;
+	UHorrorVisionLibrary::GatherActorWatchPoints(this, Points);
+	Points.Add(FocusPoint->GetComponentLocation());
+
+	const EWatchState State = UHorrorVisionLibrary::EvaluatePoints(PlayerController, Points, WatchLookAngle, 0.0f, this);
+
+	return WatchRule == EJumpscareWatchRule::WhenNotSeen
+		? State == EWatchState::NotVisible
+		: State == EWatchState::LookedAt;
+}
+
+void AHorrorEventTrigger::FireEvent(AActor* InstigatorActor)
+{
+	bHasFired = true;
+	LastFireTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	PendingInstigator = InstigatorActor;
+
+	if (bTriggerOnce)
+	{
+		Trigger->SetGenerateOverlapEvents(false);
+	}
+
+	if (TriggerDelay > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(DelayTimer, this, &ThisClass::RunReactions, TriggerDelay, false);
+	}
+	else
+	{
+		RunReactions();
+	}
+}
+
+void AHorrorEventTrigger::RunReactions()
+{
+	AActor* InstigatorActor = PendingInstigator.Get();
+	const FVector FocusLocation = FocusPoint->GetComponentLocation();
+
+	if (!StoryTagsToGrant.IsEmpty() || !StoryTagsToRemove.IsEmpty())
+	{
+		if (UQuestManagerComponent* QuestLog = UQuestFunctionLibrary::GetQuestManager(this))
+		{
+			QuestLog->GrantTags(StoryTagsToGrant);
+			QuestLog->RemoveTags(StoryTagsToRemove);
+		}
+	}
+
+	if (Sound)
+	{
+		if (bSoundAtFocusPoint)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, Sound, FocusLocation, SoundVolume);
+		}
+		else
+		{
+			// not a UI sound: it should pause with the game
+			UGameplayStatics::PlaySound2D(this, Sound, SoundVolume, 1.0f, 0.0f, nullptr, this, /*bIsUISound*/ false);
+		}
+	}
+
+	if (CameraShake)
+	{
+		UHorrorCameraLibrary::PlayCameraShake(this, CameraShake, ShakeScale);
+	}
+
+	if (FearAmount > 0.0f)
+	{
+		if (UFearComponent* Fear = UFearComponent::GetPlayerFear(this))
+		{
+			Fear->AddFear(FearAmount);
+		}
+	}
+
+	if (bForceLook)
+	{
+		UHorrorCameraLibrary::ForceLookAtComponent(this, FocusPoint, NAME_None, LookTurnTime, LookHoldTime, bLockMovement);
+	}
+
+	for (AJumpscareActor* Jumpscare : Jumpscares)
+	{
+		if (IsValid(Jumpscare))
+		{
+			Jumpscare->TriggerJumpscare(InstigatorActor);
+		}
+	}
+
+	BP_OnEventTriggered(InstigatorActor);
+	OnTriggered.Broadcast(InstigatorActor);
+
+	FQuestEvent Event(HorrorTags::Event_Trigger_Fired);
+	if (TriggerTag.IsValid())
+	{
+		Event.ContextTags.AddTag(TriggerTag);
+	}
+	Event.Instigator = InstigatorActor;
+	UQuestFunctionLibrary::ReportEvent(this, Event);
+
+	PendingInstigator.Reset();
+}
+
+void AHorrorEventTrigger::ResetEvent()
+{
+	GetWorldTimerManager().ClearTimer(DelayTimer);
+	CancelPendingEvent();
+
+	bHasFired = false;
+	LastFireTime = -1.0;
+	PendingInstigator.Reset();
+
+	ApplyRestingState();
+}
+
+void AHorrorEventTrigger::OnSaveDataLoaded_Implementation()
+{
+	// may come before or after BeginPlay; both end in the same state
+	ApplyRestingState();
+}
+
+void AHorrorEventTrigger::ApplyRestingState()
+{
+	if (Trigger)
+	{
+		Trigger->SetGenerateOverlapEvents(bTriggerOnOverlap && !(bTriggerOnce && bHasFired));
+	}
+}
+
+void AHorrorEventTrigger::HandleTriggerOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+	const APawn* Pawn = Cast<APawn>(OtherActor);
+	if (!Pawn || !Pawn->IsPlayerControlled())
+	{
+		return;
+	}
+
+	TryTrigger(OtherActor, true);
+}
