@@ -10,6 +10,8 @@
 
 class UInputAction;
 class UInteractionComponent;
+class UHeadBobComponent;
+class UFearComponent;
 class UInventoryComponent;
 class AItemBase;
 
@@ -65,6 +67,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInteractionComponent> Interaction;
 
+	/** Camera bob and footsteps */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UHeadBobComponent> HeadBob;
+
+	/** Fear level and its screen / sound effects */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UFearComponent> Fear;
+
 	/** Inventory of the current controller whose equip changes drive the hand hold poses */
 	TWeakObjectPtr<UInventoryComponent> BoundInventory;
 
@@ -76,6 +86,14 @@ public:
 	/** Returns the interaction component */
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	UInteractionComponent* GetInteraction() const { return Interaction; }
+
+	/** Returns the head bob / footsteps component */
+	UFUNCTION(BlueprintPure, Category="Camera")
+	UHeadBobComponent* GetHeadBob() const { return HeadBob; }
+
+	/** Returns the fear component */
+	UFUNCTION(BlueprintPure, Category="Fear")
+	UFearComponent* GetFear() const { return Fear; }
 
 	// ISaveKitSaveable
 	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;

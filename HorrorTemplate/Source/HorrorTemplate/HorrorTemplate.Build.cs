@@ -28,7 +28,9 @@ public class HorrorTemplate : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
 			// engine plugin (enabled by default): Perlin noise / wave camera shake patterns
-			"EngineCameras"
+			"EngineCameras",
+			// physical surface types for footsteps (EPhysicalSurface)
+			"PhysicsCore"
 		});
 
 		PublicIncludePaths.AddRange(new string[] {

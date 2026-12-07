@@ -55,14 +55,18 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 
 - ✅ Camera shake na życzenie: presety Impact / Rumble / Fear (pętla), `UHorrorCameraLibrary` Play /
   Play At Location / Stop + globalna intensywność (pod ustawienia), akcja dialogu Play Camera Shake.
-- 🔨 Wymuszone spojrzenie (2026-12-07, czeka na build): `UForcedLookComponent` na kontrolerze, węzły
-  Force Look At Location / Component, Stop Forced Look; płynny obrót, przytrzymanie, blokada rozglądania i ruchu.
-- ❌ Head bob, kroki zależne od powierzchni (Physical Material).
-- 🔨 Aktor jumpscare (2026-12-07, czeka na build): `AJumpscareActor` w `Events/` — trigger box lub wywołanie
+- ✅ Wymuszone spojrzenie: `UForcedLookComponent` na kontrolerze, węzły Force Look At Location / Component,
+  Stop Forced Look; płynny obrót, przytrzymanie, blokada rozglądania i ruchu.
+- 🔨 Head bob + kroki (2026-12-07, czeka na build): `UHeadBobComponent` na pawnie — kołysanie zależne od
+  prędkości (chód / sprint), ugięcie przy lądowaniu, kroki w rytm kołysania z dźwiękiem wg Physical Material,
+  event On Footstep (pod hałas dla AI).
+- ✅ Aktor jumpscare: `AJumpscareActor` w `Events/` — trigger box lub wywołanie
   z BP, warunki na flagach fabuły, opóźnienie, pokazanie meshy, dźwięk, shake, wymuszone spojrzenie,
   eventy Jumpscare Started / Ended, zdarzenie `Event.Scare.Triggered` do questów, zapis „już był”.
 - ✅ Filtr VHS (`M_PP_VHS`).
-- ❌ Post-process strachu sterowany z gry (narastająca winieta, rozmycie, mocniejsze zakłócenia VHS).
+- 🔨 Strach (2026-12-07, czeka na build): `UFearComponent` na pawnie — poziom bazowy (fabuła, zapisywany) + skoki
+  (jumpscare: Fear Amount) opadające z czasem; post-process (winieta, aberracja, ziarno, desaturacja), parametr
+  `Fear` w Material Parameter Collection dla `M_PP_VHS`, pętla bicia serca, shake Fear powyżej progu.
 
 ## Faza 3: czy gracz coś widzi
 

@@ -10,6 +10,7 @@
 #include "HorrorCameraLibrary.h"
 #include "HorrorCameraShakes.h"
 #include "HorrorGameplayTags.h"
+#include "FearComponent.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
 
@@ -131,6 +132,14 @@ void AJumpscareActor::StartJumpscare()
 	if (bForceLook)
 	{
 		UHorrorCameraLibrary::ForceLookAtComponent(this, LookTarget, NAME_None, LookTurnTime, LookHoldTime, bLockMovement);
+	}
+
+	if (FearAmount > 0.0f)
+	{
+		if (UFearComponent* Fear = UFearComponent::GetPlayerFear(this))
+		{
+			Fear->AddFear(FearAmount);
+		}
 	}
 
 	BP_OnJumpscareStarted(InstigatorActor);

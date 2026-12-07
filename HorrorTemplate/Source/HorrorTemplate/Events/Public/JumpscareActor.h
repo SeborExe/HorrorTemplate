@@ -24,7 +24,7 @@ class USoundBase;
  *  bTriggerOnOverlap off.
  *
  *  Sequence on Trigger Jumpscare: (TriggerDelay) -> show the actor, sound, camera shake, forced
- *  look at LookTarget, "Jumpscare Started", quest event Event.Scare.Triggered (context: ScareTag)
+ *  look at LookTarget, fear spike (FearAmount), "Jumpscare Started", quest event Event.Scare.Triggered (context: ScareTag)
  *  -> after VisibleTime: hide again, "Jumpscare Ended".
  *  Animations, lights flickering, a door slamming etc. go into "Jumpscare Started".
  *
@@ -145,6 +145,12 @@ protected:
 	/** Also stop the player from walking during the look */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jumpscare|Camera", meta = (EditCondition = "bForceLook"))
 	bool bLockMovement = true;
+
+	// --- fear
+
+	/** Fear spike added to the player (UFearComponent), decays afterwards. 0 = none */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jumpscare|Fear", meta = (ClampMin = 0, ClampMax = 1))
+	float FearAmount = 0.6f;
 
 	// --- state
 

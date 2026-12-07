@@ -210,6 +210,33 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `UHorrorPlayerAnimInstance` on both meshes (first person + `GetMesh()`).
   `ISaveKitSaveable`: global record `PlayerPawn` with its transform, restored only when a
   save is loaded (`bRestoreTransformOnlyOnLoad`; after a map change it stays at the PlayerStart).
+  Also owns `UHeadBobComponent` (`HeadBob`) and `UFearComponent` (`Fear`); jumping is refused
+  while move input is ignored.
+- `UHeadBobComponent` (on the pawn; ticks in `TG_PostPhysics`, enabled in BeginPlay when the
+  owner has a camera, skips pawns that aren't locally controlled) — bob as
+  `UCameraComponent::AddAdditiveOffset` (Clear + Add each frame; local space X fwd / Y right /
+  Z up), so it stacks with control rotation, forced look and shakes. Stride phase advances by
+  ground speed / step length (one step = PI): vertical `-cos(2φ)` and nod (low point = foot
+  contact), sway and roll `sin(φ)`. Walk vs sprint values blended by speed between
+  `ReferenceWalkSpeed` 150 and `ReferenceSprintSpeed` 400 (match the pawn's speeds);
+  `MoveBlend` fades the bob in/out; `BobScale` / `SetBobEnabled` for settings. Landing
+  (`ACharacter::LandedDelegate`) dips the view by fall speed. **Footsteps** on each PI
+  crossing: line trace under the capsule (`bReturnPhysicalMaterial`) →
+  `UGameplayStatics::GetSurfaceType` → `FootstepSounds` map (`EPhysicalSurface` → sound,
+  `DefaultFootstepSound` fallback), volume walk/sprint/landing, random pitch;
+  `OnFootstep(Surface, Location, Loudness 0..1)` for future AI hearing. Needs `PhysicsCore`
+  (private dep). Surface names: Project Settings → Physics (user edits; ini rule).
+- `UFearComponent` (on the pawn, `ISaveKitSaveable`, ticks only while the value moves) —
+  fear 0..1 = `BaseFear` (SaveGame, `SetBaseFear`) + spikes (`AddFear`, decay
+  `SpikeDecayPerSecond`), shown value eased (`RiseSpeed` / `FallSpeed`), `OnFearChanged`.
+  Effects: an unbound `UPostProcessComponent` created in BeginPlay (priority
+  `PostProcessPriority` 10, `BlendWeight` = fear, settings = `FearPostProcess`, default
+  vignette 1 / fringe 3 / film grain 0.5 / saturation 0.6); scalar `FearParameterName` in
+  `FearParameterCollection` (MPC, for `M_PP_VHS`); looping `HeartbeatSound` (2D audio
+  component, volume from `HeartbeatThreshold` to `HeartbeatMaxVolume`); `FearShake`
+  (default `UHorrorShake_Fear`) started at `ShakeStartFear`, stopped under `ShakeStopFear`,
+  `ShakeScale` = fear × global shake intensity. Load: spikes dropped, shown = base.
+  `UFearComponent::GetPlayerFear(WorldContext)` (BlueprintPure) finds it on the player pawn.
 - `UHorrorPlayerAnimInstance` (abstract `UAnimInstance`) — hand hold poses chosen by the
   equipped item's `ItemTag` (exact match): `RightHandHoldPoses` / `LeftHandHoldPoses`
   maps (tag → `UAnimSequenceBase`), exposed as `RightHandHoldPose` + `bHasRightHandPose`
@@ -365,7 +392,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `BlockedByStoryTags`) → after `TriggerDelay`: unhide (`bHiddenOutsideScare`), sound
   (2D, or 3D at `LookTarget` with `bSoundIn3D`; not a UI sound), `CameraShake` (default
   Impact) × `ShakeScale` and forced look (`LookTurnTime` 0.15 / `LookHoldTime` 0.8 /
-  `bLockMovement`) through `UHorrorCameraLibrary`, BP **`Jumpscare Started`**, quest event
+  `bLockMovement`) through `UHorrorCameraLibrary`, fear spike `FearAmount` (0.6) on the
+  player's `UFearComponent`, BP **`Jumpscare Started`**, quest event
   `Event.Scare.Triggered` (context `ScareTag`) → after `VisibleTime` (≤ 0 = stays) hide,
   BP **`Jumpscare Ended`**. `bHasTriggered` is `SaveGame`; `ApplyRestingState()` (BeginPlay,
   load, `ResetJumpscare`) sets visibility and trigger overlaps from it. Meshes are added in
@@ -414,6 +442,10 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 the outline; spec in `Docs/VHS_PostProcess.md`). Both are blendables on the single
 unbound Post Process Volume in `Lvl_FirstPerson`, which also carries the VHS built-in
 settings (grain, fringe, vignette, bloom, grading, motion blur 0).
+Fear wiring (spec `Docs/VHS_Fear.md`, to be applied from Rider): `MPC_Horror` (scalar
+`Fear`, written by `UFearComponent`) read in `M_PP_VHS` — fear lerps the VHS parameters
+towards `Fear*` versions and adds a UV warp (`VHS_UV` input `Warp`) and a ghost double
+image; `BP_HorrorPlayerPawn` → Fear → `FearParameterCollection = MPC_Horror`.
 
 **Known gaps / review candidates in the game core**
 
@@ -440,10 +472,10 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
   Quest System settings moved to Project Settings → Game), the `Camera/` module
   (shakes, library, Play Camera Shake dialogue action) and the quest step `bAutoSave`
   (plugin + `UHorrorQuestManagerComponent`) are built and tested (Dec 7 2026), shake retune
-  too. **Not built yet** (written from the Claude app, Dec 7 2026): `UseItemText` /
-  `FindRequiredItem` on `AInteractiveObject`, `UForcedLookComponent` + library nodes, the
-  `Events/` folder with `AJumpscareActor` (new folder → regenerate project files),
-  `Event.Scare.Triggered`.
+  too, as are `UseItemText`, `UForcedLookComponent` and `AJumpscareActor` (Dec 7 2026).
+  **Not built yet** (written from the Claude app, Dec 7 2026): `UHeadBobComponent`,
+  `UFearComponent`, `PhysicsCore` dependency, jumpscare `FearAmount` (new files →
+  regenerate project files).
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

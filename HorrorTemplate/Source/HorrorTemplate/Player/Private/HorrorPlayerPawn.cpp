@@ -3,6 +3,8 @@
 
 #include "HorrorPlayerPawn.h"
 #include "InteractionComponent.h"
+#include "HeadBobComponent.h"
+#include "FearComponent.h"
 #include "InventoryComponent.h"
 #include "HorrorMainPlayerController.h"
 #include "HorrorPlayerAnimInstance.h"
@@ -19,6 +21,8 @@ AHorrorPlayerPawn::AHorrorPlayerPawn()
 	PrimaryActorTick.bCanEverTick = false;
 
 	Interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
+	HeadBob = CreateDefaultSubobject<UHeadBobComponent>(TEXT("HeadBob"));
+	Fear = CreateDefaultSubobject<UFearComponent>(TEXT("Fear"));
 }
 
 void AHorrorPlayerPawn::BeginPlay()
