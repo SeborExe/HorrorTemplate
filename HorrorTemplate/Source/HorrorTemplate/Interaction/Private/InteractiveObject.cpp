@@ -5,6 +5,7 @@
 #include "InventoryComponent.h"
 #include "ItemBase.h"
 #include "Components/PrimitiveComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HorrorGameplayTags.h"
 #include "QuestFunctionLibrary.h"
@@ -36,9 +37,7 @@ void AInteractiveObject::OnInteract_Implementation(APlayerController* Interactin
 {
 	if (IsLocked())
 	{
-		// the inventory lives on the player controller; this is a key press, not a hot path
-		UInventoryComponent* Inventory = InteractingController ? InteractingController->FindComponentByClass<UInventoryComponent>() : nullptr;
-		AItemBase* RequiredItem = Inventory ? Inventory->FindItemWithTag(RequiredItemTag) : nullptr;
+		AItemBase* RequiredItem = FindRequiredItem(InteractingController);
 
 		if (!RequiredItem)
 		{
@@ -49,7 +48,10 @@ void AInteractiveObject::OnInteract_Implementation(APlayerController* Interactin
 
 		if (bConsumeRequiredItem)
 		{
-			Inventory->RemoveItemActor(RequiredItem);
+			if (UInventoryComponent* Inventory = InteractingController->FindComponentByClass<UInventoryComponent>())
+			{
+				Inventory->RemoveItemActor(RequiredItem);
+			}
 		}
 
 		if (bStayUnlocked)
@@ -69,6 +71,18 @@ void AInteractiveObject::OnInteract_Implementation(APlayerController* Interactin
 void AInteractiveObject::PerformInteract(APlayerController* InteractingController)
 {
 	BP_OnInteracted(InteractingController);
+}
+
+AItemBase* AInteractiveObject::FindRequiredItem(const APlayerController* PlayerController) const
+{
+	if (!RequiredItemTag.IsValid() || !PlayerController)
+	{
+		return nullptr;
+	}
+
+	// the inventory lives on the player controller; called on a key press or a focus change, not per frame
+	const UInventoryComponent* Inventory = PlayerController->FindComponentByClass<UInventoryComponent>();
+	return Inventory ? Inventory->FindItemWithTag(RequiredItemTag) : nullptr;
 }
 
 void AInteractiveObject::Unlock()
@@ -122,10 +136,21 @@ void AInteractiveObject::SetInteractionHighlight_Implementation(bool bHighlighte
 
 FText AInteractiveObject::GetInteractionText_Implementation() const
 {
-	if (IsLocked() && !LockedText.IsEmpty())
+	if (!IsLocked())
 	{
-		return LockedText;
+		return InteractionText;
 	}
 
-	return InteractionText;
+	// the prompt has no viewer parameter; single player, so the viewer is the first local player.
+	// Asked when focus changes and after each use, so picking up the key updates it the next time the door is focused
+	if (!UseItemText.IsEmpty())
+	{
+		const UWorld* World = GetWorld();
+		if (World && FindRequiredItem(World->GetFirstPlayerController()))
+		{
+			return UseItemText;
+		}
+	}
+
+	return LockedText.IsEmpty() ? InteractionText : LockedText;
 }

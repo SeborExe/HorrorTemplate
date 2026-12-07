@@ -9,6 +9,7 @@
 #include "SaveKitSaveable.h"
 #include "InteractiveObject.generated.h"
 
+class AItemBase;
 class APlayerController;
 class UPrimitiveComponent;
 
@@ -21,7 +22,10 @@ class UPrimitiveComponent;
  *   - an optional lock: set RequiredItemTag (e.g. Item.Key.Basement) and the player
  *     needs an inventory item with exactly that ItemTag to use it;
  *   - a Custom Depth outline while focused (same stencil approach as AItemBase);
- *   - prompt text (InteractionText / LockedText);
+ *   - prompt text: InteractionText, LockedText (locked, item missing), UseItemText (locked,
+ *     the player holds the required item, e.g. "Use Key");
+ *   - a "Interaction Denied" event when the player tries a locked object without the item
+ *     (rattle the handle, play a sound, show a line of text);
  *   - quest events Event.Interact.Used / .Unlocked / .Denied with InteractableTag as context;
  *   - saving (SaveKit): bUnlocked and every Blueprint variable marked SaveGame are saved
  *     with the level; "State Restored" fires after loading, to snap the object into its
@@ -50,9 +54,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction")
 	FText InteractionText;
 
-	/** Prompt text while locked, e.g. "Locked". Falls back to InteractionText when empty */
+	/** Prompt text while locked and the player doesn't have the required item, e.g. "Locked". Falls back to InteractionText when empty */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Lock")
 	FText LockedText;
+
+	/** Prompt text while locked and the player holds the required item, e.g. "Use Key". Falls back to LockedText when empty */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Lock")
+	FText UseItemText;
 
 	/** Item tag the player must hold to use this object, e.g. Item.Key.Basement. Leave empty for no lock */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Lock")
@@ -92,6 +100,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Interaction|Lock")
 	bool IsLocked() const { return RequiredItemTag.IsValid() && !bUnlocked; }
 
+	/** Returns the required item from this player's inventory, or null when they don't have it (or there is no lock) */
+	UFUNCTION(BlueprintPure, Category="Interaction|Lock")
+	AItemBase* FindRequiredItem(const APlayerController* PlayerController) const;
+
 	/** Opens the lock for good without needing the item, e.g. from a scripted event */
 	UFUNCTION(BlueprintCallable, Category="Interaction|Lock")
 	void Unlock();
@@ -111,7 +123,10 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction", meta = (DisplayName = "Interacted"))
 	void BP_OnInteracted(APlayerController* InteractingController);
 
-	/** The player tried to use the object while locked and without the required item */
+	/**
+	 *  The player tried to use the object while locked and without the required item.
+	 *  Put the feedback here: rattle the handle (animation / timeline), a locked sound, a line of text
+	 */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Lock", meta = (DisplayName = "Interaction Denied"))
 	void BP_OnInteractDenied(APlayerController* InteractingController);
 

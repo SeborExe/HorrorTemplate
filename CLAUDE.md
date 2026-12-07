@@ -325,7 +325,13 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
     event in a BP subclass — that bypasses the lock;
   - outline: caches its primitive components on BeginPlay, toggles Custom Depth with
     `HighlightStencilValue`, `Highlight Changed` BP event;
-  - prompt: `InteractionText` / `LockedText`;
+  - prompt: `InteractionText` (usable), `LockedText` (locked, item missing), `UseItemText`
+    (locked and the first local player holds the required item, e.g. "Use Key"; empty →
+    `LockedText`). The interface's `GetInteractionText` has no viewer parameter, so it
+    checks `GetWorld()->GetFirstPlayerController()` (single player). `FindRequiredItem(PC)`
+    (BlueprintPure) returns the key from that player's inventory or null;
+  - locked feedback: BP event **`Interaction Denied`** fires on every attempt without the
+    item (handle rattle animation, sound, text) — `BP_Door` should implement it;
   - saving (`ISaveKitSaveable`, level scope, placed actors): `bUnlocked` is `SaveGame`;
     Blueprint variables marked SaveGame are saved too. `OnSaveDataLoaded` → BP
     **`State Restored`** — snap the object into its saved state there (e.g. door rotation
