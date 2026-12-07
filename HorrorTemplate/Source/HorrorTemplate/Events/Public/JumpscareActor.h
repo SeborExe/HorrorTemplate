@@ -14,6 +14,18 @@ class UCameraShakeBase;
 class USceneComponent;
 class USoundBase;
 
+/** When the jumpscare may fire relative to the player's gaze (see UHorrorVisionLibrary) */
+UENUM(BlueprintType)
+enum class EJumpscareWatchRule : uint8
+{
+	/** Fires at once */
+	Always,
+	/** Waits until the spot is off screen or hidden - something appears behind the player's back */
+	WhenNotSeen UMETA(DisplayName = "Only When Not Seen"),
+	/** Waits until the player looks straight at the spot - the figure in the window */
+	WhenLookedAt UMETA(DisplayName = "Only When Looked At")
+};
+
 /**
  *  A one-shot scare: something appears, a sting plays, the camera jolts and the player's view
  *  is pulled towards it, then it's gone.
@@ -23,7 +35,7 @@ class USoundBase;
  *  (e.g. the face), size the Trigger box. Or call Trigger Jumpscare from any Blueprint and turn
  *  bTriggerOnOverlap off.
  *
- *  Sequence on Trigger Jumpscare: (TriggerDelay) -> show the actor, sound, camera shake, forced
+ *  Sequence on Trigger Jumpscare: (wait for WatchRule) -> (TriggerDelay) -> show the actor, sound, camera shake, forced
  *  look at LookTarget, fear spike (FearAmount), "Jumpscare Started", quest event Event.Scare.Triggered (context: ScareTag)
  *  -> after VisibleTime: hide again, "Jumpscare Ended".
  *  Animations, lights flickering, a door slamming etc. go into "Jumpscare Started".
@@ -51,6 +63,14 @@ public:
 	/** Lets a bTriggerOnce scare fire again */
 	UFUNCTION(BlueprintCallable, Category = "Jumpscare")
 	void ResetJumpscare();
+
+	/** Stops waiting for the gaze condition (Watch Rule) */
+	UFUNCTION(BlueprintCallable, Category = "Jumpscare")
+	void CancelPendingJumpscare();
+
+	/** True while triggered but waiting for the gaze condition */
+	UFUNCTION(BlueprintPure, Category = "Jumpscare")
+	bool IsJumpscarePending() const { return bPending; }
 
 	/** True while the scare is running (from the trigger until it ends) */
 	UFUNCTION(BlueprintPure, Category = "Jumpscare")
@@ -89,6 +109,18 @@ protected:
 	/** Story flags that block the scare when any is set */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jumpscare|Trigger")
 	FGameplayTagContainer BlockedByStoryTags;
+
+	/**
+	 *  Gaze condition. When not met at the trigger, the scare waits and checks 10x a second:
+	 *  while the player stays in the Trigger box (overlap), or until Cancel Pending Jumpscare (Blueprint call).
+	 *  Tested points: LookTarget and the actor's meshes (hidden or not)
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jumpscare|Trigger")
+	EJumpscareWatchRule WatchRule = EJumpscareWatchRule::Always;
+
+	/** Degrees from the screen centre that count as looking at the spot (Only When Looked At) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jumpscare|Trigger", meta = (ClampMin = 1, ClampMax = 60, Units = "Degrees", EditCondition = "WatchRule != EJumpscareWatchRule::Always"))
+	float WatchLookAngle = 15.0f;
 
 	/** Seconds between the trigger and the scare. 0 = at once */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jumpscare|Trigger", meta = (ClampMin = 0))
@@ -180,6 +212,18 @@ private:
 	UFUNCTION()
 	void HandleTriggerOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
+	/** Trigger from overlap or Blueprint: fires now when the watch rule allows, otherwise waits */
+	void TryTrigger(AActor* InstigatorActor, bool bFromOverlap);
+
+	/** Starts the scare (delay, then StartJumpscare) */
+	void FireJumpscare(AActor* InstigatorActor);
+
+	/** Gaze condition of WatchRule, checked now */
+	bool IsWatchRuleMet() const;
+
+	/** Timer while pending: fires when the rule is met, gives up when the player left the box */
+	void CheckPending();
+
 	/** Turns the trigger box's overlaps on or off */
 	void SetTriggerEnabled(bool bEnabled);
 
@@ -189,5 +233,8 @@ private:
 	TWeakObjectPtr<AActor> PendingInstigator;
 	FTimerHandle DelayTimer;
 	FTimerHandle VisibleTimer;
+	FTimerHandle PendingTimer;
 	bool bRunning = false;
+	bool bPending = false;
+	bool bPendingFromOverlap = false;
 };

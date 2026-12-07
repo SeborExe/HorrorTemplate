@@ -19,7 +19,7 @@ Repository root is one level above the Unreal project.
         ├── HorrorTemplate/       <- primary game module
         │   ├── *.h/.cpp          <- shared FP framework (template)
         │   ├── Camera/           <- OWN: camera shakes, forced look, on-demand camera effects library
-        │   ├── Events/           <- OWN: scripted world events (jumpscare actor)
+        │   ├── Events/           <- OWN: scripted world events (jumpscare), player gaze (watchable)
         │   ├── Interaction/      <- OWN: world interactables (Public/ + Private/)
         │   ├── Items/            <- OWN: item hierarchy + inventory (Public/ + Private/)
         │   ├── Player/           <- OWN: horror player pawn, controller, interaction
@@ -398,12 +398,40 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   BP **`Jumpscare Ended`**. `bHasTriggered` is `SaveGame`; `ApplyRestingState()` (BeginPlay,
   load, `ResetJumpscare`) sets visibility and trigger overlaps from it. Meshes are added in
   a BP subclass and should be NoCollision (hidden actors still collide).
+  `WatchRule` (`EJumpscareWatchRule`: Always / WhenNotSeen / WhenLookedAt, `WatchLookAngle`
+  15°): `TryTrigger` fires only when the gaze condition holds (points: its meshes' bounds +
+  `LookTarget`, hidden or not, via `UHorrorVisionLibrary::EvaluatePoints`); otherwise it is
+  pending and `CheckPending` runs every 0.1 s — from an overlap while the player stays in
+  the box, from a BP call until it fires or `CancelPendingJumpscare`. `IsJumpscarePending`.
+- `UHorrorVisionLibrary` — "can the player see it": `EWatchState` NotVisible / Peripheral (on
+  screen) / LookedAt. `EvaluatePoints(PC, Points, LookAngle, MaxDistance, IgnoreActor)`: a point
+  counts when `ProjectWorldLocationToScreen` lands inside the viewport and a Visibility trace
+  from the camera reaches it (ignores the pawn, everything attached to it recursively — held /
+  inspected items — and IgnoreActor); LookedAt when within LookAngle of the camera forward.
+  `GatherActorWatchPoints`: centre / ±60 % half-height of the union bounds of the actor's
+  shown primitives (registered, `IsVisible`, not `bHiddenInGame` — trigger shapes excluded;
+  the actor's own hidden flag is ignored), else its location. `WasActorRendered`: any shown
+  primitive `WasRecentlyRendered(0.2)`. BP: `GetActorWatchState`, `GetLocationWatchState`.
+  See-through meshes (glass) must ignore Visibility.
+- `UWatchSubsystem` (world subsystem, Game / PIE) — one looping timer (`UpdateInterval` 0.1 s)
+  for every registered `UWatchableComponent`, only while any is registered; viewer = first
+  player controller; passes real elapsed time capped at 0.5 s; iterates a snapshot.
+- `UWatchableComponent` (no tick; registers in BeginPlay) — state + `LookTime` (current look) /
+  `TotalLookTime`. Settings: `LookAngle` 10°, `MaxDistance` 3000 (0 = none), `bRequireRendered`
+  (cheap early out; off for hidden actors), `LookTimeThreshold` (0 = off). Events, all with
+  `APawn* Player` first (the viewer's pawn from the last check, kept in `Viewer`, `GetPlayer()`):
+  `OnWatchStateChanged(Player, New, Old)`, `OnSeen(Player)`, `OnStoppedSeeing(Player)`,
+  `OnLookStarted(Player)`, `OnLookEnded(Player, LookTime)`, `OnLookTimeReached(Player, LookTime)`
+  (once per look). Quest events with `WatchTag` as context: `Event.Watch.Seen` on coming into
+  view, `Event.Watch.LookedAt` when the threshold is reached (or on look start without one).
+  Fear spikes: `FearOnSeen`, `FearOnLookStarted`, `FearOnLookTimeReached`; plus
+  `FearPerSecondLooked` while looked at. `SetWatchEnabled(false)` = NotVisible with events.
 
 **Game core — story (`Story/`)** — glue between the game and the Quest / Dialogue plugins
 
 - `HorrorGameplayTags.h` — native tags in namespace `HorrorTags` (defined in C++, no ini
   entry needed): `Event_Item_PickedUp`, `Event_Interact_Used`, `Event_Interact_Unlocked`,
-  `Event_Interact_Denied`, `Event_Scare_Triggered`. Add new event tags the game reports here.
+  `Event_Interact_Denied`, `Event_Scare_Triggered`, `Event_Watch_Seen`, `Event_Watch_LookedAt`. Add new event tags the game reports here.
 - `UHorrorQuestManagerComponent` (`: UQuestManagerComponent, ISaveKitSaveable`) — the quest
   log the controller creates. `SerializeCustomData` → `SerializeQuestState(Ar)` (whole
   state: quests, steps, objective progress, granted tags, tracked quest; import re-evaluates).
@@ -452,7 +480,7 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
 `VigSoftness`; group `Vignette`: `VignetteStrength` 0 = off when calm, `VignetteRadius` 0.75,
 `VignetteSoftness` 0.45; `FearVignetteStrength` 0.95 / `FearVignetteRadius` 0.32 /
 `FearVignettePulse` 0.03 heartbeat pulse);
-`BP_HorrorPlayerPawn` → Fear → `FearParameterCollection = MPC_Horror`. PIE check pending.
+`BP_HorrorPlayerPawn` → Fear → `FearParameterCollection = MPC_Horror`. Tested in PIE.
 
 **Known gaps / review candidates in the game core**
 
@@ -480,8 +508,10 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   (shakes, library, Play Camera Shake dialogue action) and the quest step `bAutoSave`
   (plugin + `UHorrorQuestManagerComponent`) are built and tested (Dec 7 2026), shake retune
   too, as are `UseItemText`, `UForcedLookComponent` and `AJumpscareActor` (Dec 7 2026).
-  `UHeadBobComponent`, `UFearComponent`, `PhysicsCore` dependency and jumpscare
-  `FearAmount` build (Dec 7 2026); not yet tested in PIE.
+  `UHeadBobComponent` (footsteps too), `UFearComponent` + the VHS fear wiring and jumpscare
+  `FearAmount` are tested (Dec 7 2026). **Not built yet** (written from the Claude app,
+  Dec 7 2026): `UHorrorVisionLibrary`, `UWatchSubsystem`, `UWatchableComponent`, jumpscare
+  `WatchRule`, `Event.Watch.*` tags (new files → regenerate project files).
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

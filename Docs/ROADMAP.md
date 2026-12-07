@@ -57,25 +57,31 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   Play At Location / Stop + globalna intensywność (pod ustawienia), akcja dialogu Play Camera Shake.
 - ✅ Wymuszone spojrzenie: `UForcedLookComponent` na kontrolerze, węzły Force Look At Location / Component,
   Stop Forced Look; płynny obrót, przytrzymanie, blokada rozglądania i ruchu.
-- 🔨 Head bob + kroki (2026-12-07, czeka na build): `UHeadBobComponent` na pawnie — kołysanie zależne od
+- ✅ Head bob + kroki (test 2026-12-07): `UHeadBobComponent` na pawnie — kołysanie zależne od
   prędkości (chód / sprint), ugięcie przy lądowaniu, kroki w rytm kołysania z dźwiękiem wg Physical Material,
   event On Footstep (pod hałas dla AI).
 - ✅ Aktor jumpscare: `AJumpscareActor` w `Events/` — trigger box lub wywołanie
   z BP, warunki na flagach fabuły, opóźnienie, pokazanie meshy, dźwięk, shake, wymuszone spojrzenie,
   eventy Jumpscare Started / Ended, zdarzenie `Event.Scare.Triggered` do questów, zapis „już był”.
 - ✅ Filtr VHS (`M_PP_VHS`).
-- 🔨 Strach (2026-12-07, zbudowane; czeka na test w PIE): `UFearComponent` na pawnie — poziom bazowy (fabuła,
+- ✅ Strach (test 2026-12-07): `UFearComponent` na pawnie — poziom bazowy (fabuła,
   zapisywany) + skoki (jumpscare: Fear Amount) opadające z czasem; post-process (winieta, aberracja, ziarno,
   desaturacja), parametr `Fear` w `MPC_Horror` czytany przez `M_PP_VHS` (podpięte wg `Docs/VHS_Fear.md`: mocniejszy
-  jitter / tearing / fringing / szum / pikselizacja, falowanie obrazu, podwójny obraz), pętla bicia serca, shake Fear
+  jitter / tearing / fringing / szum / pikselizacja, falowanie obrazu, podwójny obraz, winieta „tunel”), pętla bicia serca, shake Fear
   powyżej progu.
 
 ## Faza 3: czy gracz coś widzi
 
-- ❌ `UWatchableComponent`: stany Niewidoczny / Kątem oka / Patrzy + czas patrzenia.
-  `WasRecentlyRendered()` jako filtr wstępny (zwraca też true dla zasłoniętych), kąt od środka ekranu
-  (dot product), 2–3 trace do punktów bounds. Jeden subsystem sprawdza wszystkie komponenty na timerze ~10 Hz.
-  Zdarzenia `OnSeen` / `OnLookedAt(Duration)` / `OnStoppedSeeing`.
+- ✅ Wykrywanie wzroku (test 2026-12-07) w `Events/`:
+  - `UHorrorVisionLibrary`: stan Niewidoczny / Kątem oka (na ekranie) / Patrzy — punkt w viewporcie + trace
+    Visibility z kamery (ignoruje gracza i trzymane przedmioty), 3 punkty z bounds meshy; węzły Get Actor /
+    Location Watch State;
+  - `UWatchSubsystem`: jeden timer 10 Hz dla wszystkich obserwowanych obiektów;
+  - `UWatchableComponent`: stan, czas patrzenia, eventy On Seen / On Stopped Seeing / On Look Started /
+    On Look Ended / On Look Time Reached, zdarzenia do questów `Event.Watch.Seen` / `.LookedAt` (kontekst
+    `WatchTag`), wszystkie eventy z referencją do gracza (Player), strach przy zauważeniu / spojrzeniu /
+    po czasie patrzenia i narastający podczas patrzenia;
+  - jumpscare: Watch Rule — Always / Only When Not Seen / Only When Looked At (czeka, aż warunek się spełni).
 
 ## Faza 4: zawartość świata
 

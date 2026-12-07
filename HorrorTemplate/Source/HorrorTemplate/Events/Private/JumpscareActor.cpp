@@ -11,6 +11,7 @@
 #include "HorrorCameraShakes.h"
 #include "HorrorGameplayTags.h"
 #include "FearComponent.h"
+#include "HorrorVisionLibrary.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
 
@@ -78,11 +79,103 @@ bool AJumpscareActor::CanTrigger() const
 
 void AJumpscareActor::TriggerJumpscare(AActor* InstigatorActor)
 {
+	TryTrigger(InstigatorActor, false);
+}
+
+void AJumpscareActor::TryTrigger(AActor* InstigatorActor, bool bFromOverlap)
+{
 	if (!CanTrigger())
 	{
 		return;
 	}
 
+	if (IsWatchRuleMet())
+	{
+		CancelPendingJumpscare();
+		FireJumpscare(InstigatorActor);
+		return;
+	}
+
+	// wait for the gaze; a Blueprint call keeps waiting even if an overlap also armed it
+	bPendingFromOverlap = bPending ? (bPendingFromOverlap && bFromOverlap) : bFromOverlap;
+	bPending = true;
+	PendingInstigator = InstigatorActor;
+
+	if (!GetWorldTimerManager().IsTimerActive(PendingTimer))
+	{
+		GetWorldTimerManager().SetTimer(PendingTimer, this, &ThisClass::CheckPending, 0.1f, true);
+	}
+}
+
+void AJumpscareActor::CheckPending()
+{
+	if (!bPending)
+	{
+		CancelPendingJumpscare();
+		return;
+	}
+
+	// started by walking in: give up once the player walked out
+	if (bPendingFromOverlap)
+	{
+		const AActor* Player = PendingInstigator.Get();
+		if (!Player || !Trigger->IsOverlappingActor(Player))
+		{
+			CancelPendingJumpscare();
+			return;
+		}
+	}
+
+	// used up meanwhile (e.g. reset / loaded) - stop; story tags not met yet - keep waiting
+	if (bTriggerOnce && bHasTriggered)
+	{
+		CancelPendingJumpscare();
+		return;
+	}
+
+	if (CanTrigger() && IsWatchRuleMet())
+	{
+		AActor* InstigatorActor = PendingInstigator.Get();
+		CancelPendingJumpscare();
+		FireJumpscare(InstigatorActor);
+	}
+}
+
+void AJumpscareActor::CancelPendingJumpscare()
+{
+	bPending = false;
+	bPendingFromOverlap = false;
+	GetWorldTimerManager().ClearTimer(PendingTimer);
+}
+
+bool AJumpscareActor::IsWatchRuleMet() const
+{
+	if (WatchRule == EJumpscareWatchRule::Always)
+	{
+		return true;
+	}
+
+	const APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
+	if (!PlayerController)
+	{
+		// nobody to see it
+		return WatchRule == EJumpscareWatchRule::WhenNotSeen;
+	}
+
+	// the spot itself and the (possibly hidden) meshes that will appear
+	TArray<FVector> Points;
+	UHorrorVisionLibrary::GatherActorWatchPoints(this, Points);
+	Points.Add(LookTarget->GetComponentLocation());
+
+	const EWatchState State = UHorrorVisionLibrary::EvaluatePoints(PlayerController, Points, WatchLookAngle, 0.0f, this);
+
+	return WatchRule == EJumpscareWatchRule::WhenNotSeen
+		? State == EWatchState::NotVisible
+		: State == EWatchState::LookedAt;
+}
+
+void AJumpscareActor::FireJumpscare(AActor* InstigatorActor)
+{
 	bRunning = true;
 	bHasTriggered = true;
 	PendingInstigator = InstigatorActor;
@@ -180,6 +273,7 @@ void AJumpscareActor::ResetJumpscare()
 {
 	GetWorldTimerManager().ClearTimer(DelayTimer);
 	GetWorldTimerManager().ClearTimer(VisibleTimer);
+	CancelPendingJumpscare();
 
 	bHasTriggered = false;
 	bRunning = false;
@@ -215,7 +309,7 @@ void AJumpscareActor::HandleTriggerOverlap(UPrimitiveComponent* OverlappedCompon
 		return;
 	}
 
-	TriggerJumpscare(OtherActor);
+	TryTrigger(OtherActor, true);
 }
 
 void AJumpscareActor::SetTriggerEnabled(bool bEnabled)

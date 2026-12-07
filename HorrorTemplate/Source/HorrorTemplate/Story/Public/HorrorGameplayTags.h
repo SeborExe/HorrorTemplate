@@ -28,4 +28,10 @@ namespace HorrorTags
 
 	/** An AJumpscareActor fired. Context: its ScareTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Scare_Triggered);
+
+	/** A UWatchableComponent came into the player's view. Context: its WatchTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Watch_Seen);
+
+	/** The player looked at a UWatchableComponent (for its LookTimeThreshold, if set). Context: its WatchTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Watch_LookedAt);
 }
