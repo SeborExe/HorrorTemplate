@@ -160,10 +160,54 @@ F ─┬─ Lerp params (Jitter, Band, Chroma, Scanline, Noise, PixelHeight via 
    vignette / grain from the Fear component's own post process.
 4. List the assets created / changed (paths) and the final parameter values.
 
+## 6. Fear vignette — tunnel vision (added after the first pass)
+
+The engine vignette (`Lens → Vignette Intensity`, also driven by the Fear component's
+post process) tops out at 1 and stays a soft darkening of the corners — too weak for
+panic. Add a material vignette in `M_PP_VHS` that closes in from the edges with fear.
+At fear 0 it must be off (`VignetteStrength` default 0), so the calm image is unchanged.
+
+### New parameters (group `Fear`, except the first three in a `Vignette` group)
+
+| Name | Type | Default | Meaning |
+|---|---|---|---|
+| `VignetteStrength` | Scalar | 0 | darkness of the material vignette when calm (0 = off; the volume's engine vignette stays) |
+| `VignetteRadius` | Scalar | 0.75 | distance from the screen centre where darkening starts when calm (aspect corrected, 0.5 = half the screen height) |
+| `VignetteSoftness` | Scalar | 0.45 | width of the fade from clear to dark |
+| `FearVignetteStrength` | Scalar | 0.95 | darkness at full fear (1 = black edges) |
+| `FearVignetteRadius` | Scalar | 0.32 | start radius at full fear (smaller = tighter tunnel) |
+| `FearVignettePulse` | Scalar | 0.03 | radius pulse at full fear, like a heartbeat (0 = steady) |
+
+Effective values: `Lerp(VignetteStrength, FearVignetteStrength, F)`,
+`Lerp(VignetteRadius, FearVignetteRadius, F)`, `FearVignettePulse × F`.
+
+### `VHS_Post` (Custom node B)
+
+Add three inputs, names exactly `VigStrength`, `VigRadius`, `VigPulse` (the effective
+values above; `VignetteSoftness` goes in as a fourth input `VigSoftness`). Insert just
+**before** the `// black outside the curved screen` block:
+
+```hlsl
+// vignette closing in with fear; aspect corrected so it is round, not oval
+float2 vd = (UV - 0.5) * float2(Size.x / max(Size.y, 1.0), 1.0);
+float beat = pow(abs(sin(GameTime * 3.6)), 8.0);          // short pulse, ~1.15 beats per second
+float vr = VigRadius - VigPulse * beat;
+float vig = smoothstep(vr, vr + max(VigSoftness, 0.01), length(vd));
+c *= 1.0 - saturate(VigStrength) * vig;
+```
+
+### Check
+
+- Fear 0: image identical to before (with `VignetteStrength` 0).
+- `MPC_Horror` → `Fear` = 1 (temporarily): black edges close in to roughly a third of
+  the screen width around the centre, pulsing slightly. Set it back to 0.
+
 ## Tuning notes for the user
 
 - Too strong overall → lower `FearInfluence` (e.g. 0.6) in `MI_PP_VHS`.
 - Effects kick in too early → raise `FearCurve` (2–3).
 - Nauseating warp → lower `FearWarp` or set it to 0.
-- The vignette / grain / desaturation come from the Fear component itself
-  (`Fear Post Process` on the pawn), not from this material.
+- Grain / desaturation and the soft engine vignette come from the Fear component itself
+  (`Fear Post Process` on the pawn). The strong tunnel vision is the material vignette
+  (section 6): tighter → lower `FearVignetteRadius`, darker → raise `FearVignetteStrength`,
+  a permanent light vignette when calm → `VignetteStrength` 0.2–0.4.

@@ -64,9 +64,11 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   z BP, warunki na flagach fabuły, opóźnienie, pokazanie meshy, dźwięk, shake, wymuszone spojrzenie,
   eventy Jumpscare Started / Ended, zdarzenie `Event.Scare.Triggered` do questów, zapis „już był”.
 - ✅ Filtr VHS (`M_PP_VHS`).
-- 🔨 Strach (2026-12-07, czeka na build): `UFearComponent` na pawnie — poziom bazowy (fabuła, zapisywany) + skoki
-  (jumpscare: Fear Amount) opadające z czasem; post-process (winieta, aberracja, ziarno, desaturacja), parametr
-  `Fear` w Material Parameter Collection dla `M_PP_VHS`, pętla bicia serca, shake Fear powyżej progu.
+- 🔨 Strach (2026-12-07, zbudowane; czeka na test w PIE): `UFearComponent` na pawnie — poziom bazowy (fabuła,
+  zapisywany) + skoki (jumpscare: Fear Amount) opadające z czasem; post-process (winieta, aberracja, ziarno,
+  desaturacja), parametr `Fear` w `MPC_Horror` czytany przez `M_PP_VHS` (podpięte wg `Docs/VHS_Fear.md`: mocniejszy
+  jitter / tearing / fringing / szum / pikselizacja, falowanie obrazu, podwójny obraz), pętla bicia serca, shake Fear
+  powyżej progu.
 
 ## Faza 3: czy gracz coś widzi
 

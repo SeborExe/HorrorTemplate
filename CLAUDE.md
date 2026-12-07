@@ -442,10 +442,17 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 the outline; spec in `Docs/VHS_PostProcess.md`). Both are blendables on the single
 unbound Post Process Volume in `Lvl_FirstPerson`, which also carries the VHS built-in
 settings (grain, fringe, vignette, bloom, grading, motion blur 0).
-Fear wiring (spec `Docs/VHS_Fear.md`, to be applied from Rider): `MPC_Horror` (scalar
-`Fear`, written by `UFearComponent`) read in `M_PP_VHS` — fear lerps the VHS parameters
-towards `Fear*` versions and adds a UV warp (`VHS_UV` input `Warp`) and a ghost double
-image; `BP_HorrorPlayerPawn` → Fear → `FearParameterCollection = MPC_Horror`.
+Fear wiring (spec `Docs/VHS_Fear.md`, applied Dec 7 2026): `/Game/Blueprints/Materials/MPC_Horror`
+(scalar `Fear`, default 0, written by `UFearComponent`) read in `M_PP_VHS` —
+`F = Saturate(Fear ^ FearCurve × FearInfluence)` lerps Jitter / Band / Chroma / Scanline /
+Noise / PixelHeight (via `If`, 0 stays off) towards their `Fear*` versions (parameter group
+`Fear`, 11 params, `MI_PP_VHS` doesn't override them), adds a UV warp (`VHS_UV` input `Warp`)
+and a ghost double image (4th `PostProcessInput0` sample lerped into `VHS_Post`'s `Color`),
+plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` / `VigPulse` /
+`VigSoftness`; group `Vignette`: `VignetteStrength` 0 = off when calm, `VignetteRadius` 0.75,
+`VignetteSoftness` 0.45; `FearVignetteStrength` 0.95 / `FearVignetteRadius` 0.32 /
+`FearVignettePulse` 0.03 heartbeat pulse);
+`BP_HorrorPlayerPawn` → Fear → `FearParameterCollection = MPC_Horror`. PIE check pending.
 
 **Known gaps / review candidates in the game core**
 
@@ -473,9 +480,8 @@ image; `BP_HorrorPlayerPawn` → Fear → `FearParameterCollection = MPC_Horror`
   (shakes, library, Play Camera Shake dialogue action) and the quest step `bAutoSave`
   (plugin + `UHorrorQuestManagerComponent`) are built and tested (Dec 7 2026), shake retune
   too, as are `UseItemText`, `UForcedLookComponent` and `AJumpscareActor` (Dec 7 2026).
-  **Not built yet** (written from the Claude app, Dec 7 2026): `UHeadBobComponent`,
-  `UFearComponent`, `PhysicsCore` dependency, jumpscare `FearAmount` (new files →
-  regenerate project files).
+  `UHeadBobComponent`, `UFearComponent`, `PhysicsCore` dependency and jumpscare
+  `FearAmount` build (Dec 7 2026); not yet tested in PIE.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP
