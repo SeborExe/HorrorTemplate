@@ -5,7 +5,10 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Dialogue/DialogueAction.h"
+#include "Templates/SubclassOf.h"
 #include "StoryDialogueActions.generated.h"
+
+class UCameraShakeBase;
 
 /**
  *  Dialogue option actions that bridge the Dialogue System and the Quest System.
@@ -72,6 +75,27 @@ public:
 	/** Start even if the quest's RequiredTags are not granted yet */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Story")
 	bool bIgnoreRequirements = false;
+
+	virtual FText GetDescription_Implementation() const override;
+
+protected:
+
+	virtual void Execute_Implementation(APlayerController* PlayerController, AActor* Speaker) override;
+};
+
+/** Shakes the camera, e.g. a bang on the other end of a phone call. Goes through UHorrorCameraLibrary */
+UCLASS(meta = (DisplayName = "Play Camera Shake"))
+class HORRORTEMPLATE_API UDialogueAction_PlayCameraShake : public UDialogueAction
+{
+	GENERATED_BODY()
+
+public:
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera")
+	TSubclassOf<UCameraShakeBase> Shake;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera", meta = (ClampMin = 0))
+	float Scale = 1.0f;
 
 	virtual FText GetDescription_Implementation() const override;
 

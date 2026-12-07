@@ -18,6 +18,7 @@ Repository root is one level above the Unreal project.
     └── Source/
         ├── HorrorTemplate/       <- primary game module
         │   ├── *.h/.cpp          <- shared FP framework (template)
+        │   ├── Camera/           <- OWN: camera shakes + on-demand camera effects library
         │   ├── Interaction/      <- OWN: world interactables (Public/ + Private/)
         │   ├── Items/            <- OWN: item hierarchy + inventory (Public/ + Private/)
         │   ├── Player/           <- OWN: horror player pawn, controller, interaction
@@ -29,7 +30,7 @@ Repository root is one level above the Unreal project.
         └── HorrorTemplateEditor.Target.cs
 ```
 
-`Interaction/`, `Items/`, `Player/`, `Story/` and `UI/` are the actual game being built. `Variant_Horror/`
+`Camera/`, `Interaction/`, `Items/`, `Player/`, `Story/` and `UI/` are the actual game being built. `Variant_Horror/`
 and `Variant_Shooter/` are untouched Epic template code kept for reference. New game
 code goes into the OWN folders (or new sibling folders with the same `Public/` +
 `Private/` split, added to `PublicIncludePaths` in `HorrorTemplate.Build.cs`).
@@ -66,7 +67,9 @@ module dependencies. These are engine features rather than separately toggled pl
 The game module also depends publicly on the project plugins `QuestSystem`,
 `DialogueSystem` and `SaveKit`. Their headers are included by bare name too
 (`#include "QuestFunctionLibrary.h"`), except DialogueSystem's, which sit in a
-`Dialogue/` subfolder (`#include "Dialogue/DialogueAction.h"`).
+`Dialogue/` subfolder (`#include "Dialogue/DialogueAction.h"`). Private dependency on
+`EngineCameras` (engine plugin, enabled by default) for the camera shake patterns
+(`#include "Shakes/PerlinNoiseCameraShakePattern.h"`).
 
 ## Hard rules
 
@@ -154,6 +157,25 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `AHorrorTemplateCameraManager` — `APlayerCameraManager` that clamps view pitch.
 - `AHorrorTemplateGameMode` — minimal `AGameModeBase`.
 - `HorrorTemplate.h/.cpp` — module bootstrap and the `LogHorrorTemplate` log category.
+
+**Game core — camera (`Camera/`)**
+
+- `HorrorCameraShakes.h` — `UHorrorCameraShakeBase` (abstract, `: UCameraShakeBase`): root
+  pattern swapped to `UPerlinNoiseCameraShakePattern` via `SetDefaultSubobjectClass`
+  (`"RootShakePattern"`, same as the engine's `UDefaultCameraShakeBase`). Presets tuned in
+  their constructors (degrees / cm / Hz): `UHorrorShake_Impact` (0.4 s hard jolt: slam,
+  jumpscare), `UHorrorShake_Rumble` (2.5 s heavy, `bSingleInstance`), `UHorrorShake_Fear`
+  (Duration 0 = loops until stopped, subtle tremble, `bSingleInstance`). Tweak through BP
+  subclasses (Class Defaults → Root Shake Pattern).
+- `UHorrorCameraLibrary` (BP function library, local player 0 by default) —
+  `PlayCameraShake(Shake, Scale)` → returns the instance (needed to stop a looping one),
+  `PlayCameraShakeAtLocation(Shake, Epicenter, InnerRadius, OuterRadius, Scale, Falloff)`
+  (scale from the camera's distance), `StopCameraShake(Instance)`,
+  `StopCameraShakesOfClass`, `StopAllCameraShakes` (blend out unless `bImmediately`).
+  Every shake is multiplied by a global `CameraShakeIntensity` (0–2,
+  `Set/GetCameraShakeIntensity`; process-wide static, not saved yet — for the future
+  settings menu). Call shakes through this library, not `StartCameraShake` directly, so
+  the intensity setting applies everywhere.
 
 **Game core — player (`Player/`)** — this is the game's real player setup
 
@@ -327,8 +349,9 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `StoryDialogueActions.h` — `UDialogueAction` subclasses for dialogue options:
   **Grant Story Tags** (`TagsToGrant` / `TagsToRemove` on the quest log),
   **Report Quest Event** (`EventTag`, `ContextTags`, `Amount`), **Start Quest**
-  (`QuestTag`, `bIgnoreRequirements`). They find the quest log from the conversation's
-  player controller. The plugins don't know each other; this is the only bridge.
+  (`QuestTag`, `bIgnoreRequirements`), **Play Camera Shake** (`Shake`, `Scale`, through
+  `UHorrorCameraLibrary`). They find the quest log from the conversation's player
+  controller. The plugins don't know each other; this is the only bridge.
 
 **UI (`UI/`)**
 
@@ -370,8 +393,9 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
 - Plugin wiring (quest log on the controller, quest events, dialogue state provider,
   dialogue actions, HUD quest hook) builds (Dec 7 2026). The SaveKit integration (same
   day: items, inventory, interactive objects, quest log, controller, pawn, save library,
-  Quest System settings moved to Project Settings → Game) was written from the Claude
-  app and **not built yet** — build, then test save / load.
+  Quest System settings moved to Project Settings → Game) and the `Camera/` module
+  (shakes, library, Play Camera Shake dialogue action) were written from the Claude app
+  and **not built yet** — build, then test save / load and the shakes.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

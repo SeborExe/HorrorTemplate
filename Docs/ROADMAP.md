@@ -53,7 +53,9 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 
 ## Faza 2: kamera i odczucia
 
-- ❌ Camera shake na życzenie: presety `UCameraShakeBase` + jedna funkcja `PlayCameraShake(Preset, Scale)`.
+- 🔨 Camera shake na życzenie (2026-12-07, czeka na build): presety Impact / Rumble / Fear (pętla),
+  `UHorrorCameraLibrary` Play / Play At Location / Stop + globalna intensywność (pod ustawienia),
+  akcja dialogu Play Camera Shake.
 - ❌ Wymuszone spojrzenie na punkt (z blokadą sterowania).
 - ❌ Head bob, kroki zależne od powierzchni (Physical Material).
 - ❌ Aktor jumpscare: dźwięk + mesh + shake + wymuszone spojrzenie.
@@ -95,8 +97,8 @@ Has Line of Sight.
 
 ## Faza 7: domknięcie gry
 
-- 🔨 Zapis / wczytanie → SaveKit podpięty (faza 0). ❌ Do zrobienia: aktor checkpointu wołający autosave,
-  menu zapisu / wczytania.
+- 🔨 Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: zapis wołany po kluczowych
+  krokach questów. ❌ Do zrobienia: menu zapisu / wczytania.
 - 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
 - ❌ Monolog / napisy w trakcie gry, bez zatrzymywania sterowania (widget dialogu przejmuje input —
   do sprawdzenia, czy wystarczy `bManageInputMode = false` i osobny widget).

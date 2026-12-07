@@ -2,6 +2,8 @@
 
 #include "StoryDialogueActions.h"
 #include "GameFramework/PlayerController.h"
+#include "Camera/CameraShakeBase.h"
+#include "HorrorCameraLibrary.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
 #include "HorrorTemplate.h"
@@ -76,6 +78,19 @@ void UDialogueAction_StartQuest::Execute_Implementation(APlayerController* Playe
 FText UDialogueAction_StartQuest::GetDescription_Implementation() const
 {
 	return FText::Format(LOCTEXT("StartDesc", "Start quest {0}"), FText::FromString(QuestTag.ToString()));
+}
+
+// ---------------------------------------------------------------- Play Camera Shake
+
+void UDialogueAction_PlayCameraShake::Execute_Implementation(APlayerController* PlayerController, AActor* Speaker)
+{
+	// single player: the shake goes to player 0; the controller (or this action) only supplies the world
+	UHorrorCameraLibrary::PlayCameraShake(PlayerController ? static_cast<const UObject*>(PlayerController) : this, Shake, Scale);
+}
+
+FText UDialogueAction_PlayCameraShake::GetDescription_Implementation() const
+{
+	return FText::Format(LOCTEXT("ShakeDesc", "Camera shake {0}"), FText::FromString(GetNameSafe(*Shake)));
 }
 
 #undef LOCTEXT_NAMESPACE

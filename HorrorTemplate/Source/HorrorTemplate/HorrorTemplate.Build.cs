@@ -26,10 +26,14 @@ public class HorrorTemplate : ModuleRules
 			"SaveKit"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] {
+			// engine plugin (enabled by default): Perlin noise / wave camera shake patterns
+			"EngineCameras"
+		});
 
 		PublicIncludePaths.AddRange(new string[] {
 			"HorrorTemplate",
+			"HorrorTemplate/Camera/Public",
 			"HorrorTemplate/Interaction/Public",
 			"HorrorTemplate/Items/Public",
 			"HorrorTemplate/Player/Public",
