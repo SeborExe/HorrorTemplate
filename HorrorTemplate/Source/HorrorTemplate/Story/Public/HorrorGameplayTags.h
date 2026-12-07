@@ -25,4 +25,7 @@ namespace HorrorTags
 
 	/** The player tried a locked AInteractiveObject without the required item. Context: its InteractableTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Denied);
+
+	/** An AJumpscareActor fired. Context: its ScareTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Scare_Triggered);
 }

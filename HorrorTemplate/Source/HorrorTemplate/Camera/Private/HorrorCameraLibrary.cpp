@@ -3,6 +3,8 @@
 #include "HorrorCameraLibrary.h"
 #include "Camera/CameraShakeBase.h"
 #include "Camera/PlayerCameraManager.h"
+#include "ForcedLookComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "HorrorTemplate.h"
 
@@ -113,4 +115,65 @@ void UHorrorCameraLibrary::SetCameraShakeIntensity(float NewIntensity)
 float UHorrorCameraLibrary::GetCameraShakeIntensity()
 {
 	return HorrorCameraPrivate::ShakeIntensity;
+}
+
+UForcedLookComponent* UHorrorCameraLibrary::GetForcedLook(const UObject* WorldContextObject, int32 PlayerIndex, bool bCreateIfMissing)
+{
+	APlayerController* PlayerController = UGameplayStatics::GetPlayerController(WorldContextObject, PlayerIndex);
+	if (!PlayerController)
+	{
+		return nullptr;
+	}
+
+	UForcedLookComponent* ForcedLook = PlayerController->FindComponentByClass<UForcedLookComponent>();
+
+	// AHorrorMainPlayerController has one; any other controller gets one on first use
+	if (!ForcedLook && bCreateIfMissing)
+	{
+		ForcedLook = NewObject<UForcedLookComponent>(PlayerController, TEXT("ForcedLook"));
+		ForcedLook->RegisterComponent();
+	}
+
+	return ForcedLook;
+}
+
+UForcedLookComponent* UHorrorCameraLibrary::ForceLookAtLocation(const UObject* WorldContextObject, FVector Location, float TurnTime, float HoldTime, bool bLockMovement, int32 PlayerIndex)
+{
+	UForcedLookComponent* ForcedLook = GetForcedLook(WorldContextObject, PlayerIndex, true);
+	if (ForcedLook)
+	{
+		ForcedLook->LookAtLocation(Location, TurnTime, HoldTime, bLockMovement);
+	}
+
+	return ForcedLook;
+}
+
+UForcedLookComponent* UHorrorCameraLibrary::ForceLookAtComponent(const UObject* WorldContextObject, USceneComponent* Target, FName SocketName, float TurnTime, float HoldTime, bool bLockMovement, int32 PlayerIndex)
+{
+	if (!Target)
+	{
+		return nullptr;
+	}
+
+	UForcedLookComponent* ForcedLook = GetForcedLook(WorldContextObject, PlayerIndex, true);
+	if (ForcedLook)
+	{
+		ForcedLook->LookAtComponent(Target, SocketName, TurnTime, HoldTime, bLockMovement);
+	}
+
+	return ForcedLook;
+}
+
+void UHorrorCameraLibrary::StopForcedLook(const UObject* WorldContextObject, int32 PlayerIndex)
+{
+	if (UForcedLookComponent* ForcedLook = GetForcedLook(WorldContextObject, PlayerIndex, false))
+	{
+		ForcedLook->StopForcedLook();
+	}
+}
+
+bool UHorrorCameraLibrary::IsForcedLookActive(const UObject* WorldContextObject, int32 PlayerIndex)
+{
+	const UForcedLookComponent* ForcedLook = GetForcedLook(WorldContextObject, PlayerIndex, false);
+	return ForcedLook && ForcedLook->IsForcedLookActive();
 }

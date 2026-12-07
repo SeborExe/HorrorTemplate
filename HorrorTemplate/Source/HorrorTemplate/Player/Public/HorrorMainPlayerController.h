@@ -11,6 +11,7 @@
 class UInputMappingContext;
 class UInventoryComponent;
 class UQuestManagerComponent;
+class UForcedLookComponent;
 class UHorrorHUDWidget;
 
 /**
@@ -20,6 +21,7 @@ class UHorrorHUDWidget;
  *  Is the dialogue state provider: dialogue tag conditions see the quest log's granted
  *  tags (story flags) plus the ItemTags of every held item.
  *  Spawns the HUD widget for local players and rebinds it to each possessed pawn.
+ *  Owns the forced look (UForcedLookComponent) used by scripted events and jumpscares.
  *  Blueprint subclasses supply the actual UInputMappingContext assets and HUD class.
  *
  *  Saving (SaveKit): saved as the global record "Player", together with its saveable
@@ -53,6 +55,10 @@ protected:
 	/** Quest progress and granted story tags. Found by UQuestFunctionLibrary::GetQuestManager */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Quest", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UQuestManagerComponent> QuestManager;
+
+	/** Turns the view to a point and holds it (scripted events, jumpscares). See UHorrorCameraLibrary */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Camera", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UForcedLookComponent> ForcedLook;
 
 	/**
 	 *  Start a SaveKit session in DefaultSaveSlot on BeginPlay when none is active, e.g. when the level
@@ -102,6 +108,10 @@ public:
 	/** Returns the quest log */
 	UFUNCTION(BlueprintPure, Category="Quest")
 	UQuestManagerComponent* GetQuestManager() const { return QuestManager; }
+
+	/** Returns the forced look component */
+	UFUNCTION(BlueprintPure, Category="Camera")
+	UForcedLookComponent* GetForcedLook() const { return ForcedLook; }
 
 	// IDialogueStateProvider
 	virtual void GetDialogueTags_Implementation(FGameplayTagContainer& OutTags) const override;

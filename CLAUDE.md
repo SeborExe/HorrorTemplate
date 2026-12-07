@@ -18,7 +18,8 @@ Repository root is one level above the Unreal project.
     └── Source/
         ├── HorrorTemplate/       <- primary game module
         │   ├── *.h/.cpp          <- shared FP framework (template)
-        │   ├── Camera/           <- OWN: camera shakes + on-demand camera effects library
+        │   ├── Camera/           <- OWN: camera shakes, forced look, on-demand camera effects library
+        │   ├── Events/           <- OWN: scripted world events (jumpscare actor)
         │   ├── Interaction/      <- OWN: world interactables (Public/ + Private/)
         │   ├── Items/            <- OWN: item hierarchy + inventory (Public/ + Private/)
         │   ├── Player/           <- OWN: horror player pawn, controller, interaction
@@ -30,7 +31,7 @@ Repository root is one level above the Unreal project.
         └── HorrorTemplateEditor.Target.cs
 ```
 
-`Camera/`, `Interaction/`, `Items/`, `Player/`, `Story/` and `UI/` are the actual game being built. `Variant_Horror/`
+`Camera/`, `Events/`, `Interaction/`, `Items/`, `Player/`, `Story/` and `UI/` are the actual game being built. `Variant_Horror/`
 and `Variant_Shooter/` are untouched Epic template code kept for reference. New game
 code goes into the OWN folders (or new sibling folders with the same `Public/` +
 `Private/` split, added to `PublicIncludePaths` in `HorrorTemplate.Build.cs`).
@@ -180,7 +181,19 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   Every shake is multiplied by a global `CameraShakeIntensity` (0–2,
   `Set/GetCameraShakeIntensity`; process-wide static, not saved yet — for the future
   settings menu). Call shakes through this library, not `StartCameraShake` directly, so
-  the intensity setting applies everywhere.
+  the intensity setting applies everywhere. Forced look: `ForceLookAtLocation` /
+  `ForceLookAtComponent(Target, Socket, TurnTime, HoldTime, bLockMovement)` → return the
+  `UForcedLookComponent` (bind `OnForcedLookFinished`), `StopForcedLook`,
+  `IsForcedLookActive`. A controller without the component gets one on first use.
+- `UForcedLookComponent` (on `AHorrorMainPlayerController` as `ForcedLook`; ticks only while
+  a look runs) — turns the control rotation to a point / component (+ socket, followed while
+  it moves): eased turn over `TurnTime` (`FQuat::Slerp`, `TurnEaseExponent`; 0 = snap),
+  then hold for `HoldTime` tracking with `RInterpTo(TrackingSpeed)` (negative = until
+  `StopForcedLook`), then releases input and broadcasts `OnForcedLookFinished`. Locks with
+  the engine's stacked `SetIgnoreLookInput` / `SetIgnoreMoveInput` (each taken once, released
+  in `EndPlay` too); a new look replaces the running one. Puts an inspected item back first.
+  Target pitch is clamped to the camera manager's `ViewPitchMin/Max`.
+  `AHorrorPlayerPawn::DoJumpStart` also refuses while move input is ignored.
 
 **Game core — player (`Player/`)** — this is the game's real player setup
 
@@ -216,7 +229,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `AHorrorMainPlayerController` — registers `DefaultMappingContexts` at
   `InputMappingPriority`; **owns `UInventoryComponent`** and **`UHorrorQuestManagerComponent`**
   (`QuestManager`, the quest log + story tags; `GetQuestManager()`), so both survive pawn
-  death / respawn. `ISaveKitSaveable`: global record `Player` (fixed id), saved together with
+  death / respawn; also `UForcedLookComponent` (`ForcedLook`, `GetForcedLook()`). `ISaveKitSaveable`: global record `Player` (fixed id), saved together with
   its saveable components (inventory, quest log) and `SavedControlRotation` (view rotation,
   restored only when the world comes from a save file). `BeginPlay`: if
   `bStartSaveSessionIfNone` and no SaveKit session is active (level played directly, no main
@@ -343,11 +356,26 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
     `RequiredItemTag`) and `Event.Interact.Used` (after `PerformInteract`).
   No concrete C++ subclasses yet (`BP_Door` is a Blueprint one).
 
+**Game core — events (`Events/`)**
+
+- `AJumpscareActor` (Blueprintable, tick off, `ISaveKitSaveable`) — components `Root`,
+  `Trigger` (box, `Trigger` profile, player pawns only), `LookTarget` (scene component the
+  view is pulled to). `TriggerJumpscare(Instigator)` → if `CanTrigger()` (not running, not
+  used up when `bTriggerOnce`, quest log has all `RequiredStoryTags` and none of
+  `BlockedByStoryTags`) → after `TriggerDelay`: unhide (`bHiddenOutsideScare`), sound
+  (2D, or 3D at `LookTarget` with `bSoundIn3D`; not a UI sound), `CameraShake` (default
+  Impact) × `ShakeScale` and forced look (`LookTurnTime` 0.15 / `LookHoldTime` 0.8 /
+  `bLockMovement`) through `UHorrorCameraLibrary`, BP **`Jumpscare Started`**, quest event
+  `Event.Scare.Triggered` (context `ScareTag`) → after `VisibleTime` (≤ 0 = stays) hide,
+  BP **`Jumpscare Ended`**. `bHasTriggered` is `SaveGame`; `ApplyRestingState()` (BeginPlay,
+  load, `ResetJumpscare`) sets visibility and trigger overlaps from it. Meshes are added in
+  a BP subclass and should be NoCollision (hidden actors still collide).
+
 **Game core — story (`Story/`)** — glue between the game and the Quest / Dialogue plugins
 
 - `HorrorGameplayTags.h` — native tags in namespace `HorrorTags` (defined in C++, no ini
   entry needed): `Event_Item_PickedUp`, `Event_Interact_Used`, `Event_Interact_Unlocked`,
-  `Event_Interact_Denied`. Add new event tags the game reports here.
+  `Event_Interact_Denied`, `Event_Scare_Triggered`. Add new event tags the game reports here.
 - `UHorrorQuestManagerComponent` (`: UQuestManagerComponent, ISaveKitSaveable`) — the quest
   log the controller creates. `SerializeCustomData` → `SerializeQuestState(Ar)` (whole
   state: quests, steps, objective progress, granted tags, tracked quest; import re-evaluates).
@@ -411,8 +439,11 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
   day: items, inventory, interactive objects, quest log, controller, pawn, save library,
   Quest System settings moved to Project Settings → Game), the `Camera/` module
   (shakes, library, Play Camera Shake dialogue action) and the quest step `bAutoSave`
-  (plugin + `UHorrorQuestManagerComponent`) are built and tested (Dec 7 2026). The shake
-  retune (rotation enabled, new values) is **not built yet**.
+  (plugin + `UHorrorQuestManagerComponent`) are built and tested (Dec 7 2026), shake retune
+  too. **Not built yet** (written from the Claude app, Dec 7 2026): `UseItemText` /
+  `FindRequiredItem` on `AInteractiveObject`, `UForcedLookComponent` + library nodes, the
+  `Events/` folder with `AJumpscareActor` (new folder → regenerate project files),
+  `Event.Scare.Triggered`.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

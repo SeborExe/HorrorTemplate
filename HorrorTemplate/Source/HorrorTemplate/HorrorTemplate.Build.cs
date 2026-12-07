@@ -34,6 +34,7 @@ public class HorrorTemplate : ModuleRules
 		PublicIncludePaths.AddRange(new string[] {
 			"HorrorTemplate",
 			"HorrorTemplate/Camera/Public",
+			"HorrorTemplate/Events/Public",
 			"HorrorTemplate/Interaction/Public",
 			"HorrorTemplate/Items/Public",
 			"HorrorTemplate/Player/Public",

@@ -8,6 +8,8 @@
 #include "HorrorCameraLibrary.generated.h"
 
 class UCameraShakeBase;
+class UForcedLookComponent;
+class USceneComponent;
 
 /**
  *  On-demand camera effects for the local player, callable from anywhere: Blueprints,
@@ -16,6 +18,9 @@ class UCameraShakeBase;
  *  Every shake goes through CameraShakeIntensity, a global multiplier meant for an
  *  accessibility setting ("camera shake: 0-100%") once there is a settings menu.
  *  Ready-made shakes: UHorrorShake_Impact / _Rumble / _Fear (HorrorCameraShakes.h).
+ *
+ *  Forced look: turns the player's view to a point or component, holds it, locks look input
+ *  (and movement) meanwhile - see UForcedLookComponent (on the player controller).
  */
 UCLASS()
 class HORRORTEMPLATE_API UHorrorCameraLibrary : public UBlueprintFunctionLibrary
@@ -58,4 +63,30 @@ public:
 	/** Returns the global shake multiplier */
 	UFUNCTION(BlueprintPure, Category="Camera|Shake")
 	static float GetCameraShakeIntensity();
+
+	/**
+	 *  Turns the player's view to Location over TurnTime (0 = snap), holds it for HoldTime
+	 *  (negative = until Stop Forced Look), then gives control back. Look input is locked
+	 *  meanwhile, movement too when bLockMovement. Returns the component - bind
+	 *  On Forced Look Finished on it to continue a sequence
+	 */
+	UFUNCTION(BlueprintCallable, Category="Camera|Forced Look", meta = (WorldContext = "WorldContextObject", AdvancedDisplay = "PlayerIndex"))
+	static UForcedLookComponent* ForceLookAtLocation(const UObject* WorldContextObject, FVector Location, float TurnTime = 0.4f, float HoldTime = 1.0f, bool bLockMovement = true, int32 PlayerIndex = 0);
+
+	/** Like Force Look At Location, but follows Target (optionally one of its sockets) while it moves */
+	UFUNCTION(BlueprintCallable, Category="Camera|Forced Look", meta = (WorldContext = "WorldContextObject", AdvancedDisplay = "PlayerIndex"))
+	static UForcedLookComponent* ForceLookAtComponent(const UObject* WorldContextObject, USceneComponent* Target, FName SocketName = NAME_None, float TurnTime = 0.4f, float HoldTime = 1.0f, bool bLockMovement = true, int32 PlayerIndex = 0);
+
+	/** Ends the running forced look and gives control back */
+	UFUNCTION(BlueprintCallable, Category="Camera|Forced Look", meta = (WorldContext = "WorldContextObject", AdvancedDisplay = "PlayerIndex"))
+	static void StopForcedLook(const UObject* WorldContextObject, int32 PlayerIndex = 0);
+
+	/** True while a forced look turns or holds the player's view */
+	UFUNCTION(BlueprintPure, Category="Camera|Forced Look", meta = (WorldContext = "WorldContextObject", AdvancedDisplay = "PlayerIndex"))
+	static bool IsForcedLookActive(const UObject* WorldContextObject, int32 PlayerIndex = 0);
+
+private:
+
+	/** The player's forced look component. bCreateIfMissing adds one to controllers that don't have it */
+	static UForcedLookComponent* GetForcedLook(const UObject* WorldContextObject, int32 PlayerIndex, bool bCreateIfMissing);
 };

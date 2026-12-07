@@ -53,12 +53,14 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 
 ## Faza 2: kamera i odczucia
 
-- 🔨 Camera shake na życzenie: presety Impact / Rumble / Fear (pętla), `UHorrorCameraLibrary` Play /
+- ✅ Camera shake na życzenie: presety Impact / Rumble / Fear (pętla), `UHorrorCameraLibrary` Play /
   Play At Location / Stop + globalna intensywność (pod ustawienia), akcja dialogu Play Camera Shake.
-  Działa (test 2026-12-07); presety przestrojone (włączona rotacja, mocniejsze wartości) — czeka na build i test.
-- ❌ Wymuszone spojrzenie na punkt (z blokadą sterowania).
+- 🔨 Wymuszone spojrzenie (2026-12-07, czeka na build): `UForcedLookComponent` na kontrolerze, węzły
+  Force Look At Location / Component, Stop Forced Look; płynny obrót, przytrzymanie, blokada rozglądania i ruchu.
 - ❌ Head bob, kroki zależne od powierzchni (Physical Material).
-- ❌ Aktor jumpscare: dźwięk + mesh + shake + wymuszone spojrzenie.
+- 🔨 Aktor jumpscare (2026-12-07, czeka na build): `AJumpscareActor` w `Events/` — trigger box lub wywołanie
+  z BP, warunki na flagach fabuły, opóźnienie, pokazanie meshy, dźwięk, shake, wymuszone spojrzenie,
+  eventy Jumpscare Started / Ended, zdarzenie `Event.Scare.Triggered` do questów, zapis „już był”.
 - ✅ Filtr VHS (`M_PP_VHS`).
 - ❌ Post-process strachu sterowany z gry (narastająca winieta, rozmycie, mocniejsze zakłócenia VHS).
 

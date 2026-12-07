@@ -8,4 +8,5 @@ namespace HorrorTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Interact_Used, "Event.Interact.Used", "An interactive object was used. Context: its InteractableTag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Interact_Unlocked, "Event.Interact.Unlocked", "A lock was opened for good. Context: InteractableTag + RequiredItemTag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Interact_Denied, "Event.Interact.Denied", "A locked object was tried without its item. Context: its InteractableTag");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Scare_Triggered, "Event.Scare.Triggered", "A jumpscare fired. Context: its ScareTag");
 }

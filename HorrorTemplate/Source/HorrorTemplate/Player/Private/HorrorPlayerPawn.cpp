@@ -154,6 +154,12 @@ void AHorrorPlayerPawn::DoJumpStart()
 		return;
 	}
 
+	// movement locked (forced look, scripted scene): no jumping either
+	if (IsMoveInputIgnored())
+	{
+		return;
+	}
+
 	Super::DoJumpStart();
 }
 
