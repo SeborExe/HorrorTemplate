@@ -2,7 +2,17 @@
 
 #include "HorrorQuestManagerComponent.h"
 #include "GameFramework/Actor.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "SaveKitSubsystem.h"
+#include "HorrorTemplate.h"
+
+namespace HorrorQuestSavePrivate
+{
+	/** Retries while SaveKit can't save (another save in flight, a blocker): 20 x 0.5 s */
+	static constexpr int32 MaxSaveRetries = 20;
+	static constexpr float SaveRetryInterval = 0.5f;
+}
 
 void UHorrorQuestManagerComponent::BeginPlay()
 {
@@ -17,12 +27,23 @@ void UHorrorQuestManagerComponent::BeginPlay()
 		SaveKit->OnRestoreFinished.AddDynamic(this, &UHorrorQuestManagerComponent::HandleRestoreFinished);
 	}
 
+	// the quest log only changes on the server, so only the server saves for it
+	if (OwnerActor && OwnerActor->HasAuthority())
+	{
+		OnSaveRequested.AddDynamic(this, &UHorrorQuestManagerComponent::HandleSaveRequested);
+	}
+
 	Super::BeginPlay();
 }
 
 void UHorrorQuestManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UnbindFromSaveKit();
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SaveRetryTimer);
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -65,5 +86,59 @@ void UHorrorQuestManagerComponent::UnbindFromSaveKit()
 	if (USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(this))
 	{
 		SaveKit->OnRestoreFinished.RemoveDynamic(this, &UHorrorQuestManagerComponent::HandleRestoreFinished);
+	}
+}
+
+void UHorrorQuestManagerComponent::HandleSaveRequested(FGameplayTag QuestTag, FGameplayTag StepTag)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	UE_LOG(LogHorrorTemplate, Log, TEXT("Quest %s: step %s finished with autosave."), *QuestTag.ToString(), *StepTag.ToString());
+
+	// a newer request replaces a pending retry - it saves the newer state anyway
+	World->GetTimerManager().ClearTimer(SaveRetryTimer);
+	SaveRetriesLeft = HorrorQuestSavePrivate::MaxSaveRetries;
+
+	// next frame: the event that finished the step (a pickup, a door) completes its own work first
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &UHorrorQuestManagerComponent::TrySave));
+}
+
+void UHorrorQuestManagerComponent::TrySave()
+{
+	USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(this);
+	if (!SaveKit || !SaveKit->HasActiveSession())
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Quest autosave skipped: no active save session."));
+		return;
+	}
+
+	// a step finished while a save is being applied: that state comes from the save, nothing new to store
+	if (bWaitingForRestore || SaveKit->IsLoading())
+	{
+		return;
+	}
+
+	if (!SaveKit->CanSaveNow())
+	{
+		if (SaveRetriesLeft-- > 0)
+		{
+			GetWorld()->GetTimerManager().SetTimer(SaveRetryTimer, this, &UHorrorQuestManagerComponent::TrySave, HorrorQuestSavePrivate::SaveRetryInterval, false);
+		}
+		else
+		{
+			UE_LOG(LogHorrorTemplate, Warning, TEXT("Quest autosave dropped: SaveKit could not save for %.0f s."),
+				HorrorQuestSavePrivate::MaxSaveRetries * HorrorQuestSavePrivate::SaveRetryInterval);
+		}
+		return;
+	}
+
+	const bool bStarted = bStepSavesUseAutosaveSlots ? SaveKit->AutoSave() : SaveKit->SaveGame(FString());
+	if (!bStarted)
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Quest autosave did not start (autosave disabled in SaveKit?)."));
 	}
 }

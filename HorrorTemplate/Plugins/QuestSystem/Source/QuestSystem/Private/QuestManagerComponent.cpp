@@ -1027,6 +1027,11 @@ void UQuestManagerComponent::CompleteStep(int32 InstanceIndex)
 		UE_LOG(LogQuestSystem, Log, TEXT("Quest %s: step '%s' succeeded."), *Instance.QuestTag.ToString(), *Step->Title.ToString());
 	}
 
+	if (Step->bAutoSave)
+	{
+		Notify(FQuestPendingNotification::EType::SaveRequested, Instance.QuestTag, Step->StepTag);
+	}
+
 	// Step points into the definition asset, so it stays valid while the instance changes below.
 	GrantTagsInternal(Step->TagsToGrantOnSuccess);
 	RemoveTagsInternal(Step->TagsToRemoveOnSuccess);
@@ -1051,6 +1056,10 @@ void UQuestManagerComponent::TakeBranch(int32 InstanceIndex, int32 BranchIndex)
 	UE_LOG(LogQuestSystem, Log, TEXT("Quest %s: step '%s' left through branch '%s'."), *Instance.QuestTag.ToString(), *Step->Title.ToString(), *Branch.Label.ToString());
 
 	Notify(FQuestPendingNotification::EType::BranchTaken, Instance.QuestTag, Step->StepTag, BranchIndex, 0, Branch.Label);
+	if (Step->bAutoSave)
+	{
+		Notify(FQuestPendingNotification::EType::SaveRequested, Instance.QuestTag, Step->StepTag);
+	}
 	GrantTagsInternal(Branch.TagsToGrant);
 	RemoveTagsInternal(Branch.TagsToRemove);
 	ApplyTransition(InstanceIndex, Branch.Transition);
@@ -1339,6 +1348,7 @@ void UQuestManagerComponent::BroadcastPendingNotifications()
 
 	TArray<FGameplayTag> UpdatedQuests;
 	bool bLoaded = false;
+	const FQuestPendingNotification* SaveRequest = nullptr;
 
 	for (const FQuestPendingNotification& Notification : Batch)
 	{
@@ -1391,6 +1401,10 @@ void UQuestManagerComponent::BroadcastPendingNotifications()
 		case EType::Loaded:
 			bLoaded = true;
 			break;
+		case EType::SaveRequested:
+			// coalesced: one save per operation, sent last so it sees the final state
+			SaveRequest = &Notification;
+			break;
 		}
 	}
 
@@ -1408,6 +1422,11 @@ void UQuestManagerComponent::BroadcastPendingNotifications()
 	}
 
 	OnQuestDataChanged.Broadcast();
+
+	if (SaveRequest)
+	{
+		OnSaveRequested.Broadcast(SaveRequest->Tag, SaveRequest->SubTag);
+	}
 }
 
 void UQuestManagerComponent::ScheduleNotificationFlush()

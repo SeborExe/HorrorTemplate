@@ -80,6 +80,13 @@ struct QUESTSYSTEM_API FQuestStep
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Step")
 	bool bSequentialObjectives = false;
 
+	/**
+	 * Ask the game to save once this step is finished (Success or any branch; not when it is skipped).
+	 * The plugin doesn't save anything itself: the manager broadcasts OnSaveRequested after the state has settled.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Step")
+	bool bAutoSave = false;
+
 	/** Extra exits (one output pin each). Checked before the objectives. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Step")
 	TArray<FQuestBranch> Branches;

@@ -97,8 +97,8 @@ Has Line of Sight.
 
 ## Faza 7: domknięcie gry
 
-- 🔨 Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: zapis wołany po kluczowych
-  krokach questów. ❌ Do zrobienia: menu zapisu / wczytania.
+- 🔨 Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: autosave fabularny =
+  zaznaczone `bAutoSave` na kroku questa (graf questa → szczegóły kroku). ❌ Do zrobienia: menu zapisu / wczytania.
 - 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
 - ❌ Monolog / napisy w trakcie gry, bez zatrzymywania sterowania (widget dialogu przejmuje input —
   do sprawdzenia, czy wystarczy `bManageInputMode = false` i osobny widget).

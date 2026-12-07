@@ -343,6 +343,11 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   If SaveKit `IsRestoring()` at `BeginPlay`, it sets `bEvaluateOnBeginPlay = false` and
   waits for `OnRestoreFinished(bFullWorld = true)`; then calls `RefreshQuests()` only if
   no quest state was loaded — so a loaded game doesn't re-run auto-start quests first.
+  **Story autosave**: binds the plugin's `OnSaveRequested` (a step with `bAutoSave` was
+  finished) and saves on the next frame — `SaveKit->AutoSave()` (autosave slots) or, with
+  `bStepSavesUseAutosaveSlots` off, `SaveGame()` into the session's slot. Skipped while a
+  save is loading / restoring; if SaveKit can't save yet, retries every 0.5 s for 10 s.
+  This is the game's only automatic save (no checkpoint actors).
 - `UHorrorSaveLibrary` — `QuickSave` (session's slot) / `QuickLoad` (session's slot, else
   newest save; `OpenSavedMap`). Console (non-Shipping): `Horror.Save [Slot]`,
   `Horror.Load [Slot]`.
@@ -394,8 +399,9 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
   dialogue actions, HUD quest hook) builds (Dec 7 2026). The SaveKit integration (same
   day: items, inventory, interactive objects, quest log, controller, pawn, save library,
   Quest System settings moved to Project Settings → Game) and the `Camera/` module
-  (shakes, library, Play Camera Shake dialogue action) were written from the Claude app
-  and **not built yet** — build, then test save / load and the shakes.
+  (shakes, library, Play Camera Shake dialogue action) and the quest step `bAutoSave`
+  (plugin + `UHorrorQuestManagerComponent`) were written from the Claude app and **not
+  built yet** — build, then test save / load, step autosave and the shakes.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP
@@ -427,7 +433,10 @@ code; the game depends on them (all three are linked in `Build.cs`).
   **Game** → Quest System (`GetCategoryName` returns `Game`). Helpers: `AQuestTriggerVolume`
   (reports an event when the player enters a box), `UQuestMarkerComponent`. Tag
   conventions: `Quest.*`, `Step.*`, `Objective.*`, `Event.*`, `Fact.*` / `Progress.*`.
-  Console: `Quest.Start`, `Quest.Event`, `Quest.SetStep`, `Quest.Dump`, …
+  Console: `Quest.Start`, `Quest.Event`, `Quest.SetStep`, `Quest.Dump`, … Step option
+  `bAutoSave` → the manager broadcasts `OnSaveRequested(QuestTag, StepTag)` once per
+  operation, after all other delegates, when such a step is finished (Success or a branch,
+  not when skipped). The plugin doesn't save by itself.
 - **DialogueSystem** (`DialogueSystem` runtime + `DialogueSystemEditor`; needs CommonUI)
   — graph dialogues from the Lombard project. `UDialogueAsset` (Line / Option / Branch
   nodes), `UDialogueComponent` on the speaker, conditions (`FDialogueRequirement_*`
@@ -453,8 +462,8 @@ log on `AHorrorMainPlayerController`, quest events from pickup and `AInteractive
 story flags), dialogue actions in `Story/`, HUD `Quests Changed`. Written, not built
 yet — SaveKit: `ISaveKitSaveable` on items, the inventory, `AInteractiveObject`, the
 quest log (`UHorrorQuestManagerComponent`), the controller and the pawn. Still to do —
-the `WBP_HUD` quest list layout, a checkpoint / autosave actor, a main menu that starts
-or loads the session.
+the `WBP_HUD` quest list layout, a main menu that starts or loads the session (story
+saves come from quest steps with `bAutoSave`).
 
 **Template sample — Horror variant (`Variant_Horror/`)** — reference only
 

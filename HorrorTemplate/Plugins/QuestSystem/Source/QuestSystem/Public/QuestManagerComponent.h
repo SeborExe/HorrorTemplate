@@ -117,7 +117,8 @@ struct FQuestPendingNotification
 		TagGranted,
 		TagRemoved,
 		TrackedChanged,
-		Loaded
+		Loaded,
+		SaveRequested
 	};
 
 	EType Type = EType::Updated;
@@ -378,6 +379,13 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Quest|Events")
 	FQuestSimpleSignature OnQuestsLoaded;
+
+	/**
+	 * A step with bAutoSave was finished. Server only, fired once per operation after everything else (the state is
+	 * final; with several such steps in one operation, the last one is reported). Bind it to the game's save system.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "Quest|Events")
+	FQuestStepSignature OnSaveRequested;
 
 protected:
 	virtual void PostInitProperties() override;

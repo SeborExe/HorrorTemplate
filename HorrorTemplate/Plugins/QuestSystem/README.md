@@ -66,6 +66,8 @@ Wyjście prowadzi do jednego bloczka (nowe połączenie zastępuje stare), wejś
   Single Event `Event.Box.Destroyed`), `TagsToGrant` / `TagsToRemove`. Po dodaniu gałęzi na bloczku pojawia się pin.
 - Tagi: `TagsToGrantOnEnter`, `TagsToRemoveOnEnter`, `TagsToGrantOnSuccess`, `TagsToRemoveOnSuccess`,
   `SkipIfHasAnyTags` (krok pomijany przez Success, np. flaga trybu `Mode.Demo`).
+- `bAutoSave` — po ukończeniu kroku (Success albo dowolna gałąź; nie przy pominięciu) manager wysyła
+  `OnSaveRequested(QuestTag, StepTag)`. Plugin sam nic nie zapisuje — podepnij to zdarzenie pod system zapisu gry.
 
 Kolejność sprawdzania w kroku: **najpierw gałęzie, potem cele** — jeśli jedno zdarzenie postępuje cel i spełnia
 warunek gałęzi, wygrywa gałąź.
@@ -142,6 +144,10 @@ void AMyGameState::OnActorLoaded(FArchive& Ar) { QuestManager->SerializeQuestSta
 Zapis trzyma **id kroku** (GUID bloczka), a cele/gałęzie dopasowuje po tagu/id — przestawianie i edycja grafu nie
 psują starych zapisów. Jeśli zapisany krok został usunięty z grafu, quest startuje od nowa (z ostrzeżeniem w logu).
 Jeśli save wczytuje się później niż tick po BeginPlay, wyłącz `bEvaluateOnBeginPlay`.
+
+**Autosave fabularny**: zaznacz `bAutoSave` na kroku i obsłuż `OnSaveRequested` (serwer). Zdarzenie przychodzi raz na
+operację, po wszystkich pozostałych delegatach, więc stan questów jest już końcowy. Bezpieczniej zapisać w następnej
+klatce, żeby kod, który zgłosił zdarzenie (podniesienie przedmiotu, drzwi), zdążył skończyć swoją pracę.
 
 ## Własne typy celów
 

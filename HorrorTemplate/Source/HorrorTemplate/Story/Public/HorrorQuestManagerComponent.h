@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "QuestManagerComponent.h"
 #include "SaveKitSaveable.h"
+#include "Engine/TimerHandle.h"
 #include "HorrorQuestManagerComponent.generated.h"
 
 /**
@@ -18,6 +19,11 @@
  *  (auto-start quests, passive objectives) waits for the restore to finish, so a loaded
  *  game doesn't briefly start its auto-start quests again before the save replaces them.
  *  If the save has no quest data, quests are evaluated as usual once the restore is done.
+ *
+ *  Story autosave: finishing a quest step with bAutoSave ticked (quest graph, step details)
+ *  saves the game on the next frame - to the autosave slots, or to the session's slot.
+ *  Nothing is saved while a save is being loaded; a save that can't start yet (another
+ *  save in flight, a save blocker) is retried for a few seconds.
  */
 UCLASS(ClassGroup=(Quest), meta=(BlueprintSpawnableComponent))
 class HORRORTEMPLATE_API UHorrorQuestManagerComponent : public UQuestManagerComponent, public ISaveKitSaveable
@@ -25,6 +31,10 @@ class HORRORTEMPLATE_API UHorrorQuestManagerComponent : public UQuestManagerComp
 	GENERATED_BODY()
 
 public:
+
+	/** Steps with bAutoSave save into SaveKit's autosave slots (AutoSave). Off = into the session's own slot (SaveGame) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Quest|Save")
+	bool bStepSavesUseAutosaveSlots = true;
 
 	// ISaveKitSaveable
 	virtual void SerializeCustomData(FArchive& Ar, int32 DataVersion) override;
@@ -40,6 +50,19 @@ protected:
 
 	/** Stops listening to SaveKit */
 	void UnbindFromSaveKit();
+
+	/** A step with bAutoSave was finished: save on the next frame, once the caller's code has finished too */
+	UFUNCTION()
+	void HandleSaveRequested(FGameplayTag QuestTag, FGameplayTag StepTag);
+
+	/** Starts the save, or retries shortly if SaveKit can't save right now */
+	void TrySave();
+
+	/** Pending retry of a step save */
+	FTimerHandle SaveRetryTimer;
+
+	/** How many more times TrySave may retry the current request */
+	int32 SaveRetriesLeft = 0;
 
 	/** True while the first evaluation waits for SaveKit's restore */
 	bool bWaitingForRestore = false;
