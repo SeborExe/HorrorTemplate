@@ -136,7 +136,7 @@ struct FQuestPendingNotification
  * Owns quest progress and granted tags ("facts") for one quest log.
  *
  * Put it on the GameState (shared log), PlayerState or PlayerController (per-player log) and set the matching
- * Manager Location in Project Settings > Plugins > Quest System.
+ * Manager Location in Project Settings > Game > Quest System.
  *
  * All state changes are server-only; clients receive the state through replication and get the same delegates.
  * Delegates are fired after an operation has fully settled, so handlers may safely call back into the component.

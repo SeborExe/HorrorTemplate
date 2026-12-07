@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "GameplayTagContainer.h"
 #include "ItemTypes.h"
+#include "SaveKitSaveable.h"
 #include "ItemBase.generated.h"
 
 class UStaticMeshComponent;
@@ -20,9 +21,15 @@ class UStaticMeshComponent;
  *   - AItemEquippable  inspect + pick up + equip   (e.g. flashlight)
  *   - AItemUsable      inspect + pick up           (e.g. key)
  *   - AItemInspectable inspect only                (view-only prop)
+ *
+ *  Saving (SaveKit): every UPROPERTY(SaveGame) is saved. An item lying in the world is
+ *  saved by SaveKit with its level (transform included; runtime spawned items are
+ *  respawned). An item held by an inventory is excluded from that pass - the
+ *  inventory saves and recreates it itself, so it follows the player between maps.
+ *  Either way OnItemStateRestored runs after the saved values were written back.
  */
 UCLASS(abstract)
-class HORRORTEMPLATE_API AItemBase : public AActor
+class HORRORTEMPLATE_API AItemBase : public AActor, public ISaveKitSaveable
 {
 	GENERATED_BODY()
 
@@ -46,6 +53,9 @@ protected:
 
 	/** True while the item is currently highlighted */
 	bool bIsHighlighted = false;
+
+	/** True while an inventory holds the item. Set by UInventoryComponent */
+	bool bInInventory = false;
 
 public:
 
@@ -126,4 +136,27 @@ public:
 	/** Returns the mesh component */
 	UFUNCTION(BlueprintPure, Category="Item")
 	UStaticMeshComponent* GetMesh() const { return Mesh; }
+
+	/** Returns whether an inventory currently holds this item */
+	UFUNCTION(BlueprintPure, Category="Item")
+	bool IsInInventory() const { return bInInventory; }
+
+	/** Called by the inventory when it takes or releases the item */
+	void SetInInventory(bool bNewInInventory) { bInInventory = bNewInInventory; }
+
+	// ISaveKitSaveable
+	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;
+	virtual void OnSaveDataLoaded_Implementation() override;
+
+	/**
+	 *  Called after the saved UPROPERTY(SaveGame) values were written back into the item,
+	 *  both for an item in the world and for one recreated by the inventory. The members
+	 *  hold the saved values, but nothing was re-applied yet: override to rebuild visuals
+	 *  and timers from them (e.g. ALightItem switches the light back on). Call Super
+	 */
+	virtual void OnItemStateRestored();
+
+	/** Passes the restore to Blueprint. Mark Blueprint variables as SaveGame to have them saved */
+	UFUNCTION(BlueprintImplementableEvent, Category="Item|Save", meta = (DisplayName = "Item State Restored"))
+	void BP_OnItemStateRestored();
 };

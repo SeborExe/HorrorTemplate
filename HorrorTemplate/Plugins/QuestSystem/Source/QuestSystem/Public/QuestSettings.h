@@ -9,7 +9,7 @@
 
 class UQuestDatabase;
 
-/** Project Settings > Plugins > Quest System. */
+/** Project Settings > Game > Quest System. */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Quest System"))
 class QUESTSYSTEM_API UQuestSettings : public UDeveloperSettings
 {
@@ -28,7 +28,7 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Debug")
 	bool bVerboseLogging = false;
 
-	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
+	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 
 	/** Loads (synchronously, once) and returns the default database. */
 	UQuestDatabase* GetQuestDatabase() const;

@@ -24,28 +24,29 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 
 ## Faza 0: podpięcie pluginów (najpierw, mało pracy)
 
-Kod napisany 2026-12-07 w aplikacji Claude — 🔨 = czeka na build i test w edytorze.
-
-- 🔨 `QuestSystem`, `DialogueSystem`, `SaveKit` w `PublicDependencyModuleNames` (`HorrorTemplate.Build.cs`),
-  nowy folder `Story/` w `PublicIncludePaths`.
-- ❌ Zbudować projekt (QuestSystem 1.1 nie był jeszcze budowany — brak `Binaries/`).
-- 🔨 `UQuestManagerComponent` jako komponent C++ na `AHorrorMainPlayerController` (`QuestManager`).
-  Jeśli w `BP_MainHorrorPlayerController` dodano go ręcznie — usunąć duplikat.
-- ❌ `QuestDatabase` (Data Asset) + ustawić go w Project Settings → Plugins → Quest System.
-- 🔨 Zdarzenia z gry (natywne tagi w `Story/HorrorGameplayTags.h`):
+- ✅ `QuestSystem`, `DialogueSystem`, `SaveKit` w `PublicDependencyModuleNames`, folder `Story/` (build OK 2026-12-07).
+- ✅ `UQuestManagerComponent` jako komponent C++ na `AHorrorMainPlayerController` (`QuestManager`).
+- ✅ `QuestDatabase` + pierwsze questy. Ustawienia: Project Settings → **Game** → Quest System.
+- ✅ Zdarzenia z gry (natywne tagi w `Story/HorrorGameplayTags.h`):
   `Event.Item.PickedUp` (kontekst: `ItemTag`), `Event.Interact.Used` / `.Unlocked` / `.Denied`
-  (kontekst: nowe pole `InteractableTag` na `AInteractiveObject`, np. `Object.Door.Basement`).
-- 🔨 `IDialogueStateProvider` na kontrolerze: tagi przyznane przez questy + `ItemTag` trzymanych przedmiotów.
-- 🔨 Akcje dialogu (`Story/StoryDialogueActions.h`): Grant Story Tags, Report Quest Event, Start Quest.
-- 🔨 HUD: `Quests Changed (ActiveQuests)` w `UHorrorHUDWidget`. ❌ Układ listy zadań w `WBP_HUD`.
-- ❌ SaveKit: `ISaveKitSaveable` na ekwipunku (referencje do przedmiotów przez `FSaveKitActorRef` albo klasa + stan),
-  przedmiotach (bateria), `AInteractiveObject` (`bUnlocked`, otwarte/zamknięte) i QuestManagerze.
+  (kontekst: `InteractableTag` na `AInteractiveObject`, np. `Object.Door.Basement`).
+- ✅ `IDialogueStateProvider` na kontrolerze: tagi przyznane przez questy + `ItemTag` trzymanych przedmiotów.
+- ✅ Akcje dialogu (`Story/StoryDialogueActions.h`): Grant Story Tags, Report Quest Event, Start Quest.
+- ✅ HUD: `Quests Changed (ActiveQuests)` w `UHorrorHUDWidget`. ❌ Układ listy zadań w `WBP_HUD` (później).
+- 🔨 SaveKit (2026-12-07, czeka na build i test):
+  - przedmioty: pola `SaveGame` (latarka: bateria + włączona), leżące w świecie zapisuje SaveKit z transformem;
+  - ekwipunek zapisuje swoje przedmioty sam (klasa + ręka + pola `SaveGame`) i odtwarza je przy wczytaniu,
+    podniesiony przedmiot z levelu zostaje zapamiętany jako zniszczony;
+  - `AInteractiveObject`: `bUnlocked` + zmienne BP oznaczone `SaveGame`, event **State Restored**;
+  - dziennik questów (`UHorrorQuestManagerComponent`): cały stan questów i flag fabuły;
+  - kontroler (obrót kamery) i pawn (pozycja), sesja zapisu startuje sama, gdy brak menu;
+  - `UHorrorSaveLibrary` QuickSave / QuickLoad + konsola `Horror.Save`, `Horror.Load`.
 
 ## Faza 1: skryptowanie zdarzeń
 
-- 🔌 Flagi fabuły → tagi przyznawane przez QuestSystem.
-- 🔌 Cele / zadania („Wynieś śmieci”, „Zamknij drzwi”) → QuestSystem.
-- 🔌 Trigger „dojdź do miejsca” → `QuestTriggerVolume`.
+- ✅ Flagi fabuły → tagi przyznawane przez QuestSystem (zapisywane).
+- ✅ Cele / zadania („Wynieś śmieci”, „Zamknij drzwi”) → QuestSystem. ❌ Lista zadań na HUD.
+- ✅ Trigger „dojdź do miejsca” → `QuestTriggerVolume`.
 - ❌ Ogólny trigger zdarzeń niezależny od questów (odpala jumpscare, dźwięk, sekwencję; warunek na tag).
   `QuestTriggerVolume` tylko raportuje zdarzenie do questów.
 - ❌ Blokada sterowania na czas scenek, fade in/out, przeskok czasu („idziesz spać”).
@@ -94,7 +95,8 @@ Has Line of Sight.
 
 ## Faza 7: domknięcie gry
 
-- 🔌 Zapis / wczytanie / autosave → SaveKit. ❌ Do zrobienia: aktor checkpointu wołający autosave.
+- 🔨 Zapis / wczytanie → SaveKit podpięty (faza 0). ❌ Do zrobienia: aktor checkpointu wołający autosave,
+  menu zapisu / wczytania.
 - 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
 - ❌ Monolog / napisy w trakcie gry, bez zatrzymywania sterowania (widget dialogu przejmuje input —
   do sprawdzenia, czy wystarczy `bManageInputMode = false` i osobny widget).

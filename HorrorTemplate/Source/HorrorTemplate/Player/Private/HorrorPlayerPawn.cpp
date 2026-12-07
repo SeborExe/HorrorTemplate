@@ -204,3 +204,14 @@ void AHorrorPlayerPawn::DoUseRightHand()
 		}
 	}
 }
+
+FSaveKitPolicy AHorrorPlayerPawn::GetSavePolicy_Implementation() const
+{
+	// spawned by the game mode, so it needs a fixed id instead of being respawned
+	FSaveKitPolicy Policy;
+	Policy.Id = TEXT("PlayerPawn");
+	Policy.Scope = ESaveKitScope::Global;
+	Policy.bSaveTransform = true;
+	Policy.bRestoreTransformOnlyOnLoad = true;
+	return Policy;
+}

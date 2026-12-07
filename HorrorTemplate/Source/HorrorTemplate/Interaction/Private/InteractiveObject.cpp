@@ -83,7 +83,12 @@ void AInteractiveObject::Unlock()
 	ReportQuestEvent(HorrorTags::Event_Interact_Unlocked, nullptr, RequiredItemTag);
 }
 
-void AInteractiveObject::ReportQuestEvent(const FGameplayTag& EventTag, AActor* Instigator, const FGameplayTag& ExtraContext) const
+void AInteractiveObject::OnSaveDataLoaded_Implementation()
+{
+	BP_OnStateRestored();
+}
+
+void AInteractiveObject::ReportQuestEvent(const FGameplayTag& EventTag, AActor* InstigatorActor, const FGameplayTag& ExtraContext) const
 {
 	FQuestEvent Event(EventTag);
 
@@ -98,7 +103,7 @@ void AInteractiveObject::ReportQuestEvent(const FGameplayTag& EventTag, AActor* 
 	}
 
 	// the instigator picks the player's quest log; null falls back to the first local player
-	Event.Instigator = Instigator;
+	Event.Instigator = InstigatorActor;
 	UQuestFunctionLibrary::ReportEvent(this, Event);
 }
 

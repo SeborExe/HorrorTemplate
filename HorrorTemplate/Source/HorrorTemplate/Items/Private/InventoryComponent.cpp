@@ -11,7 +11,52 @@
 #include "GameFramework/Pawn.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
+#include "UObject/SoftObjectPath.h"
 #include "HorrorTemplate.h"
+
+namespace InventorySavePrivate
+{
+	/** Bump when the layout written by UInventoryComponent::SerializeCustomData changes */
+	static constexpr int32 FormatVersion = 1;
+
+	/** Where a held item was when the game was saved */
+	enum ESavedSlot : uint8
+	{
+		Stashed = 0,
+		RightHand = 1,
+		LeftHand = 2,
+		BothHands = 3
+	};
+
+	/** Placed in a level by the editor rather than spawned at runtime - the same test SaveKit uses */
+	static bool IsPlacedActor(const AActor* Actor)
+	{
+		return Actor->IsNetStartupActor() || Actor->HasAnyFlags(RF_WasLoaded);
+	}
+
+	/** Writes the item's UPROPERTY(SaveGame) values and custom data the same way SaveKit does for world actors */
+	static void WriteItem(AItemBase* Item, int32 DataVersion, TArray<uint8>& OutProperties, TArray<uint8>& OutCustom)
+	{
+		{
+			FMemoryWriter Writer(OutProperties, /*bIsPersistent*/ true);
+			FObjectAndNameAsStringProxyArchive ProxyAr(Writer, /*bLoadIfFindFails*/ false);
+			ProxyAr.ArIsSaveGame = true;
+			// write values equal to the defaults too: the item comes back from its class, not from the actor it was copied from
+			ProxyAr.ArNoDelta = true;
+			Item->SerializeScriptProperties(ProxyAr);
+		}
+
+		{
+			FMemoryWriter Writer(OutCustom, true);
+			FObjectAndNameAsStringProxyArchive ProxyAr(Writer, false);
+			ProxyAr.ArIsSaveGame = true;
+			Item->SerializeCustomData(ProxyAr, DataVersion);
+		}
+	}
+}
 
 UInventoryComponent::UInventoryComponent()
 {
@@ -31,6 +76,8 @@ void UInventoryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 
 	Items.Empty();
+	PendingSavedItems.Empty();
+	bHasPendingSave = false;
 	EquippedRightItem = nullptr;
 	EquippedLeftItem = nullptr;
 	bTwoHandedEquipped = false;
@@ -100,8 +147,11 @@ AItemBase* UInventoryComponent::AddItemActor(AItemBase* Item)
 	// put it away first: this detaches it from the inspection camera and stops any running behaviour
 	StashItem(Item);
 
-	// a streamed level / World Partition cell destroys its actors when it unloads
-	if (Item->GetLevel() != World->PersistentLevel)
+	// held items are always runtime actors in the persistent level:
+	//  - a streamed level / World Partition cell destroys its actors when it unloads
+	//  - a placed item gets destroyed here, so SaveKit remembers it is gone from the level,
+	//    while the inventory saves and recreates the copy itself
+	if (Item->GetLevel() != World->PersistentLevel || InventorySavePrivate::IsPlacedActor(Item))
 	{
 		Item = MoveToPersistentLevel(Item);
 
@@ -112,6 +162,7 @@ AItemBase* UInventoryComponent::AddItemActor(AItemBase* Item)
 	}
 
 	Item->SetOwner(GetOwningPawn());
+	Item->SetInInventory(true);
 	Items.Add(Item);
 
 	OnInventoryChanged.Broadcast();
@@ -168,6 +219,7 @@ bool UInventoryComponent::RemoveItemActor(AItemBase* Item)
 	}
 
 	Items.Remove(Item);
+	Item->SetInInventory(false);
 	Item->Destroy();
 
 	OnInventoryChanged.Broadcast();
@@ -742,4 +794,214 @@ bool UInventoryComponent::AttachToHand(AItemBase* Item, FName SocketName)
 
 	Item->SetActorHiddenInGame(false);
 	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Saving (SaveKit)
+// ---------------------------------------------------------------------------
+
+void UInventoryComponent::SerializeCustomData(FArchive& Ar, int32 DataVersion)
+{
+	using namespace InventorySavePrivate;
+
+	int32 Format = FormatVersion;
+	Ar << Format;
+
+	if (Ar.IsSaving())
+	{
+		const TArray<AItemBase*> HeldItems = GetItems();
+
+		int32 NumItems = HeldItems.Num();
+		Ar << NumItems;
+
+		for (AItemBase* Item : HeldItems)
+		{
+			FString ClassPath = Item->GetClass()->GetPathName();
+
+			uint8 Slot = Stashed;
+			if (bTwoHandedEquipped && EquippedRightItem == Item)
+			{
+				Slot = BothHands;
+			}
+			else if (EquippedRightItem == Item)
+			{
+				Slot = RightHand;
+			}
+			else if (EquippedLeftItem == Item)
+			{
+				Slot = LeftHand;
+			}
+
+			// same hook SaveKit gives an item lying in the world
+			ISaveKitSaveable::Execute_OnPreSave(Item);
+
+			TArray<uint8> Properties;
+			TArray<uint8> Custom;
+			WriteItem(Item, DataVersion, Properties, Custom);
+
+			Ar << ClassPath;
+			Ar << Slot;
+			Ar << Properties;
+			Ar << Custom;
+		}
+
+		return;
+	}
+
+	// loading: only parse here; the items are spawned in OnSaveDataLoaded, outside SaveKit's deserialization
+	PendingSavedItems.Reset();
+	bHasPendingSave = false;
+
+	if (Format > FormatVersion)
+	{
+		UE_LOG(LogHorrorTemplate, Error, TEXT("Inventory save format %d is newer than this build (%d) - items not loaded."), Format, FormatVersion);
+		return;
+	}
+
+	int32 NumItems = 0;
+	Ar << NumItems;
+
+	if (Ar.IsError() || NumItems < 0 || NumItems > 1024)
+	{
+		UE_LOG(LogHorrorTemplate, Error, TEXT("Inventory save data is damaged (%d items) - items not loaded."), NumItems);
+		return;
+	}
+
+	PendingSavedItems.SetNum(NumItems);
+
+	for (FSavedItem& Saved : PendingSavedItems)
+	{
+		Ar << Saved.ClassPath;
+		Ar << Saved.Slot;
+		Ar << Saved.Properties;
+		Ar << Saved.Custom;
+	}
+
+	if (Ar.IsError())
+	{
+		UE_LOG(LogHorrorTemplate, Error, TEXT("Inventory save data could not be read - items not loaded."));
+		PendingSavedItems.Reset();
+		return;
+	}
+
+	bHasPendingSave = true;
+	PendingDataVersion = DataVersion;
+
+	// SaveKit sets the versions the save was written with on Ar; the item data was written with the same ones
+	PendingUEVersion = Ar.UEVer();
+	PendingLicenseeUEVersion = Ar.LicenseeUEVer();
+	PendingCustomVersions = Ar.GetCustomVersions();
+}
+
+void UInventoryComponent::OnSaveDataLoaded_Implementation()
+{
+	if (!bHasPendingSave)
+	{
+		return;
+	}
+
+	bHasPendingSave = false;
+	const TArray<FSavedItem> SavedItems = MoveTemp(PendingSavedItems);
+	PendingSavedItems.Reset();
+
+	// the save replaces whatever the player carried in this world so far
+	ClearAllItems();
+
+	for (const FSavedItem& Saved : SavedItems)
+	{
+		RestoreSavedItem(Saved, PendingDataVersion);
+	}
+}
+
+void UInventoryComponent::ClearAllItems()
+{
+	UnequipAll();
+
+	const TArray<TObjectPtr<AItemBase>> OldItems = MoveTemp(Items);
+	Items.Reset();
+
+	for (AItemBase* Item : OldItems)
+	{
+		if (IsValid(Item))
+		{
+			Item->SetInInventory(false);
+			Item->Destroy();
+		}
+	}
+
+	if (OldItems.Num() > 0)
+	{
+		OnInventoryChanged.Broadcast();
+	}
+}
+
+void UInventoryComponent::RestoreSavedItem(const FSavedItem& Saved, int32 DataVersion)
+{
+	using namespace InventorySavePrivate;
+
+	UClass* ItemClass = FSoftClassPath(Saved.ClassPath).TryLoadClass<AItemBase>();
+	if (!ItemClass)
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Inventory load: item class '%s' not found - item skipped."), *Saved.ClassPath);
+		return;
+	}
+
+	AItemBase* Item = AddItem(ItemClass);
+	if (!Item)
+	{
+		return;
+	}
+
+	// hands first: stashing / equipping must not run on the restored values (stashing switches a light off)
+	switch (Saved.Slot)
+	{
+	case RightHand:
+		EquipItemActor(Item, EItemEquipHand::Right);
+		break;
+
+	case LeftHand:
+		EquipItemActor(Item, EItemEquipHand::Left);
+		break;
+
+	case BothHands:
+		EquipItemActor(Item, EItemEquipHand::Any);
+		break;
+
+	default:
+		break;
+	}
+
+	if (Saved.Properties.Num() > 0)
+	{
+		FMemoryReader Reader(Saved.Properties, /*bIsPersistent*/ true);
+		Reader.SetUEVer(PendingUEVersion);
+		Reader.SetLicenseeUEVer(PendingLicenseeUEVersion);
+		Reader.SetCustomVersions(PendingCustomVersions);
+
+		// created after the versions are set - the proxy copies the reader's state
+		FObjectAndNameAsStringProxyArchive ProxyAr(Reader, /*bLoadIfFindFails*/ true);
+		ProxyAr.ArIsSaveGame = true;
+		ProxyAr.ArNoDelta = true;
+		Item->SerializeScriptProperties(ProxyAr);
+
+		if (ProxyAr.IsError())
+		{
+			UE_LOG(LogHorrorTemplate, Warning, TEXT("Inventory load: saved values of '%s' could not be fully read."), *GetNameSafe(Item));
+		}
+	}
+
+	if (Saved.Custom.Num() > 0)
+	{
+		FMemoryReader Reader(Saved.Custom, true);
+		Reader.SetUEVer(PendingUEVersion);
+		Reader.SetLicenseeUEVer(PendingLicenseeUEVersion);
+		Reader.SetCustomVersions(PendingCustomVersions);
+
+		FObjectAndNameAsStringProxyArchive ProxyAr(Reader, true);
+		ProxyAr.ArIsSaveGame = true;
+		Item->SerializeCustomData(ProxyAr, DataVersion);
+	}
+
+	// same hook SaveKit gives an item lying in the world: rebuild visuals from the restored values
+	ISaveKitSaveable::Execute_OnSaveDataLoaded(Item);
 }

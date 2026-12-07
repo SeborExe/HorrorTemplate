@@ -37,8 +37,8 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Battery", meta = (EditCondition = "!bIsInfinite", ClampMin = 1, Units = "s"))
 	float BatteryLifeSeconds = 300.0f;
 
-	/** Battery charge percentage, from 0 (dead) to 100 (full) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Battery", meta = (EditCondition = "!bIsInfinite", ClampMin = 0, ClampMax = 100))
+	/** Battery charge percentage, from 0 (dead) to 100 (full). Saved */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Item|Battery", meta = (EditCondition = "!bIsInfinite", ClampMin = 0, ClampMax = 100))
 	float BatteryLevel = 100.0f;
 
 	/** Battery percentage at or below which the light is considered low. LowBatteryResponse is called every drain tick while this low */
@@ -49,7 +49,8 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Item|Battery", meta = (EditCondition = "!bIsInfinite", ClampMin = 0.05, ClampMax = 5, Units = "s"))
 	float BatteryDrainTickInterval = 0.5f;
 
-	/** True while the light is switched on */
+	/** True while the light is switched on. Saved; OnItemStateRestored switches the light back on */
+	UPROPERTY(SaveGame)
 	bool bIsOn = false;
 
 	/** Battery drain tick timer */
@@ -81,6 +82,9 @@ public:
 
 	/** Switches the light off when it's put away, so a stashed light doesn't drain its battery */
 	virtual void OnStashed() override;
+
+	/** Rebuilds the light and the drain timer from the restored bIsOn / BatteryLevel */
+	virtual void OnItemStateRestored() override;
 
 	/** Switches the light on */
 	UFUNCTION(BlueprintCallable, Category="Item|Light")

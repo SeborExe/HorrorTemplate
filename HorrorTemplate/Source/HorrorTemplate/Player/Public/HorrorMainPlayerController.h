@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "Dialogue/DialogueStateProvider.h"
+#include "SaveKitSaveable.h"
 #include "HorrorMainPlayerController.generated.h"
 
 class UInputMappingContext;
@@ -15,14 +16,18 @@ class UHorrorHUDWidget;
 /**
  *  First person Player Controller for the Horror game.
  *  Registers the Enhanced Input mapping contexts for the local player.
- *  Owns the inventory and the quest log (UQuestManagerComponent), which survive pawn death / respawn.
+ *  Owns the inventory and the quest log (UHorrorQuestManagerComponent), which survive pawn death / respawn.
  *  Is the dialogue state provider: dialogue tag conditions see the quest log's granted
  *  tags (story flags) plus the ItemTags of every held item.
  *  Spawns the HUD widget for local players and rebinds it to each possessed pawn.
  *  Blueprint subclasses supply the actual UInputMappingContext assets and HUD class.
+ *
+ *  Saving (SaveKit): saved as the global record "Player", together with its saveable
+ *  components (inventory, quest log) and the view rotation. Starts a SaveKit session on
+ *  BeginPlay if none is active yet (no main menu yet), so the game can be saved at all.
  */
 UCLASS(abstract)
-class HORRORTEMPLATE_API AHorrorMainPlayerController : public APlayerController, public IDialogueStateProvider
+class HORRORTEMPLATE_API AHorrorMainPlayerController : public APlayerController, public IDialogueStateProvider, public ISaveKitSaveable
 {
 	GENERATED_BODY()
 
@@ -49,6 +54,25 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Quest", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UQuestManagerComponent> QuestManager;
 
+	/**
+	 *  Start a SaveKit session in DefaultSaveSlot on BeginPlay when none is active, e.g. when the level
+	 *  is played directly. A main menu will start the session itself (Start New Game / Load Game)
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Save")
+	bool bStartSaveSessionIfNone = true;
+
+	/** Slot used by the automatically started session. Letters, digits, '_' and '-' only */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Save", meta = (EditCondition = "bStartSaveSessionIfNone"))
+	FString DefaultSaveSlot = TEXT("Slot_0");
+
+	/** Name shown for the automatically started session's slot */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Save", meta = (EditCondition = "bStartSaveSessionIfNone"))
+	FString DefaultSaveDisplayName = TEXT("Save");
+
+	/** View rotation at the time of saving. Restored only when the world comes from a save file */
+	UPROPERTY(SaveGame)
+	FRotator SavedControlRotation = FRotator::ZeroRotator;
+
 	/** HUD widget class to spawn for the local player. Leave empty for no HUD */
 	UPROPERTY(EditAnywhere, Category="UI")
 	TSubclassOf<UHorrorHUDWidget> HUDWidgetClass;
@@ -56,6 +80,9 @@ protected:
 	/** The spawned HUD widget */
 	UPROPERTY(Transient)
 	TObjectPtr<UHorrorHUDWidget> HUDWidget;
+
+	/** Starts a SaveKit session if needed */
+	virtual void BeginPlay() override;
 
 	/** Registers the Enhanced Input mapping contexts */
 	virtual void SetupInputComponent() override;
@@ -78,6 +105,11 @@ public:
 
 	// IDialogueStateProvider
 	virtual void GetDialogueTags_Implementation(FGameplayTagContainer& OutTags) const override;
+
+	// ISaveKitSaveable
+	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;
+	virtual void OnPreSave_Implementation() override;
+	virtual void OnSaveDataLoaded_Implementation() override;
 
 	/** Returns the HUD widget, or null if none was spawned */
 	UFUNCTION(BlueprintPure, Category="UI")

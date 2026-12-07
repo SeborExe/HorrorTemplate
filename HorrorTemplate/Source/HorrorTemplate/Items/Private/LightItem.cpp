@@ -36,6 +36,24 @@ void ALightItem::OnStashed()
 	Super::OnStashed();
 }
 
+void ALightItem::OnItemStateRestored()
+{
+	// the saved values were written straight into the members, so the light component and
+	// the drain timer don't match them yet: reset to off, then switch on through the normal path
+	const bool bShouldBeOn = bIsOn && (bIsInfinite || BatteryLevel > 0.0f);
+
+	bIsOn = false;
+	LightComponent->SetVisibility(false);
+	GetWorld()->GetTimerManager().ClearTimer(BatteryDrainTimer);
+
+	if (bShouldBeOn)
+	{
+		TurnOn();
+	}
+
+	Super::OnItemStateRestored();
+}
+
 void ALightItem::TurnOn()
 {
 	if (bIsOn)

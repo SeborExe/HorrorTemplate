@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "HorrorTemplateCharacter.h"
 #include "ItemTypes.h"
+#include "SaveKitSaveable.h"
 #include "HorrorPlayerPawn.generated.h"
 
 class UInputAction;
@@ -22,9 +23,11 @@ class AItemBase;
  *  and movement input are suppressed here while an item is being inspected.
  *  Listens to the controller's inventory and forwards hand equip changes to any
  *  UHorrorPlayerAnimInstance on its meshes, which pick the hand hold poses.
+ *  Saving (SaveKit): global record "PlayerPawn" with its transform, restored only when
+ *  a save is loaded - after a map change the pawn stays at the PlayerStart.
  */
 UCLASS(abstract)
-class HORRORTEMPLATE_API AHorrorPlayerPawn : public AHorrorTemplateCharacter
+class HORRORTEMPLATE_API AHorrorPlayerPawn : public AHorrorTemplateCharacter, public ISaveKitSaveable
 {
 	GENERATED_BODY()
 
@@ -73,6 +76,9 @@ public:
 	/** Returns the interaction component */
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	UInteractionComponent* GetInteraction() const { return Interaction; }
+
+	// ISaveKitSaveable
+	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;
 
 protected:
 

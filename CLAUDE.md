@@ -21,7 +21,7 @@ Repository root is one level above the Unreal project.
         │   ├── Interaction/      <- OWN: world interactables (Public/ + Private/)
         │   ├── Items/            <- OWN: item hierarchy + inventory (Public/ + Private/)
         │   ├── Player/           <- OWN: horror player pawn, controller, interaction
-        │   ├── Story/            <- OWN: glue to the Quest / Dialogue plugins, native event tags
+        │   ├── Story/            <- OWN: glue to the Quest / Dialogue / Save plugins, native event tags
         │   ├── UI/               <- OWN: HUD widget base class
         │   ├── Variant_Horror/   <- template sample (reference only)
         │   └── Variant_Shooter/  <- template sample (reference only)
@@ -168,6 +168,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `NotifyControllerChanged` binds to the new controller's inventory `OnEquippedChanged`
   (unbinds the old one, also in `EndPlay`) and forwards every hand change to a
   `UHorrorPlayerAnimInstance` on both meshes (first person + `GetMesh()`).
+  `ISaveKitSaveable`: global record `PlayerPawn` with its transform, restored only when a
+  save is loaded (`bRestoreTransformOnlyOnLoad`; after a map change it stays at the PlayerStart).
 - `UHorrorPlayerAnimInstance` (abstract `UAnimInstance`) — hand hold poses chosen by the
   equipped item's `ItemTag` (exact match): `RightHandHoldPoses` / `LeftHandHoldPoses`
   maps (tag → `UAnimSequenceBase`), exposed as `RightHandHoldPose` + `bHasRightHandPose`
@@ -185,9 +187,15 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Item.Flashlight → MM_Flashlight_Hold` (a copy of `MF_Pistol_Idle_ADS`, placeholder).
   Left-hand poses are not wired in the anim graph yet.
 - `AHorrorMainPlayerController` — registers `DefaultMappingContexts` at
-  `InputMappingPriority`; **owns `UInventoryComponent`** and **`UQuestManagerComponent`**
+  `InputMappingPriority`; **owns `UInventoryComponent`** and **`UHorrorQuestManagerComponent`**
   (`QuestManager`, the quest log + story tags; `GetQuestManager()`), so both survive pawn
-  death / respawn. `UQuestFunctionLibrary::GetQuestManager` finds it through its fallback
+  death / respawn. `ISaveKitSaveable`: global record `Player` (fixed id), saved together with
+  its saveable components (inventory, quest log) and `SavedControlRotation` (view rotation,
+  restored only when the world comes from a save file). `BeginPlay`: if
+  `bStartSaveSessionIfNone` and no SaveKit session is active (level played directly, no main
+  menu yet), `StartNewGame(DefaultSaveSlot "Slot_0", ..., bDeleteExistingSlot=false)` +
+  `ApplyToWorld()` — the empty restore pass is what makes SaveKit track this world (without
+  it, placed actors destroyed later, e.g. picked up items, are not remembered). `UQuestFunctionLibrary::GetQuestManager` finds it through its fallback
   even with Manager Location = GameState. Implements `IDialogueStateProvider`:
   `GetDialogueTags` returns the quest log's granted tags plus the `ItemTag` of every held
   item. `OnPossess`: creates the HUD (`HUDWidgetClass`, local players only) and binds it
@@ -200,8 +208,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Implements<>`) becomes `FocusedInteractable` and is highlighted through
   `Execute_SetInteractionHighlight`. `Interact()` flow: focused item → `BeginInspect`
   (attach to camera at `InspectDistance`; collision, physics and transform saved and
-  turned off); interact again → `ConfirmPickup` if `CanBePickedUp()` (hands **the actor
-  itself** to `Inventory->AddItemActor`, then `AutoEquipItemActor`; puts it back if
+  turned off); interact again → `ConfirmPickup` if `CanBePickedUp()` (hands the actor
+  to `Inventory->AddItemActor` — which returns a runtime copy for placed items — then `AutoEquipItemActor`; puts it back if
   there's no inventory) and reports the quest event `Event.Item.PickedUp` (context =
   the item's `ItemTag`, instigator = the pawn); `CancelInspect()` restores it. Focused interactable →
   `Execute_OnInteract(PlayerController)`. Delegates: `OnFocusedItemChanged`,
@@ -218,7 +226,11 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `BP_OnHighlightChanged`. Constructor takes `FObjectInitializer` and the whole item
   chain forwards it (`AItemBase` → `AItemEquippable` → `ALightItem` → `AFlashlightItem`),
   so subobject class overrides are explicit. Virtual `OnStashed()` (+ `BP_OnStashed`) is
-  called whenever the inventory puts the item away out of sight. Capability virtuals
+  called whenever the inventory puts the item away out of sight. `ISaveKitSaveable`: every
+  `UPROPERTY(SaveGame)` is saved; policy = `bRespawn` + `bSaveTransform`, and
+  `bExcludeFromSave` while `IsInInventory()` (the inventory saves held items itself). After
+  saved values are written back (by SaveKit or the inventory) virtual `OnItemStateRestored()`
+  (+ BP `Item State Restored`) rebuilds visuals / timers from them. Capability virtuals
   `CanBeInspected` / `CanBePickedUp` / `CanBeEquipped` define the item kind:
   - `AItemEquippable` — inspect + pick up + equip. `SocketName` (None → inventory's hand
     socket), `HandScale`, virtual `UseItem()`, `OnEquipped(Hand)` / `OnUnequipped()`
@@ -232,6 +244,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `OnStashed` switches it off. Percentage battery drained on a **timer**
   (`BatteryLifeSeconds`, `BatteryDrainTickInterval`) unless `bIsInfinite`; auto-off at
   0; `LowBatteryResponse()` called each drain tick at/below `LowBatteryThreshold`.
+  `BatteryLevel` and `bIsOn` are `SaveGame`; `OnItemStateRestored` resets the light to off
+  and calls `TurnOn()` if it was on (and has charge).
 - `AFlashlightItem` (`: ALightItem`) — swaps in `USpotLightComponent` via
   `SetDefaultSubobjectClass`; random flicker (`LowBatteryFlickerChance`,
   `FlickerOffDuration`) while battery is low.
@@ -241,10 +255,20 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   hidden, collision + physics off, detached. Equipped items (`EquippedRightItem` /
   `EquippedLeftItem`) are shown and attached to the pawn's FP mesh at `hand_r` /
   `hand_l` (or the item's own socket). A two-handed item is one actor in both slots
-  (`bTwoHandedEquipped`); `UseHandItem` only activates it from Left (LMB). Picking up an
-  actor from a streamed level / World Partition cell re-spawns it in the persistent
-  level (`SpawnParams.Template` copies its UPROPERTY values) so unloading can't destroy
-  it. The component destroys all its items in `EndPlay`. API (class-based calls act on
+  (`bTwoHandedEquipped`); `UseHandItem` only activates it from Left (LMB). Held items are
+  always **runtime actors in the persistent level**: picking up an item placed in a level
+  (or living in a streamed level / World Partition cell) re-spawns a copy
+  (`MoveToPersistentLevel`, `SpawnParams.Template` copies its UPROPERTY values) and
+  destroys the original, so SaveKit records the placed one as destroyed and unloading
+  can't destroy the held one. Held items get `SetInInventory(true)`. The component
+  destroys all its items in `EndPlay`. **Saving** (`ISaveKitSaveable`, inside the
+  controller's `Player` record): `SerializeCustomData` writes a format version and, per
+  held item, class path + hand slot (stashed / right / left / both) + the item's
+  `SaveGame` properties and custom data (written like SaveKit's own `WriteObject`,
+  `ArNoDelta`). Loading only parses; `OnSaveDataLoaded` clears the current items, spawns
+  each one with `AddItem`, equips it into its saved slot, *then* writes the saved values
+  back (stash / equip must not run on them) and calls the item's `OnSaveDataLoaded`.
+  Independent of level state, so the inventory follows the player between maps. API (class-based calls act on
   the first matching item, stashed copies first): `AddItem(Class)` → spawns default
   item, `AddItemActor(Actor)` → returns the held actor (may be a copy — use the return
   value), `RemoveItem` / `RemoveItemActor`, `HasItem`, `HasItemWithTag` /
@@ -275,6 +299,11 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   - outline: caches its primitive components on BeginPlay, toggles Custom Depth with
     `HighlightStencilValue`, `Highlight Changed` BP event;
   - prompt: `InteractionText` / `LockedText`;
+  - saving (`ISaveKitSaveable`, level scope, placed actors): `bUnlocked` is `SaveGame`;
+    Blueprint variables marked SaveGame are saved too. `OnSaveDataLoaded` → BP
+    **`State Restored`** — snap the object into its saved state there (e.g. door rotation
+    without the timeline). BP subclasses must not override the interface's
+    `On Save Data Loaded` event;
   - quests: `InteractableTag` (e.g. `Object.Door.Basement`) is the context tag of the
     events it reports through `ReportQuestEvent` — `Event.Interact.Denied` (locked, no
     item), `Event.Interact.Unlocked` (also from `Unlock()`; context adds
@@ -286,6 +315,15 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `HorrorGameplayTags.h` — native tags in namespace `HorrorTags` (defined in C++, no ini
   entry needed): `Event_Item_PickedUp`, `Event_Interact_Used`, `Event_Interact_Unlocked`,
   `Event_Interact_Denied`. Add new event tags the game reports here.
+- `UHorrorQuestManagerComponent` (`: UQuestManagerComponent, ISaveKitSaveable`) — the quest
+  log the controller creates. `SerializeCustomData` → `SerializeQuestState(Ar)` (whole
+  state: quests, steps, objective progress, granted tags, tracked quest; import re-evaluates).
+  If SaveKit `IsRestoring()` at `BeginPlay`, it sets `bEvaluateOnBeginPlay = false` and
+  waits for `OnRestoreFinished(bFullWorld = true)`; then calls `RefreshQuests()` only if
+  no quest state was loaded — so a loaded game doesn't re-run auto-start quests first.
+- `UHorrorSaveLibrary` — `QuickSave` (session's slot) / `QuickLoad` (session's slot, else
+  newest save; `OpenSavedMap`). Console (non-Shipping): `Horror.Save [Slot]`,
+  `Horror.Load [Slot]`.
 - `StoryDialogueActions.h` — `UDialogueAction` subclasses for dialogue options:
   **Grant Story Tags** (`TagsToGrant` / `TagsToRemove` on the quest log),
   **Report Quest Event** (`EventTag`, `ContextTags`, `Amount`), **Start Quest**
@@ -329,12 +367,17 @@ settings (grain, fringe, vignette, bloom, grading, motion blur 0).
 - Key tags live in the `DT_GameplayTag_Keys` table (`Item.Key.*`); `BP_Key`
   (`AItemUsable`) + `BP_Door` (`AInteractiveObject`) are the first lock/key pair.
 - No way to drop an item back into the world yet.
-- Plugin wiring (Dec 7 2026: Build.cs deps, quest log on the controller, quest events,
-  dialogue state provider, dialogue actions, HUD quest hook) was written from the
-  Claude app and **not built yet** — build, then test in the editor. If
-  `BP_MainHorrorPlayerController` got a QuestManagerComponent added by hand, remove it
-  (there must be one, the C++ one). Nothing is saved through SaveKit yet (inventory,
-  item state, door lock state, quest log).
+- Plugin wiring (quest log on the controller, quest events, dialogue state provider,
+  dialogue actions, HUD quest hook) builds (Dec 7 2026). The SaveKit integration (same
+  day: items, inventory, interactive objects, quest log, controller, pawn, save library,
+  Quest System settings moved to Project Settings → Game) was written from the Claude
+  app and **not built yet** — build, then test save / load.
+- Saving, known limits: an item being inspected at save time is saved where it floats
+  (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
+  trigger re-arms after load - harmless unless a Counter objective listens to it); BP
+  interactables must mark their own state variables SaveGame and handle `State Restored`;
+  Level Blueprint references to a placed item break once it's picked up (it's replaced
+  by a copy).
 - Hand hold poses: `MM_Flashlight_Hold` is a placeholder from the pistol ADS pose; no
   equip / unequip animation or blend time; left-hand pose branch not in `ABP_HorrorPlayer`.
 
@@ -346,7 +389,7 @@ code; the game depends on them (all three are linked in `Build.cs`).
 
 - **QuestSystem 1.1** (`QuestSystem` runtime + `QuestSystemEditor`) — Gameplay Tag quest
   system with a node graph editor (Add → Gameplay → Quest). A quest
-  (`UQuestDefinition`, listed in a `UQuestDatabase` set in Project Settings → Plugins →
+  (`UQuestDefinition`, listed in a `UQuestDatabase` set in Project Settings → Game →
   Quest System) is a graph of steps; each step has objectives (Single Event, Counter,
   Have Amount, Has Granted Tags, Custom BP via `UQuestObjectiveLogic`; C++ types derive
   from `FQuestObjective`) and exits: Success plus any number of branches (e.g. Fail,
@@ -356,11 +399,11 @@ code; the game depends on them (all three are linked in `Build.cs`).
   GameState / PlayerState) holds state, replicates it, grants **world-state tags**
   (`GrantTag` / `RemoveTag` / `HasGrantedTag` — use these as the story flags), exposes
   `FQuestView` + `OnQuestDataChanged` for UI and saves via `ExportSaveData` /
-  `ImportSaveData` or `SerializeQuestState(FArchive&)`. Helpers: `AQuestTriggerVolume`
+  `ImportSaveData` or `SerializeQuestState(FArchive&)`. Settings: Project Settings →
+  **Game** → Quest System (`GetCategoryName` returns `Game`). Helpers: `AQuestTriggerVolume`
   (reports an event when the player enters a box), `UQuestMarkerComponent`. Tag
   conventions: `Quest.*`, `Step.*`, `Objective.*`, `Event.*`, `Fact.*` / `Progress.*`.
-  Console: `Quest.Start`, `Quest.Event`, `Quest.SetStep`, `Quest.Dump`, … Not built
-  yet in this project (no `Binaries/` in the plugin folder).
+  Console: `Quest.Start`, `Quest.Event`, `Quest.SetStep`, `Quest.Dump`, …
 - **DialogueSystem** (`DialogueSystem` runtime + `DialogueSystemEditor`; needs CommonUI)
   — graph dialogues from the Lombard project. `UDialogueAsset` (Line / Option / Branch
   nodes), `UDialogueComponent` on the speaker, conditions (`FDialogueRequirement_*`
@@ -380,13 +423,14 @@ code; the game depends on them (all three are linked in `Build.cs`).
   `FSaveKitActorRef`. Settings: Project Settings → Plugins → Save Kit
   (`DefaultGame.ini`).
 
-Integration status (tracked in `Docs/ROADMAP.md`, phase 0): done in code (not built
-yet) — module deps, quest log on `AHorrorMainPlayerController`, quest events from
-pickup and `AInteractiveObject`, `IDialogueStateProvider` on the controller (granted
-tags = the one source of truth for story flags), dialogue actions in `Story/`, HUD
-`Quests Changed`. Still to do — a `QuestDatabase` asset set in Project Settings, the
-`WBP_HUD` quest list layout, and SaveKit: `ISaveKitSaveable` on the inventory, items,
-`AInteractiveObject` and the quest log.
+Integration status (tracked in `Docs/ROADMAP.md`, phase 0): built — module deps, quest
+log on `AHorrorMainPlayerController`, quest events from pickup and `AInteractiveObject`,
+`IDialogueStateProvider` on the controller (granted tags = the one source of truth for
+story flags), dialogue actions in `Story/`, HUD `Quests Changed`. Written, not built
+yet — SaveKit: `ISaveKitSaveable` on items, the inventory, `AInteractiveObject`, the
+quest log (`UHorrorQuestManagerComponent`), the controller and the pawn. Still to do —
+the `WBP_HUD` quest list layout, a checkpoint / autosave actor, a main menu that starts
+or loads the session.
 
 **Template sample — Horror variant (`Variant_Horror/`)** — reference only
 

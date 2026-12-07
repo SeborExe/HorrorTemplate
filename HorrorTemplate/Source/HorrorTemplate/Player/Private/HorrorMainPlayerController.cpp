@@ -7,7 +7,8 @@
 #include "InputMappingContext.h"
 #include "InventoryComponent.h"
 #include "ItemBase.h"
-#include "QuestManagerComponent.h"
+#include "HorrorQuestManagerComponent.h"
+#include "SaveKitSubsystem.h"
 #include "HorrorPlayerPawn.h"
 #include "HorrorHUDWidget.h"
 #include "Blueprint/UserWidget.h"
@@ -16,7 +17,33 @@
 AHorrorMainPlayerController::AHorrorMainPlayerController()
 {
 	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
-	QuestManager = CreateDefaultSubobject<UQuestManagerComponent>(TEXT("QuestManager"));
+	QuestManager = CreateDefaultSubobject<UHorrorQuestManagerComponent>(TEXT("QuestManager"));
+}
+
+void AHorrorMainPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// one session per game; the local player on the server starts it if nothing else did
+	if (!bStartSaveSessionIfNone || !HasAuthority() || !IsLocalPlayerController())
+	{
+		return;
+	}
+
+	USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(this);
+	if (!SaveKit || SaveKit->HasActiveSession())
+	{
+		return;
+	}
+
+	// don't delete what is already in the slot - it is only overwritten by the next save
+	SaveKit->StartNewGame(DefaultSaveSlot, DefaultSaveDisplayName, /*bDeleteExistingSlot*/ false);
+
+	// a session started mid-world needs one (empty) restore pass, or SaveKit won't track this world
+	// (placed actors destroyed from now on, e.g. picked up items, would not be remembered)
+	SaveKit->ApplyToWorld();
+
+	UE_LOG(LogHorrorTemplate, Log, TEXT("Started a save session in slot '%s'."), *DefaultSaveSlot);
 }
 
 void AHorrorMainPlayerController::SetupInputComponent()
@@ -116,5 +143,29 @@ void AHorrorMainPlayerController::GetDialogueTags_Implementation(FGameplayTagCon
 				OutTags.AddTag(Item->GetItemTag());
 			}
 		}
+	}
+}
+
+FSaveKitPolicy AHorrorMainPlayerController::GetSavePolicy_Implementation() const
+{
+	// spawned at runtime and never respawned: needs a fixed id. Global, so it follows the player between maps
+	FSaveKitPolicy Policy;
+	Policy.Id = TEXT("Player");
+	Policy.Scope = ESaveKitScope::Global;
+	return Policy;
+}
+
+void AHorrorMainPlayerController::OnPreSave_Implementation()
+{
+	SavedControlRotation = GetControlRotation();
+}
+
+void AHorrorMainPlayerController::OnSaveDataLoaded_Implementation()
+{
+	// after a map change the view starts from the PlayerStart, only a loaded game restores it
+	const USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(this);
+	if (SaveKit && SaveKit->IsWorldFromSaveFile())
+	{
+		SetControlRotation(SavedControlRotation);
 	}
 }

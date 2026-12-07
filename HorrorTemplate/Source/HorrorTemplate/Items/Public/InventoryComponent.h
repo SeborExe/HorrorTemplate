@@ -6,6 +6,9 @@
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "ItemTypes.h"
+#include "SaveKitSaveable.h"
+#include "Serialization/CustomVersion.h"
+#include "UObject/ObjectVersion.h"
 #include "InventoryComponent.generated.h"
 
 class AItemBase;
@@ -34,9 +37,16 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FInspectionEndedDelegate);
  *  pawn's first person mesh at the hand_r / hand_l sockets (or the item's own socket).
  *  A two handed item (FItemData::bRequiresBothHands) is one actor occupying both slots.
  *  The inventory destroys every item it holds when it ends play.
+ *
+ *  Every held item is a runtime actor in the persistent level: picking up an item placed
+ *  in a level replaces it with a copy, so SaveKit records the placed one as destroyed.
+ *  Saving (SaveKit, through its owner's record): the inventory writes each held item's
+ *  class, hand slot and UPROPERTY(SaveGame) values itself, and on load spawns the items
+ *  again and puts them back in the same hands. It doesn't depend on the level's state,
+ *  so the items follow the player between maps.
  */
 UCLASS(ClassGroup=(Horror), meta=(BlueprintSpawnableComponent))
-class HORRORTEMPLATE_API UInventoryComponent : public UActorComponent
+class HORRORTEMPLATE_API UInventoryComponent : public UActorComponent, public ISaveKitSaveable
 {
 	GENERATED_BODY()
 
@@ -196,7 +206,32 @@ public:
 	UFUNCTION(BlueprintPure, Category="Inventory")
 	bool IsTwoHandedEquipped() const { return bTwoHandedEquipped; }
 
+	// ISaveKitSaveable
+	virtual void SerializeCustomData(FArchive& Ar, int32 DataVersion) override;
+	virtual void OnSaveDataLoaded_Implementation() override;
+
 protected:
+
+	/** One held item as read from a save, waiting to be spawned in OnSaveDataLoaded */
+	struct FSavedItem
+	{
+		FString ClassPath;
+		uint8 Slot = 0;
+		TArray<uint8> Properties;
+		TArray<uint8> Custom;
+	};
+
+	/** Items read by SerializeCustomData. Spawning waits for OnSaveDataLoaded, outside the deserialization */
+	TArray<FSavedItem> PendingSavedItems;
+
+	/** True when SerializeCustomData read a save, so OnSaveDataLoaded knows to rebuild the items */
+	bool bHasPendingSave = false;
+
+	/** Destroys every held item and empties the hands, without broadcasting per item */
+	void ClearAllItems();
+
+	/** Spawns a saved item, adds it, puts it in its hand and writes its saved values back */
+	void RestoreSavedItem(const FSavedItem& Saved, int32 DataVersion);
 
 	/** Destroys every held item */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -210,8 +245,20 @@ protected:
 	/** Returns the first held item of exactly this class, preferring a stashed one. With bStashedOnly, equipped items are skipped */
 	AItemBase* FindItemOfClass(TSubclassOf<AItemBase> ItemClass, bool bStashedOnly = false) const;
 
-	/** Re-spawns Item in the persistent level with Item as the property template, destroys the original and returns the copy */
+	/**
+	 *  Re-spawns Item in the persistent level with Item as the property template, destroys the original
+	 *  and returns the copy. Used for every item placed in a level (and anything outside the persistent
+	 *  level), so the inventory only ever holds runtime actors
+	 */
 	AItemBase* MoveToPersistentLevel(AItemBase* Item);
+
+	/** Data version passed to the held items' SerializeCustomData when the save is applied */
+	int32 PendingDataVersion = 0;
+
+	/** Engine / custom versions the save was written with, applied to each item's data when it's read back */
+	FPackageFileVersion PendingUEVersion;
+	int32 PendingLicenseeUEVersion = 0;
+	FCustomVersionContainer PendingCustomVersions;
 
 	/** Calls OnEquipped on an equippable item and broadcasts OnEquippedChanged. Hand == Any means a two handed item (both slots) */
 	void FinishEquip(AItemBase* Item, EItemEquipHand Hand);

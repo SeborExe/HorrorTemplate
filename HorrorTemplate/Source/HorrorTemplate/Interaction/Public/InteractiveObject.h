@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "GameplayTagContainer.h"
 #include "InteractableInterface.h"
+#include "SaveKitSaveable.h"
 #include "InteractiveObject.generated.h"
 
 class APlayerController;
@@ -21,14 +22,17 @@ class UPrimitiveComponent;
  *     needs an inventory item with exactly that ItemTag to use it;
  *   - a Custom Depth outline while focused (same stencil approach as AItemBase);
  *   - prompt text (InteractionText / LockedText);
- *   - quest events Event.Interact.Used / .Unlocked / .Denied with InteractableTag as context.
+ *   - quest events Event.Interact.Used / .Unlocked / .Denied with InteractableTag as context;
+ *   - saving (SaveKit): bUnlocked and every Blueprint variable marked SaveGame are saved
+ *     with the level; "State Restored" fires after loading, to snap the object into its
+ *     saved state (e.g. a door that was left open).
  *
  *  C++ subclasses override PerformInteract. Blueprint subclasses implement the
  *  "Interacted" event - do NOT override the interface's "On Interact" event in a
  *  Blueprint subclass, that would bypass the lock check.
  */
 UCLASS(abstract)
-class HORRORTEMPLATE_API AInteractiveObject : public AActor, public IInteractableInterface
+class HORRORTEMPLATE_API AInteractiveObject : public AActor, public IInteractableInterface, public ISaveKitSaveable
 {
 	GENERATED_BODY()
 
@@ -62,8 +66,8 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Lock")
 	bool bStayUnlocked = true;
 
-	/** True once the lock has been opened for good */
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Interaction|Lock")
+	/** True once the lock has been opened for good. Saved */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category="Interaction|Lock")
 	bool bUnlocked = false;
 
 	/** Stencil value written to the Custom Depth buffer while focused. Read by the outline post process material */
@@ -92,6 +96,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Interaction|Lock")
 	void Unlock();
 
+	// ISaveKitSaveable. Blueprint subclasses use "State Restored" instead of overriding "On Save Data Loaded"
+	virtual void OnSaveDataLoaded_Implementation() override;
+
 protected:
 
 	/** Gathers the outline components */
@@ -112,8 +119,15 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Lock", meta = (DisplayName = "Unlocked"))
 	void BP_OnUnlocked(APlayerController* InteractingController);
 
-	/** Reports a quest event with InteractableTag (plus ExtraContext) as context. Instigator may be null */
-	void ReportQuestEvent(const FGameplayTag& EventTag, AActor* Instigator, const FGameplayTag& ExtraContext = FGameplayTag()) const;
+	/**
+	 *  Saved values (bUnlocked, Blueprint variables marked SaveGame) were loaded into this object.
+	 *  Snap it into that state without animation, e.g. set an open door's rotation directly
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Save", meta = (DisplayName = "State Restored"))
+	void BP_OnStateRestored();
+
+	/** Reports a quest event with InteractableTag (plus ExtraContext) as context. InstigatorActor may be null */
+	void ReportQuestEvent(const FGameplayTag& EventTag, AActor* InstigatorActor, const FGameplayTag& ExtraContext = FGameplayTag()) const;
 
 	/** Passes focus highlight changes to Blueprint for extra feedback */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction|Highlight", meta = (DisplayName = "Highlight Changed"))

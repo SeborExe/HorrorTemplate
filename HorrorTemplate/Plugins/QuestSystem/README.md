@@ -25,7 +25,7 @@ Plugin ma dwa moduły:
    - `Event.*` — zdarzenia z gry (np. `Event.Item.PickedUp`, `Event.Box.Destroyed`, `Event.Reach.Barn`)
    - `Fact.*` / `Progress.*` — przyznawane tagi stanu świata
 2. **Database**: Content Browser > Miscellaneous > Data Asset > `QuestDatabase`, potem
-   Project Settings > Plugins > Quest System > Quest Database.
+   Project Settings > Game > Quest System > Quest Database.
 3. **Manager**: dodaj `QuestManagerComponent` do jednego aktora i ustaw `Manager Location` w Project Settings:
    - `PlayerController` — najprościej w tym projekcie: `BP_MainHorrorPlayerController` (tam już żyje inventory).
    - `GameState` — wspólny dziennik (single player / co-op ze wspólnym postępem).
@@ -195,7 +195,7 @@ Quest.GrantTag / Quest.RemoveTag <Tag>
 Quest.Dump                                  cały stan do logu (LogQuestSystem)
 ```
 
-Szczegółowe logi: Project Settings > Quest System > Verbose Logging.
+Szczegółowe logi: Project Settings > Game > Quest System > Verbose Logging.
 
 ## Zasady działania warte zapamiętania
 

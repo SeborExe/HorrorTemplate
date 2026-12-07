@@ -135,7 +135,7 @@ void UQuestManagerComponent::BeginPlay()
 
 	if (!CachedDatabase)
 	{
-		UE_LOG(LogQuestSystem, Warning, TEXT("%s: no quest database (Project Settings > Plugins > Quest System). StartQuestByTag, auto-start and save loading will not find quests."), *GetPathNameSafe(this));
+		UE_LOG(LogQuestSystem, Warning, TEXT("%s: no quest database (Project Settings > Game > Quest System). StartQuestByTag, auto-start and save loading will not find quests."), *GetPathNameSafe(this));
 	}
 
 	const AActor* OwnerActor = GetOwner();

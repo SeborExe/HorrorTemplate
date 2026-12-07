@@ -11,7 +11,7 @@ class UQuestDefinition;
 
 /**
  * List of every quest the game knows about. Needed for StartQuestByTag, auto-start quests, loading saves and
- * resolving quests on clients. Set the default one in Project Settings > Plugins > Quest System.
+ * resolving quests on clients. Set the default one in Project Settings > Game > Quest System.
  */
 UCLASS(BlueprintType)
 class QUESTSYSTEM_API UQuestDatabase : public UDataAsset

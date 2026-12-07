@@ -29,6 +29,32 @@ void AItemBase::OnStashed()
 	BP_OnStashed();
 }
 
+FSaveKitPolicy AItemBase::GetSavePolicy_Implementation() const
+{
+	FSaveKitPolicy Policy;
+
+	// a held item is saved by its inventory, so it doesn't depend on the level it happens to be in
+	Policy.bExcludeFromSave = bInInventory;
+
+	// only affects runtime spawned items (e.g. ones the player put down); placed items always exist
+	Policy.bRespawn = true;
+
+	// items can be pushed around by physics
+	Policy.bSaveTransform = true;
+
+	return Policy;
+}
+
+void AItemBase::OnSaveDataLoaded_Implementation()
+{
+	OnItemStateRestored();
+}
+
+void AItemBase::OnItemStateRestored()
+{
+	BP_OnItemStateRestored();
+}
+
 void AItemBase::Highlight()
 {
 	if (bIsHighlighted)
