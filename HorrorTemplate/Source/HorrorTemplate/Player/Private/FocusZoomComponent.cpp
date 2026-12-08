@@ -15,12 +15,38 @@ void UFocusZoomComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	Camera = GetOwner() ? GetOwner()->FindComponentByClass<UCameraComponent>() : nullptr;
+	OwnCamera = GetOwner() ? GetOwner()->FindComponentByClass<UCameraComponent>() : nullptr;
+	Camera = OwnCamera;
+	CaptureBaseFOV();
+}
+
+void UFocusZoomComponent::CaptureBaseFOV()
+{
 	if (Camera)
 	{
 		BaseFOV = Camera->FieldOfView;
 		BaseFirstPersonFOV = Camera->FirstPersonFieldOfView;
 	}
+}
+
+void UFocusZoomComponent::SetZoomCamera(UCameraComponent* NewCamera)
+{
+	UCameraComponent* Target = NewCamera ? NewCamera : OwnCamera.Get();
+	if (Target == Camera)
+	{
+		return;
+	}
+
+	// give the old camera its normal view back
+	const float OldAlpha = ZoomAlpha;
+	ZoomAlpha = 0.0f;
+	ApplyFOV();
+
+	Camera = Target;
+	CaptureBaseFOV();
+
+	ZoomAlpha = OldAlpha;
+	ApplyFOV();
 }
 
 void UFocusZoomComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

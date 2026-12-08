@@ -106,6 +106,7 @@ void AHorrorMainPlayerController::OnPossess(APawn* InPawn)
 		{
 			const AHorrorPlayerPawn* HorrorPawn = Cast<AHorrorPlayerPawn>(InPawn);
 			HUDWidget->SetupInteraction(HorrorPawn ? HorrorPawn->GetInteraction() : nullptr);
+			HUDWidget->SetupHiding(HorrorPawn ? HorrorPawn->GetHiding() : nullptr);
 		}
 	}
 
@@ -127,6 +128,7 @@ void AHorrorMainPlayerController::OnUnPossess()
 	if (HUDWidget)
 	{
 		HUDWidget->SetupInteraction(nullptr);
+		HUDWidget->SetupHiding(nullptr);
 	}
 
 	Super::OnUnPossess();

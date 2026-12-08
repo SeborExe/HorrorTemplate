@@ -12,6 +12,7 @@
 class AItemBase;
 class ANoteItem;
 class UJournalComponent;
+class UHidingComponent;
 class UInventoryComponent;
 class UInteractionComponent;
 class UQuestManagerComponent;
@@ -30,6 +31,7 @@ class UQuestManagerComponent;
  *   - Note Reading Changed        - show / hide a note's text while reading, page turns
  *   - Journal Toggled             - open / close the journal panel with all read notes
  *   - Journal Entry Added         - a new note went into the journal ("Journal updated")
+ *   - Hidden Changed / Breath Changed - in a hiding spot: hints ("E Leave", "LMB Peek", "Space Hold breath"), breath bar
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -54,6 +56,10 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UJournalComponent> Journal;
 
+	/** Hiding component of the possessed pawn */
+	UPROPERTY(Transient)
+	TObjectPtr<UHidingComponent> Hiding;
+
 public:
 
 	/** Binds to an inventory and pushes its current state to Blueprint. Call once after creation */
@@ -67,6 +73,9 @@ public:
 
 	/** Binds to the journal. Call once after creation */
 	void SetupJournal(UJournalComponent* InJournal);
+
+	/** Binds to a pawn's hiding component (null on unpossess). Call on every possess */
+	void SetupHiding(UHidingComponent* InHiding);
 
 	/** Returns the journal (for the journal panel), or null */
 	UFUNCTION(BlueprintPure, Category="HUD")
@@ -112,6 +121,12 @@ protected:
 
 	UFUNCTION()
 	void HandleJournalEntryAdded(const FJournalEntry& Entry);
+
+	UFUNCTION()
+	void HandleHiddenChanged(bool bHidden);
+
+	UFUNCTION()
+	void HandleBreathChanged(float Breath, bool bHoldingBreath);
 
 	/**
 	 *  Show or hide the interaction prompt. Text is the item's display name when
@@ -163,4 +178,12 @@ protected:
 	/** A note was added to the journal for the first time */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Journal", meta = (DisplayName = "Journal Entry Added"))
 	void BP_JournalEntryAdded(const FJournalEntry& Entry);
+
+	/** The player got into (true) or out of a hiding spot. Show / hide the hiding hints */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Hiding", meta = (DisplayName = "Hidden Changed"))
+	void BP_HiddenChanged(bool bHidden);
+
+	/** Breath 0..1 changed (holding it in a hiding spot, or refilling). Show a bar while below 1 */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Hiding", meta = (DisplayName = "Breath Changed"))
+	void BP_BreathChanged(float Breath, bool bHoldingBreath);
 };

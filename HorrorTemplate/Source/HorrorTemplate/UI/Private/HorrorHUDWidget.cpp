@@ -7,6 +7,7 @@
 #include "InteractableInterface.h"
 #include "ItemBase.h"
 #include "JournalComponent.h"
+#include "HidingComponent.h"
 #include "NoteItem.h"
 #include "QuestManagerComponent.h"
 
@@ -110,8 +111,31 @@ void UHorrorHUDWidget::SetupJournal(UJournalComponent* InJournal)
 	}
 }
 
+void UHorrorHUDWidget::SetupHiding(UHidingComponent* InHiding)
+{
+	if (Hiding == InHiding)
+	{
+		return;
+	}
+
+	if (Hiding)
+	{
+		Hiding->OnHiddenChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleHiddenChanged);
+		Hiding->OnBreathChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleBreathChanged);
+	}
+
+	Hiding = InHiding;
+
+	if (Hiding)
+	{
+		Hiding->OnHiddenChanged.AddDynamic(this, &UHorrorHUDWidget::HandleHiddenChanged);
+		Hiding->OnBreathChanged.AddDynamic(this, &UHorrorHUDWidget::HandleBreathChanged);
+	}
+}
+
 void UHorrorHUDWidget::NativeDestruct()
 {
+	SetupHiding(nullptr);
 	SetupJournal(nullptr);
 	SetupInteraction(nullptr);
 	SetupInventory(nullptr);
@@ -185,6 +209,16 @@ void UHorrorHUDWidget::HandleJournalToggled(bool bOpen)
 void UHorrorHUDWidget::HandleJournalEntryAdded(const FJournalEntry& Entry)
 {
 	BP_JournalEntryAdded(Entry);
+}
+
+void UHorrorHUDWidget::HandleHiddenChanged(bool bHidden)
+{
+	BP_HiddenChanged(bHidden);
+}
+
+void UHorrorHUDWidget::HandleBreathChanged(float Breath, bool bHoldingBreath)
+{
+	BP_BreathChanged(Breath, bHoldingBreath);
 }
 
 void UHorrorHUDWidget::HandleInventoryChanged()

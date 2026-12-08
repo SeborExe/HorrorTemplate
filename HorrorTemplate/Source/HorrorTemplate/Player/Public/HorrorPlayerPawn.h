@@ -13,6 +13,7 @@ class UInteractionComponent;
 class UHeadBobComponent;
 class UFearComponent;
 class UFocusZoomComponent;
+class UHidingComponent;
 class UInventoryComponent;
 class AItemBase;
 
@@ -141,6 +142,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UFocusZoomComponent> FocusZoom;
 
+	/** Hiding in wardrobes / under beds (AHidingSpot): hidden state, breath */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UHidingComponent> Hiding;
+
 	/** Inventory of the current controller whose equip changes drive the hand hold poses */
 	TWeakObjectPtr<UInventoryComponent> BoundInventory;
 
@@ -164,6 +169,10 @@ public:
 	/** Returns the focus zoom component */
 	UFUNCTION(BlueprintPure, Category="Camera")
 	UFocusZoomComponent* GetFocusZoom() const { return FocusZoom; }
+
+	/** Returns the hiding component */
+	UFUNCTION(BlueprintPure, Category="Hiding")
+	UHidingComponent* GetHiding() const { return Hiding; }
 
 	// ISaveKitSaveable
 	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;
@@ -197,6 +206,16 @@ protected:
 
 	/** Suppressed while inspecting an item */
 	virtual void DoJumpStart() override;
+
+	/** Space released: stops holding the breath in a hiding spot */
+	virtual void DoJumpEnd() override;
+
+	/** E pressed / released: leaves a hiding spot, else the interaction component */
+	virtual void DoInteractPressed();
+	virtual void DoInteractReleased();
+
+	/** LMB released: stops peeking in a hiding spot */
+	virtual void DoUseLeftReleased();
 
 	/** Raises the movement speed to SprintSpeed. Also callable from touch UI */
 	UFUNCTION(BlueprintCallable, Category="Input")

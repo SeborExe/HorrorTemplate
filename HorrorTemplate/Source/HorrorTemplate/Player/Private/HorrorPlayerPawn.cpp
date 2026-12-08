@@ -6,6 +6,7 @@
 #include "HeadBobComponent.h"
 #include "FearComponent.h"
 #include "FocusZoomComponent.h"
+#include "HidingComponent.h"
 #include "InventoryComponent.h"
 #include "JournalComponent.h"
 #include "HorrorMainPlayerController.h"
@@ -37,6 +38,7 @@ AHorrorPlayerPawn::AHorrorPlayerPawn()
 	HeadBob = CreateDefaultSubobject<UHeadBobComponent>(TEXT("HeadBob"));
 	Fear = CreateDefaultSubobject<UFearComponent>(TEXT("Fear"));
 	FocusZoom = CreateDefaultSubobject<UFocusZoomComponent>(TEXT("FocusZoom"));
+	Hiding = CreateDefaultSubobject<UHidingComponent>(TEXT("Hiding"));
 }
 
 void AHorrorPlayerPawn::BeginPlay()
@@ -126,14 +128,10 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoStartSprint);
 		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoStopSprint);
 
-		// item interaction
-		if (UInteractionComponent* InteractionComp = Interaction)
-		{
-			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, InteractionComp, &UInteractionComponent::Interact);
-			// release ends a hold (doors: short press = open / close, hold = ease it open)
-			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Completed, InteractionComp, &UInteractionComponent::StopInteract);
-			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Canceled, InteractionComp, &UInteractionComponent::StopInteract);
-		}
+		// item interaction (and leaving a hiding spot); release ends a hold (doors: short press = open / close, hold = ease it open)
+		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoInteractPressed);
+		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoInteractReleased);
+		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Canceled, this, &AHorrorPlayerPawn::DoInteractReleased);
 
 		// Esc: journal, then reading, then inspection
 		EnhancedInputComponent->BindAction(CancelAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoCancel);
@@ -169,6 +167,8 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 		// hand item use
 		EnhancedInputComponent->BindAction(UseLeftAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoUseLeftHand);
+		EnhancedInputComponent->BindAction(UseLeftAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoUseLeftReleased);
+		EnhancedInputComponent->BindAction(UseLeftAction, ETriggerEvent::Canceled, this, &AHorrorPlayerPawn::DoUseLeftReleased);
 		EnhancedInputComponent->BindAction(UseRightAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoUseRightHand);
 	}
 	else
@@ -177,8 +177,55 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	}
 }
 
+void AHorrorPlayerPawn::DoInteractPressed()
+{
+	// in a hiding spot, E gets out
+	if (Hiding && Hiding->IsBusy())
+	{
+		Hiding->ExitSpot();
+		return;
+	}
+
+	if (Interaction)
+	{
+		Interaction->Interact();
+	}
+}
+
+void AHorrorPlayerPawn::DoInteractReleased()
+{
+	if (Interaction)
+	{
+		Interaction->StopInteract();
+	}
+}
+
+void AHorrorPlayerPawn::DoUseLeftReleased()
+{
+	if (Hiding)
+	{
+		Hiding->SetPeeking(false);
+	}
+}
+
+void AHorrorPlayerPawn::DoJumpEnd()
+{
+	if (Hiding)
+	{
+		Hiding->SetHoldingBreath(false);
+	}
+
+	Super::DoJumpEnd();
+}
+
 void AHorrorPlayerPawn::DoAim(float Yaw, float Pitch)
 {
+	// blending in / out of a hiding spot: the view is scripted
+	if (Hiding && Hiding->IsBusy() && !Hiding->IsHidden())
+	{
+		return;
+	}
+
 	// while inspecting an item, look input spins the item instead of the player
 	if (Interaction && Interaction->IsInspecting())
 	{
@@ -203,6 +250,13 @@ void AHorrorPlayerPawn::DoMove(float Right, float Forward)
 
 void AHorrorPlayerPawn::DoJumpStart()
 {
+	// hiding: Space holds the breath
+	if (Hiding && Hiding->IsBusy())
+	{
+		Hiding->SetHoldingBreath(true);
+		return;
+	}
+
 	if (Interaction && Interaction->IsInspecting())
 	{
 		return;
@@ -248,6 +302,13 @@ void AHorrorPlayerPawn::DoStopSprint()
 
 void AHorrorPlayerPawn::DoUseLeftHand()
 {
+	// hiding: LMB peeks through the gap
+	if (Hiding && Hiding->IsBusy())
+	{
+		Hiding->SetPeeking(true);
+		return;
+	}
+
 	// reading a note: LMB = previous page
 	if (Interaction && Interaction->IsReading())
 	{
@@ -278,6 +339,11 @@ void AHorrorPlayerPawn::DoUseLeftHand()
 
 void AHorrorPlayerPawn::DoUseRightHand()
 {
+	if (Hiding && Hiding->IsBusy())
+	{
+		return;
+	}
+
 	// reading a note: RMB = next page
 	if (Interaction && Interaction->IsReading())
 	{
@@ -314,6 +380,13 @@ void AHorrorPlayerPawn::DoCancel()
 	if (Journal && Journal->IsJournalOpen())
 	{
 		Journal->CloseJournal();
+		return;
+	}
+
+	// hiding -> get out
+	if (Hiding && Hiding->IsBusy())
+	{
+		Hiding->ExitSpot();
 		return;
 	}
 

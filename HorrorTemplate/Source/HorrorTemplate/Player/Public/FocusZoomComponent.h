@@ -40,6 +40,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Focus Zoom")
 	float GetLookScale() const;
 
+	/**
+	 *  Zoom another camera, e.g. a hiding spot's while hidden. Null = back to the pawn's camera. The previous
+	 *  camera gets its normal FOV back
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Focus Zoom")
+	void SetZoomCamera(UCameraComponent* NewCamera);
+
 	/** Field of view when not zoomed (e.g. from an FOV setting). Defaults to the camera's FOV at BeginPlay */
 	UFUNCTION(BlueprintCallable, Category = "Focus Zoom")
 	void SetBaseFieldOfView(float NewFOV);
@@ -76,8 +83,16 @@ private:
 
 	void ApplyFOV();
 
+	/** The camera being zoomed */
 	UPROPERTY(Transient)
 	TObjectPtr<UCameraComponent> Camera;
+
+	/** The pawn's own camera */
+	UPROPERTY(Transient)
+	TObjectPtr<UCameraComponent> OwnCamera;
+
+	/** Camera's FOVs when it was taken over */
+	void CaptureBaseFOV();
 
 	float BaseFOV = 90.0f;
 	float BaseFirstPersonFOV = 70.0f;

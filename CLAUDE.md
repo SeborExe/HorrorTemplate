@@ -250,13 +250,32 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   to the parent's space, FInterpTo `CrouchTransitionSpeed` 9; base relative location cached in BeginPlay
   and restored in EndPlay. Crouched: bob × `CrouchBobScale` 0.6, footstep volume and loudness ×
   `CrouchFootstepScale` 0.35.
+- `UHidingComponent` (on the pawn as `Hiding`, ticks while hidden or breath refills) — `EnterSpot(Spot)`:
+  move input ignored (stacked), interaction blocked, uncrouch, zoom moved to the spot's camera
+  (`FocusZoom->SetZoomCamera`), `SetViewTargetWithBlend(Spot, EnterTime, EaseInOut, 2, bLockOutgoing)`,
+  movement disabled, actor collision off, pawn teleported to ExitPoint (+ capsule half height), pawn and
+  its attached actors hidden (only those not hidden already are remembered and shown again), control
+  rotation = spot rest view (`LookBase`). Look input still goes to the controller (same sensitivity /
+  settings); each tick the control rotation delta to LookBase is clamped to the spot limits, written back
+  and mirrored to `Spot->SetLook`. `ExitSpot`: control rotation = exit facing, pawn shown, collision on,
+  MOVE_Walking, zoom back to the pawn camera, blend back over ExitTime, then (timer) move input and
+  interaction restored. `IsHidden` (entering .. exit start; for AI later), `IsBusy` (hidden or blending).
+  Breath: `SetHoldingBreath` (refused after a gasp until `MinBreathToHold` 0.35), drains over
+  `BreathHoldTime` 6 s, refills over `BreathRecoverTime` 5 s; empty → gasp sound (spot's `GaspSound`), noise
+  `GaspNoiseLoudness` 0.5 tag `Gasp`, `OnGasp`. Delegates `OnHiddenChanged`, `OnBreathChanged(Breath, bHolding)`.
+  A save made while hidden stores the pawn at ExitPoint (it stands there), so loading puts it in front.
+  Pawn routing: Interact is bound to pawn `DoInteractPressed` / `Released` (busy → `ExitSpot`, else the
+  interaction component); Esc exits; Space = hold breath (`DoJumpEnd` releases); LMB = peek (Completed /
+  Canceled → `DoUseLeftReleased`); RMB ignored; look ignored while blending; crouch / drop / journal are
+  refused through the move-ignore / interaction-block checks.
 - `UFocusZoomComponent` (on the pawn as `FocusZoom`, ticks only while easing) — caches the camera
   and its `FieldOfView` (BaseFOV) at BeginPlay; `SetZooming(bool)` eases `ZoomAlpha` (FInterpTo
   `ZoomInSpeed` 7 / `ZoomOutSpeed` 9) and sets FOV = BaseFOV × Lerp(1, `ZoomFOVScale` 0.85, alpha) via
   `SetFieldOfView`; with `bZoomArms` (default) also `SetFirstPersonFieldOfView` so the arms get the same
   magnification (FP FOV from the tan ratio) - held items render with the world FOV and would otherwise
   drift off the hand (seen in testing). `GetLookScale` = Lerp(1, ZoomFOVScale, alpha)
-  when `bScaleLookWithZoom`. `SetBaseFieldOfView` for an FOV setting. EndPlay resets the FOV.
+  when `bScaleLookWithZoom`. `SetBaseFieldOfView` for an FOV setting. `SetZoomCamera(Camera)` zooms another camera (hiding spot; null = the
+  pawn's), giving the old one its normal FOV back. EndPlay resets the FOV.
 - `UFearComponent` (on the pawn, `ISaveKitSaveable`, ticks only while the value moves) —
   fear 0..1 = `BaseFear` (SaveGame, `SetBaseFear`) + spikes (`AddFear`, decay
   `SpikeDecayPerSecond`), shown value eased (`RiseSpeed` / `FallSpeed`), `OnFearChanged`.
@@ -552,6 +571,19 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `SM_Lamp_Bulb`'s glass slot. `BP_Lamp` (`/Game/Blueprints/InteractablePlace/`): root pendant mesh,
   `Bulb` (Cast Shadow off), `PointLight` at Z -69 (Movable), `Lamp` (Circuit `Power.House`).
 
+- `AHidingSpot` (`: AInteractiveObject`, Blueprintable, ticks while occupied or doors swing) — components
+  `Root`, `SpotMesh`, optional `DoorA` / `DoorB` (swing `DoorAOpenAngle` / `DoorBOpenAngle` around their
+  own Z, smoothstep, closed = editor rotation cached in `PostInitializeComponents`), `HideCamera` (rest pose
+  = editor transform), `PeekPoint` (location only), `ExitPoint` (arrow on the floor). E → `PerformInteract`
+  → pawn's `UHidingComponent::EnterSpot`. `NotifyEntered` / `NotifyExited`: reset look / peek, sounds,
+  noise `EnterNoiseLoudness` 0.25 (tag `Hiding`), doors open then shut (`DoorCloseDelay`), BP
+  `Occupied Changed`. `SetLook(Yaw, Pitch)` clamped to `YawLimit` / `PitchLimit`; camera world rotation =
+  rest view (`GetRestViewRotation`) + look (no roll); `SetPeeking` lerps the camera to PeekPoint
+  (`PeekSpeed`). `IsInteractionAvailable` = not occupied. `GetExitTransform` (yaw only). Test meshes
+  `SourceArt/Hiding/` (`make_hiding.py`): wardrobe body (origin = DoorA hinge) + DoorA + DoorB (own origin =
+  its hinge, 1 m along the width), 1.5 cm slit; bed (origin floor centre, 30 cm under the frame). Editor
+  spec `Docs/Hiding_Setup.md`.
+
 **Game core — events (`Events/`)**
 
 - `AJumpscareActor` (Blueprintable, tick off, `ISaveKitSaveable`) — components `Root`,
@@ -731,7 +763,16 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   pawn `ZoomAction`) is in the editor and set up per `Docs/Zoom_Setup.md` (Dec 8 2026): `IA_Zoom` (Q in
   `IMC_Default`; Q was removed from `IA_Cancel`, which is Escape only now), `BP_HorrorPlayerPawn` Zoom
   Action. Camera FOV 90 (zoomed 76.5), First Person FOV 70 enabled; no Blueprint sets the FOV at runtime.
-  Not tested in PIE yet. **Not built yet** (Claude app, Dec 8 2026): noise
+  Tested (Dec 8 2026, with the arms zoom fix). Hiding spots
+  (`AHidingSpot`, `UHidingComponent`, zoom camera override, pawn input routing, HUD `Hidden Changed` /
+  `Breath Changed`) are in the editor and set up per `Docs/Hiding_Setup.md` (Dec 8 2026), not tested in PIE
+  yet: `/Game/Blueprints/InteractablePlace/BP_Wardrobe` (DoorB at (100, 0, 0); front = +Y; `DoorAOpenAngle`
+  +70 / `DoorBOpenAngle` -70, opposite to the C++ defaults; doors `IgnoreOnlyPawn` (QueryOnly), body
+  `BlockAllDynamic`; camera (50, -25, 160) yaw 90, peek (50, -4, 160), exit (50, 72, 0) yaw 90) and `BP_Bed`
+  (long side +Y; camera (0, 0, 14) yaw 90, peek (0, 30, 14), exit (0, 133.5, 0) yaw 90; `BlockAllDynamic`).
+  Both meshes have one convex hull over the whole piece, so the hide cameras sit inside the collision
+  (fine for rendering). `WBP_HUD`: `HidingHints` text (bottom centre) and `BreathBar` (200 × 6, red tint
+  below 0.25), both Collapsed by default. Not tested yet: noise
   (`Events/HorrorNoise.h`; footsteps, item impacts, door sounds).
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used

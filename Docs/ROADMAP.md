@@ -122,10 +122,13 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 - ✅ Kucanie (test 2026-12-08): Ctrl / C — trzymanie lub przełącznik (`bToggleCrouch`), kapsuła 96 → 55,
   prędkość 90, płynne opuszczenie widoku i rąk o 60 cm, mniejszy head bob i cichsze kroki; skok / sprint wstaje,
   pod niskim sufitem czeka, aż będzie miejsce.
-- 🔨 Przyglądanie się (napisane 2026-12-08, czeka na build, `Docs/Zoom_Setup.md` i test): Q trzymane — lekkie
-  przybliżenie (FOV × 0.85 ≈ 1,25×), płynne wejście / wyjście, wolniejsze rozglądanie przy zoomie; `UFocusZoomComponent`.
-- ❌ `AHidingSpot` (szafa, łóżko): przejście kamery, ograniczony obrót, wyglądanie przez szparę.
-- ❌ Stan „ukryty” na pawnie + delegat + wskaźnik na HUD.
+- ✅ Przyglądanie się (test 2026-12-08): Q trzymane — lekkie przybliżenie (FOV × 0.85 ≈ 1,25×), ręce i trzymany
+  przedmiot przybliżają się razem ze światem, płynne wejście / wyjście, wolniejsze rozglądanie; `UFocusZoomComponent`.
+- 🔨 Kryjówki (napisane 2026-12-08, czeka na build, ustawienie wg `Docs/Hiding_Setup.md` i test): `AHidingSpot` —
+  E wchodzi (płynne przejście kamery, drzwi szafy otwierają się i zamykają), w środku rozglądanie w granicach,
+  LPM = wyglądanie przez szparę, spacja = wstrzymanie oddechu (6 s, potem głośne złapanie powietrza = hałas),
+  Q = zoom, E / Esc wychodzi przed mebel; stan „ukryty” w `UHidingComponent` na pawnie (pod AI), HUD: podpowiedzi
+  i pasek oddechu; testowe meshe szafy i łóżka `SourceArt/Hiding/`.
 - 🔨 Hałas (napisane 2026-12-08, czeka na build i test): `UHorrorNoiseLibrary::ReportNoise` → słuch AI
   (`UAISense_Hearing`) + event On Noise; kroki (chód 0.3, sprint 1, kucanie × 0.35, lądowanie wg wysokości),
   uderzenia rzuconych / upuszczonych przedmiotów (odwrócenie uwagi), drzwi (otwarcie, zamknięcie, skrzypienie,
