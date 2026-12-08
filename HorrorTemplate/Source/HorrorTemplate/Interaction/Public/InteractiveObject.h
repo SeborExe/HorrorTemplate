@@ -97,6 +97,15 @@ public:
 	virtual void SetInteractionHighlight_Implementation(bool bHighlighted) override;
 	virtual FText GetInteractionText_Implementation() const override;
 
+	/**
+	 *  False = nothing to do here right now: the object isn't focused (no outline, no prompt) and E
+	 *  does nothing, e.g. a fuse box that has power. Checked on every focus update. Blueprint subclasses
+	 *  may override it; C++ subclasses override IsInteractionAvailable_Implementation
+	 */
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
+	bool IsInteractionAvailable() const;
+	virtual bool IsInteractionAvailable_Implementation() const { return true; }
+
 	/** Returns true while the object needs an item the player hasn't used on it yet */
 	UFUNCTION(BlueprintPure, Category="Interaction|Lock")
 	bool IsLocked() const { return RequiredItemTag.IsValid() && !bUnlocked; }

@@ -110,7 +110,9 @@ void UHorrorHUDWidget::RefreshPrompt()
 	AActor* Interactable = Interaction->GetFocusedInteractable();
 	if (IsValid(Interactable))
 	{
-		BP_InteractionPromptChanged(true, IInteractableInterface::Execute_GetInteractionText(Interactable), false);
+		// an empty text = no prompt box (the object stays focused and usable)
+		const FText Text = IInteractableInterface::Execute_GetInteractionText(Interactable);
+		BP_InteractionPromptChanged(!Text.IsEmpty(), Text, false);
 		return;
 	}
 

@@ -30,6 +30,11 @@ FText ADoorBolt::GetInteractionText_Implementation() const
 	return Door->IsBolted() ? UnlockText : LockText;
 }
 
+bool ADoorBolt::IsInteractionAvailable_Implementation() const
+{
+	return Door && (Door->IsClosed() || !DoorOpenText.IsEmpty());
+}
+
 void ADoorBolt::PerformInteract(APlayerController* InteractingController)
 {
 	// only a shut door can be bolted or unbolted

@@ -19,9 +19,26 @@ AFuseBox::AFuseBox()
 	bConsumeRequiredItem = true;
 	bStayUnlocked = false;
 
+	LidMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LidMesh"));
+	LidMesh->SetupAttachment(FuseBoxMesh);
+
+	// ticks only while the lid swings
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+
+	OpenLidText = LOCTEXT("OpenLid", "Open");
+	CloseLidText = LOCTEXT("CloseLid", "Close");
 	RestoreText = LOCTEXT("RestorePower", "Restore power");
 	LockedText = LOCTEXT("NeedsFuse", "Needs a fuse");
 	UseItemText = LOCTEXT("InsertFuse", "Insert fuse");
+}
+
+void AFuseBox::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	// the lid's editor rotation is "closed"; cached before BeginPlay or a save load can move it
+	LidClosedRotation = LidMesh->GetRelativeRotation().Quaternion();
 }
 
 void AFuseBox::BeginPlay()
@@ -29,18 +46,36 @@ void AFuseBox::BeginPlay()
 	Super::BeginPlay();
 
 	ApplyPowerState(true);
+	SetLidOpen(bLidOpen, true);
 }
 
 void AFuseBox::OnSaveDataLoaded_Implementation()
 {
 	// may come before or after BeginPlay; the lamps listen either way
 	ApplyPowerState(true);
+	SetLidOpen(bLidOpen, true);
 
 	Super::OnSaveDataLoaded_Implementation();
 }
 
 void AFuseBox::OnInteract_Implementation(APlayerController* InteractingController)
 {
+	// lid: closed -> open it; open with nothing to fix -> close it
+	if (HasLid())
+	{
+		if (!bLidOpen)
+		{
+			SetLidOpen(true);
+			return;
+		}
+
+		if (bPowered && !bPlayerCanCutPower)
+		{
+			SetLidOpen(false);
+			return;
+		}
+	}
+
 	// while powered there is nothing to fix: no fuse check, no fuse used up
 	if (bPowered)
 	{
@@ -71,8 +106,26 @@ void AFuseBox::PerformInteract(APlayerController* InteractingController)
 	Super::PerformInteract(InteractingController);
 }
 
+bool AFuseBox::IsInteractionAvailable_Implementation() const
+{
+	return HasLid() || !bPowered || bPlayerCanCutPower;
+}
+
 FText AFuseBox::GetInteractionText_Implementation() const
 {
+	if (HasLid())
+	{
+		if (!bLidOpen)
+		{
+			return OpenLidText;
+		}
+
+		if (bPowered && !bPlayerCanCutPower)
+		{
+			return CloseLidText;
+		}
+	}
+
 	if (bPowered)
 	{
 		return bPlayerCanCutPower ? PoweredText : FText::GetEmpty();
@@ -130,6 +183,65 @@ void AFuseBox::RestorePower(bool bInstant)
 
 	BP_OnPowerRestored(bInstant);
 	ReportPowerEvent(HorrorTags::Event_Power_Restored, nullptr);
+}
+
+bool AFuseBox::HasLid() const
+{
+	return LidMesh && LidMesh->GetStaticMesh();
+}
+
+void AFuseBox::SetLidOpen(bool bOpen, bool bInstant)
+{
+	const bool bChanged = bOpen != bLidOpen;
+	bLidOpen = bOpen;
+
+	if (bInstant || !HasLid())
+	{
+		LidAlpha = bLidOpen ? 1.0f : 0.0f;
+		ApplyLidAlpha(LidAlpha);
+		SetActorTickEnabled(false);
+		BP_OnLidToggled(bLidOpen, true);
+		return;
+	}
+
+	if (!bChanged)
+	{
+		return;
+	}
+
+	if (USoundBase* Sound = bLidOpen ? LidOpenSound : LidCloseSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, LidMesh->GetComponentLocation());
+	}
+
+	SetActorTickEnabled(true);
+	BP_OnLidToggled(bLidOpen, false);
+}
+
+void AFuseBox::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const float Target = bLidOpen ? 1.0f : 0.0f;
+	LidAlpha = FMath::FInterpConstantTo(LidAlpha, Target, DeltaSeconds, 1.0f / FMath::Max(LidSwingTime, 0.05f));
+	ApplyLidAlpha(LidAlpha);
+
+	if (FMath::IsNearlyEqual(LidAlpha, Target))
+	{
+		SetActorTickEnabled(false);
+	}
+}
+
+void AFuseBox::ApplyLidAlpha(float Alpha)
+{
+	if (!LidMesh)
+	{
+		return;
+	}
+
+	// eased swing around the lid's own Z, on top of its closed rotation
+	const float Angle = FMath::DegreesToRadians(LidOpenAngle * FMath::SmoothStep(0.0f, 1.0f, Alpha));
+	LidMesh->SetRelativeRotation(LidClosedRotation * FQuat(FVector::UpVector, Angle));
 }
 
 void AFuseBox::ApplyPowerState(bool bInstant)

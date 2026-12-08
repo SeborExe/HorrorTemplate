@@ -23,6 +23,11 @@ class USoundBase;
  *
  *  Minigame hook: untick bRestoreOnInteract - E then only fires "Fuse Box Used" (after the fuse
  *  check); run the minigame from there and call Restore Power when it is solved.
+ *
+ *  Lid (optional): give LidMesh a mesh with its pivot on the hinge (SM_FuseBox_Door). Then E on the
+ *  closed box opens the lid first; with the lid open E fixes the power, and once there is power E
+ *  closes the lid again. It swings LidOpenAngle around its own Z (negative = the other way).
+ *  The lid state is saved. No mesh on LidMesh = no lid, E goes straight to the fuses.
  */
 UCLASS(Blueprintable)
 class HORRORTEMPLATE_API AFuseBox : public AInteractiveObject
@@ -36,6 +41,12 @@ public:
 	// IInteractableInterface
 	virtual void OnInteract_Implementation(APlayerController* InteractingController) override;
 	virtual FText GetInteractionText_Implementation() const override;
+
+	// AInteractiveObject: with a lid always (open / close); without one only when there is something to fix
+	virtual bool IsInteractionAvailable_Implementation() const override;
+
+	virtual void PostInitializeComponents() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 	// ISaveKitSaveable
 	virtual void OnSaveDataLoaded_Implementation() override;
@@ -51,10 +62,26 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Fuse Box")
 	bool IsPowered() const { return bPowered; }
 
+	/** Opens or closes the lid. bInstant: snap, no sound */
+	UFUNCTION(BlueprintCallable, Category = "Fuse Box|Lid")
+	void SetLidOpen(bool bOpen, bool bInstant = false);
+
+	/** True while the lid is open or opening */
+	UFUNCTION(BlueprintPure, Category = "Fuse Box|Lid")
+	bool IsLidOpen() const { return bLidOpen; }
+
+	/** LidMesh has a mesh */
+	UFUNCTION(BlueprintPure, Category = "Fuse Box|Lid")
+	bool HasLid() const;
+
 protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> FuseBoxMesh;
+
+	/** The hinged lid. Pivot on the hinge; its editor rotation = closed. Leave the mesh empty for a box without a lid */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> LidMesh;
 
 	/** Circuits this box feeds, e.g. Power.House (covers Power.House.*). Lamps pick a circuit in their Lamp component */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fuse Box")
@@ -71,6 +98,33 @@ protected:
 	/** E while powered cuts the power (the player flips the main switch) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse Box")
 	bool bPlayerCanCutPower = false;
+
+	/** Lid open at level start. Saved */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, SaveGame, Category = "Fuse Box|Lid")
+	bool bLidOpen = false;
+
+	/** How far the lid swings open, around its own Z. Negative = the other way */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse Box|Lid", meta = (Units = "deg"))
+	float LidOpenAngle = 110.0f;
+
+	/** Seconds for a full open / close */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse Box|Lid", meta = (ClampMin = 0.05, Units = "s"))
+	float LidSwingTime = 0.6f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse Box|Lid")
+	TObjectPtr<USoundBase> LidOpenSound;
+
+	/** Played when the lid starts closing */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse Box|Lid")
+	TObjectPtr<USoundBase> LidCloseSound;
+
+	/** Prompt while the lid is closed */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse Box|Text")
+	FText OpenLidText;
+
+	/** Prompt while the lid is open and there is power (nothing to fix) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse Box|Text")
+	FText CloseLidText;
 
 	/** Fear added when the power goes out */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse Box", meta = (ClampMin = 0, ClampMax = 1))
@@ -104,6 +158,10 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Fuse Box", meta = (DisplayName = "Power Restored"))
 	void BP_OnPowerRestored(bool bInstant);
 
+	/** The lid started opening (true) or closing (false). Also fires (bInstant) at level start and after loading */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Fuse Box|Lid", meta = (DisplayName = "Lid Toggled"))
+	void BP_OnLidToggled(bool bOpen, bool bInstant);
+
 	/** E with bRestoreOnInteract off (fuse check passed): start the minigame here, call Restore Power when solved */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Fuse Box", meta = (DisplayName = "Fuse Box Used"))
 	void BP_OnFuseBoxUsed(APlayerController* InteractingController);
@@ -122,4 +180,13 @@ private:
 
 	/** Event.Power.Lost / Restored with the circuits + InteractableTag as context */
 	void ReportPowerEvent(const FGameplayTag& EventTag, AActor* InstigatorActor) const;
+
+	/** Lid rotation at Alpha (0 closed, 1 open) */
+	void ApplyLidAlpha(float Alpha);
+
+	/** Closed relative rotation of the lid, cached before play */
+	FQuat LidClosedRotation = FQuat::Identity;
+
+	/** 0 closed .. 1 open, moves towards bLidOpen */
+	float LidAlpha = 0.0f;
 };

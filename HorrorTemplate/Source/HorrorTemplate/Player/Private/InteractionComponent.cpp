@@ -195,7 +195,17 @@ void UInteractionComponent::UpdateFocus()
 	// generic world interactables (doors, levers, ...) share the same trace and Interact key,
 	// but only take over when the trace isn't already focused on an item.
 	// Implements<> also finds Blueprint implementations, unlike a Cast to the I-class.
-	const bool bHitInteractable = !HitItem && HitActor && HitActor->Implements<UInteractableInterface>();
+	bool bHitInteractable = !HitItem && HitActor && HitActor->Implements<UInteractableInterface>();
+
+	// an interactive object with nothing to do right now (e.g. a powered fuse box) isn't focused
+	if (bHitInteractable)
+	{
+		if (const AInteractiveObject* HitObject = Cast<AInteractiveObject>(HitActor))
+		{
+			bHitInteractable = HitObject->IsInteractionAvailable();
+		}
+	}
+
 	SetFocusedInteractable(bHitInteractable ? HitActor : nullptr);
 }
 

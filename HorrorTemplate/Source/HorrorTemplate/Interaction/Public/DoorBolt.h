@@ -29,6 +29,9 @@ public:
 	// IInteractableInterface
 	virtual FText GetInteractionText_Implementation() const override;
 
+	// AInteractiveObject: no door, or an open door with no DoorOpenText = nothing to do
+	virtual bool IsInteractionAvailable_Implementation() const override;
+
 protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
