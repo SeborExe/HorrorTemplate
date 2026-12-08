@@ -12,4 +12,6 @@ namespace HorrorTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Watch_Seen, "Event.Watch.Seen", "A watchable object came into the player's view. Context: its WatchTag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Watch_LookedAt, "Event.Watch.LookedAt", "The player looked at a watchable object (for its look time, if set). Context: its WatchTag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Trigger_Fired, "Event.Trigger.Fired", "An event trigger fired. Context: its TriggerTag");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Door_Opened, "Event.Door.Opened", "A door started opening. Context: its InteractableTag");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Door_Closed, "Event.Door.Closed", "A door shut completely. Context: its InteractableTag");
 }

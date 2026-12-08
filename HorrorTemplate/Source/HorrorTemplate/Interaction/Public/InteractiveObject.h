@@ -31,7 +31,8 @@ class UPrimitiveComponent;
  *     with the level; "State Restored" fires after loading, to snap the object into its
  *     saved state (e.g. a door that was left open).
  *
- *  C++ subclasses override PerformInteract. Blueprint subclasses implement the
+ *  C++ subclasses override PerformInteract; IsInteractionRefused adds their own reason to refuse
+ *  (e.g. a bolted door) and HandleInteractionDenied their own feedback. Blueprint subclasses implement the
  *  "Interacted" event - do NOT override the interface's "On Interact" event in a
  *  Blueprint subclass, that would bypass the lock check.
  */
@@ -118,6 +119,29 @@ protected:
 
 	/** The actual behaviour, run once the lock check passed. Calls the "Interacted" Blueprint event; C++ subclasses override and call Super */
 	virtual void PerformInteract(APlayerController* InteractingController);
+
+public:
+
+	/**
+	 *  Hold support (C++ subclasses, e.g. doors): when true, the Interact key calls BeginHoldInteract on
+	 *  press and EndHoldInteract on release instead of On Interact. The object decides what a tap and a
+	 *  hold do; run the normal path (lock check, Interacted) with Execute_OnInteract
+	 */
+	virtual bool SupportsHoldInteraction() const { return false; }
+
+	/** Interact key pressed on this object */
+	virtual void BeginHoldInteract(APlayerController* InteractingController) {}
+
+	/** Interact key released (bCancelled = interaction was blocked / interrupted, not a real release) */
+	virtual void EndHoldInteract(APlayerController* InteractingController, bool bCancelled) {}
+
+protected:
+
+	/** Subclass reason to refuse interaction besides the key lock (e.g. a bolted door). Refused = denied like a missing key */
+	virtual bool IsInteractionRefused(const APlayerController* InteractingController) const { return false; }
+
+	/** Locked / refused: fires "Interaction Denied" and Event.Interact.Denied. C++ subclasses add feedback and call Super */
+	virtual void HandleInteractionDenied(APlayerController* InteractingController);
 
 	/** Blueprint behaviour of the object (open the door, pull the lever, ...) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction", meta = (DisplayName = "Interacted"))

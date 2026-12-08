@@ -116,6 +116,9 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		if (UInteractionComponent* InteractionComp = Interaction)
 		{
 			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, InteractionComp, &UInteractionComponent::Interact);
+			// release ends a hold (doors: short press = open / close, hold = ease it open)
+			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Completed, InteractionComp, &UInteractionComponent::StopInteract);
+			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Canceled, InteractionComp, &UInteractionComponent::StopInteract);
 			EnhancedInputComponent->BindAction(CancelAction, ETriggerEvent::Started, InteractionComp, &UInteractionComponent::CancelInspect);
 		}
 

@@ -8,6 +8,7 @@
 #include "InteractionComponent.generated.h"
 
 class AItemBase;
+class AInteractiveObject;
 class APawn;
 class APlayerController;
 class UCameraComponent;
@@ -111,11 +112,24 @@ protected:
 	/** Active SetInteractionBlocked(true) calls */
 	int32 InteractionBlockCount = 0;
 
+	/** Hold-capable object the Interact key is held on (kept even if the crosshair slips off it) */
+	TWeakObjectPtr<AInteractiveObject> HeldObject;
+
+	/** Ends the hold on HeldObject. bCancelled: not a release (blocked, inspection) - no tap action */
+	void EndHold(bool bCancelled);
+
 public:
 
-	/** Context action bound to the Interact key. Focused item -> inspect; inspecting -> pick up */
+	/**
+	 *  Context action bound to the Interact key (pressed). Focused item -> inspect; inspecting -> pick up;
+	 *  focused interactable -> On Interact, or for objects that support holding (doors) the hold begins
+	 */
 	UFUNCTION(BlueprintCallable, Category="Interaction")
 	void Interact();
+
+	/** Interact key released: ends a hold started by Interact (a short press counts as a tap there) */
+	UFUNCTION(BlueprintCallable, Category="Interaction")
+	void StopInteract();
 
 	/** Puts the inspected item back where it was and leaves inspection */
 	UFUNCTION(BlueprintCallable, Category="Interaction")

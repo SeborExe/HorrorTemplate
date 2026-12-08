@@ -47,11 +47,11 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 - ✅ Flagi fabuły → tagi przyznawane przez QuestSystem (zapisywane).
 - ✅ Cele / zadania („Wynieś śmieci”, „Zamknij drzwi”) → QuestSystem, lista na HUD (`WBP_QuestView`).
 - ✅ Trigger „dojdź do miejsca” → `QuestTriggerVolume`.
-- 🔨 Ogólny trigger zdarzeń (2026-12-07, czeka na build): `AHorrorEventTrigger` w `Events/` — box lub wywołanie
+- ✅ Ogólny trigger zdarzeń (test 2026-12-07): `AHorrorEventTrigger` w `Events/` — box lub wywołanie
   z BP, flagi fabuły, Watch Rule, opóźnienie, raz (zapis) lub powtarzalny z cooldownem; reakcje: flagi fabuły,
   dźwięk (Focus Point / 2D), shake, strach, wymuszone spojrzenie, lista jumpscare'ów, event Event Triggered,
   dispatcher On Triggered, `Event.Trigger.Fired` do questów.
-- 🔨 Sterowanie scenkami (2026-12-07, czeka na build): `USceneControlComponent` na kontrolerze — Lock / Unlock
+- ✅ Sterowanie scenkami (test 2026-12-07): `USceneControlComponent` na kontrolerze — Lock / Unlock
   Controls (ruch, rozglądanie, interakcja), Fade Out / In, Show / Hide Scene Text (eventy w HUD); węzły
   asynchroniczne Fade Screen i Time Skip (Blackout / Finished).
 
@@ -89,8 +89,14 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 
 ## Faza 4: zawartość świata
 
-- ❌ Konkretne podklasy `AInteractiveObject`: drzwi (zamykanie od środka), włączniki światła, okna,
-  skrzynka z bezpiecznikami (zanik prądu). `BP_Door` istnieje jako pierwszy prototyp w Blueprincie.
+- ✅ Drzwi (test 2026-12-07): `ADoorActor` — E otwiera / zamyka płynnie (od gracza), Open To
+  (uchylanie), Slam (trzaśnięcie + shake z odległością), Set Bolted, szarpnięcie i dźwięk przy zamkniętych,
+  dźwięki, eventy BP, `Event.Door.Opened` / `.Closed`, zapis stanu; `ADoorBolt` — zasuwa od środka;
+  testowe meshe `SourceArt/Doors/`.
+- 🔨 Uchylanie drzwi (2026-12-08, czeka na build): klik E = pełne otwarcie / zamknięcie, trzymanie E = powolne
+  uchylanie (puszczasz — zostają uchylone, trzymasz dalej — otwierają się do końca; na otwartych — powolne
+  przymykanie); ogólna obsługa trzymania klawisza interakcji w `AInteractiveObject` (pod szuflady, szafki).
+- ❌ Włączniki światła, skrzynka z bezpiecznikami (zanik prądu), okna.
 - ❌ Notatki / dokumenty (rozszerzenie `AItemInspectable` o stronę tekstu).
 - ❌ Upuszczanie przedmiotów.
 

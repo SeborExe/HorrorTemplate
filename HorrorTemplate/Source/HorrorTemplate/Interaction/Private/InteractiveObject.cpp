@@ -35,14 +35,19 @@ void AInteractiveObject::BeginPlay()
 
 void AInteractiveObject::OnInteract_Implementation(APlayerController* InteractingController)
 {
+	if (IsInteractionRefused(InteractingController))
+	{
+		HandleInteractionDenied(InteractingController);
+		return;
+	}
+
 	if (IsLocked())
 	{
 		AItemBase* RequiredItem = FindRequiredItem(InteractingController);
 
 		if (!RequiredItem)
 		{
-			BP_OnInteractDenied(InteractingController);
-			ReportQuestEvent(HorrorTags::Event_Interact_Denied, InteractingController);
+			HandleInteractionDenied(InteractingController);
 			return;
 		}
 
@@ -71,6 +76,12 @@ void AInteractiveObject::OnInteract_Implementation(APlayerController* Interactin
 void AInteractiveObject::PerformInteract(APlayerController* InteractingController)
 {
 	BP_OnInteracted(InteractingController);
+}
+
+void AInteractiveObject::HandleInteractionDenied(APlayerController* InteractingController)
+{
+	BP_OnInteractDenied(InteractingController);
+	ReportQuestEvent(HorrorTags::Event_Interact_Denied, InteractingController);
 }
 
 AItemBase* AInteractiveObject::FindRequiredItem(const APlayerController* PlayerController) const

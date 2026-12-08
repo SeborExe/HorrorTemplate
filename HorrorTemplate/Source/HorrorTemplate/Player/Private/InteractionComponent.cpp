@@ -2,6 +2,7 @@
 
 
 #include "InteractionComponent.h"
+#include "InteractiveObject.h"
 #include "ItemBase.h"
 #include "InventoryComponent.h"
 #include "InteractableInterface.h"
@@ -75,8 +76,19 @@ void UInteractionComponent::Interact()
 		}
 		else if (AActor* Interactable = FocusedInteractable.Get(); IsValid(Interactable))
 		{
-			// Execute_ dispatches to both C++ and Blueprint implementations
-			IInteractableInterface::Execute_OnInteract(Interactable, ResolveInteractingController());
+			AInteractiveObject* HoldObject = Cast<AInteractiveObject>(Interactable);
+			if (HoldObject && HoldObject->SupportsHoldInteraction())
+			{
+				// tap or hold is decided by the object when the key comes back up (StopInteract)
+				EndHold(true);
+				HeldObject = HoldObject;
+				HoldObject->BeginHoldInteract(ResolveInteractingController());
+			}
+			else
+			{
+				// Execute_ dispatches to both C++ and Blueprint implementations
+				IInteractableInterface::Execute_OnInteract(Interactable, ResolveInteractingController());
+			}
 
 			// the interaction may have changed the prompt (e.g. unlocked) - let listeners refresh
 			if (FocusedInteractable == Interactable)
@@ -100,12 +112,37 @@ void UInteractionComponent::Interact()
 	}
 }
 
+void UInteractionComponent::StopInteract()
+{
+	EndHold(false);
+}
+
+void UInteractionComponent::EndHold(bool bCancelled)
+{
+	AInteractiveObject* Held = HeldObject.Get();
+	HeldObject.Reset();
+
+	if (!Held)
+	{
+		return;
+	}
+
+	Held->EndHoldInteract(ResolveInteractingController(), bCancelled);
+
+	// the release may have opened / closed it - let the prompt refresh
+	if (FocusedInteractable == Held)
+	{
+		OnFocusedInteractableChanged.Broadcast(Held);
+	}
+}
+
 void UInteractionComponent::SetInteractionBlocked(bool bBlocked)
 {
 	InteractionBlockCount = FMath::Max(InteractionBlockCount + (bBlocked ? 1 : -1), 0);
 
 	if (IsInteractionBlocked())
 	{
+		EndHold(true);
 		SetFocusedItem(nullptr);
 		SetFocusedInteractable(nullptr);
 	}

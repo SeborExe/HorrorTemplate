@@ -37,4 +37,10 @@ namespace HorrorTags
 
 	/** An AHorrorEventTrigger fired. Context: its TriggerTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Trigger_Fired);
+
+	/** An ADoorActor started opening. Context: its InteractableTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Door_Opened);
+
+	/** An ADoorActor shut completely. Context: its InteractableTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Door_Closed);
 }
