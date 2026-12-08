@@ -8,6 +8,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "HorrorNoise.h"
 
 UHeadBobComponent::UHeadBobComponent()
 {
@@ -108,7 +109,7 @@ void UHeadBobComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		if (FMath::FloorToInt(Phase / PI) != FMath::FloorToInt(OldPhase / PI))
 		{
 			const float CrouchScale = Character->bIsCrouched ? CrouchFootstepScale : 1.0f;
-			PlayFootstep(FMath::Lerp(WalkFootstepVolume, SprintFootstepVolume, SprintAlpha) * CrouchScale, SprintAlpha * CrouchScale);
+			PlayFootstep(FMath::Lerp(WalkFootstepVolume, SprintFootstepVolume, SprintAlpha) * CrouchScale, FMath::Lerp(WalkNoiseLoudness, 1.0f, SprintAlpha) * CrouchScale);
 		}
 
 		// keep the number small; 2 PI = two steps, so the step test above still works
@@ -160,7 +161,8 @@ void UHeadBobComponent::HandleLanded(const FHitResult& Hit)
 
 	CurrentLandingDip = FMath::Max(CurrentLandingDip, LandingDip * FMath::Clamp(FallSpeed / LandingDipFallSpeed, 0.0f, 1.0f));
 
-	PlayFootstep(LandingFootstepVolume, 1.0f);
+	// a little hop is a step, a fall from a height is loud
+	PlayFootstep(LandingFootstepVolume, FMath::Lerp(WalkNoiseLoudness, 1.0f, FMath::Clamp(FallSpeed / LandingDipFallSpeed, 0.0f, 1.0f)));
 }
 
 void UHeadBobComponent::PlayFootstep(float Volume, float Loudness)
@@ -198,6 +200,11 @@ void UHeadBobComponent::PlayFootstep(float Volume, float Loudness)
 	}
 
 	OnFootstep.Broadcast(Surface, Hit.ImpactPoint, Loudness);
+
+	if (bMakeFootstepNoise)
+	{
+		UHorrorNoiseLibrary::ReportNoise(this, Hit.ImpactPoint, Loudness, GetOwner(), TEXT("Footstep"));
+	}
 }
 
 ACharacter* UHeadBobComponent::GetCharacter() const

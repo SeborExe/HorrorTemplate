@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "HorrorNoise.h"
 
 AItemBase::AItemBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -60,11 +61,16 @@ void AItemBase::HandleMeshHit(UPrimitiveComponent* HitComponent, AActor* OtherAc
 	}
 	LastImpactTime = Now;
 
+	// 0.25 at the slowest heard hit .. 1 at FullImpactSpeed
+	const float Strength = FMath::GetMappedRangeValueClamped(FVector2f(MinImpactSpeed, FMath::Max(FullImpactSpeed, MinImpactSpeed + 1.0f)), FVector2f(0.25f, 1.0f), Speed);
+
 	if (ImpactSound)
 	{
-		const float Volume = FMath::GetMappedRangeValueClamped(FVector2f(MinImpactSpeed, FMath::Max(FullImpactSpeed, MinImpactSpeed + 1.0f)), FVector2f(0.25f, 1.0f), Speed);
-		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Hit.ImpactPoint, Volume);
+		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Hit.ImpactPoint, Strength);
 	}
+
+	// a thrown item is a distraction: AI hears where it lands
+	UHorrorNoiseLibrary::ReportNoise(this, Hit.ImpactPoint, ImpactNoiseLoudness * Strength, this, TEXT("Impact"));
 
 	BP_OnImpact(Speed, Hit.ImpactPoint);
 }

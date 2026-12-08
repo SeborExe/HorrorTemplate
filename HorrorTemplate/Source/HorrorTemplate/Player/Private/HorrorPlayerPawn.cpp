@@ -5,6 +5,7 @@
 #include "InteractionComponent.h"
 #include "HeadBobComponent.h"
 #include "FearComponent.h"
+#include "FocusZoomComponent.h"
 #include "InventoryComponent.h"
 #include "JournalComponent.h"
 #include "HorrorMainPlayerController.h"
@@ -35,6 +36,7 @@ AHorrorPlayerPawn::AHorrorPlayerPawn()
 	Interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
 	HeadBob = CreateDefaultSubobject<UHeadBobComponent>(TEXT("HeadBob"));
 	Fear = CreateDefaultSubobject<UFearComponent>(TEXT("Fear"));
+	FocusZoom = CreateDefaultSubobject<UFocusZoomComponent>(TEXT("FocusZoom"));
 }
 
 void AHorrorPlayerPawn::BeginPlay()
@@ -141,6 +143,14 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 			EnhancedInputComponent->BindAction(JournalAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoToggleJournal);
 		}
 
+		// Q: take a closer look while held
+		if (ZoomAction)
+		{
+			EnhancedInputComponent->BindAction(ZoomAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoZoomPressed);
+			EnhancedInputComponent->BindAction(ZoomAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoZoomReleased);
+			EnhancedInputComponent->BindAction(ZoomAction, ETriggerEvent::Canceled, this, &AHorrorPlayerPawn::DoZoomReleased);
+		}
+
 		// crouch: hold, or toggle with bToggleCrouch
 		if (CrouchAction)
 		{
@@ -176,7 +186,9 @@ void AHorrorPlayerPawn::DoAim(float Yaw, float Pitch)
 		return;
 	}
 
-	Super::DoAim(Yaw, Pitch);
+	// zoomed in: slower look, so aiming feels the same
+	const float LookScale = FocusZoom ? FocusZoom->GetLookScale() : 1.0f;
+	Super::DoAim(Yaw * LookScale, Pitch * LookScale);
 }
 
 void AHorrorPlayerPawn::DoMove(float Right, float Forward)
@@ -320,6 +332,27 @@ void AHorrorPlayerPawn::DoToggleJournal()
 		{
 			Journal->ToggleJournal();
 		}
+	}
+}
+
+void AHorrorPlayerPawn::DoZoomPressed()
+{
+	const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
+	const UJournalComponent* Journal = PlayerController ? PlayerController->GetJournal() : nullptr;
+
+	if (!FocusZoom || (Interaction && Interaction->IsInspecting()) || (Journal && Journal->IsJournalOpen()))
+	{
+		return;
+	}
+
+	FocusZoom->SetZooming(true);
+}
+
+void AHorrorPlayerPawn::DoZoomReleased()
+{
+	if (FocusZoom)
+	{
+		FocusZoom->SetZooming(false);
 	}
 }
 

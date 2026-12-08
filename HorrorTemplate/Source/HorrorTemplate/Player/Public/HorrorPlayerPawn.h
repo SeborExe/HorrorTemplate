@@ -12,6 +12,7 @@ class UInputAction;
 class UInteractionComponent;
 class UHeadBobComponent;
 class UFearComponent;
+class UFocusZoomComponent;
 class UInventoryComponent;
 class AItemBase;
 
@@ -50,6 +51,10 @@ protected:
 	/** Journal Input Action (J). Opens / closes the journal (UJournalComponent on the controller) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> JournalAction;
+
+	/** Focus zoom Input Action (Q, no triggers). Held = take a closer look (slight zoom) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
+	TObjectPtr<UInputAction> ZoomAction;
 
 	/** Crouch Input Action (C / Left Ctrl, no triggers). Hold to crouch, or a toggle with bToggleCrouch */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
@@ -132,6 +137,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UFearComponent> Fear;
 
+	/** Q: slight zoom to take a closer look */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UFocusZoomComponent> FocusZoom;
+
 	/** Inventory of the current controller whose equip changes drive the hand hold poses */
 	TWeakObjectPtr<UInventoryComponent> BoundInventory;
 
@@ -151,6 +160,10 @@ public:
 	/** Returns the fear component */
 	UFUNCTION(BlueprintPure, Category="Fear")
 	UFearComponent* GetFear() const { return Fear; }
+
+	/** Returns the focus zoom component */
+	UFUNCTION(BlueprintPure, Category="Camera")
+	UFocusZoomComponent* GetFocusZoom() const { return FocusZoom; }
 
 	// ISaveKitSaveable
 	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;
@@ -208,6 +221,10 @@ protected:
 	/** J: opens / closes the journal */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoToggleJournal();
+
+	/** Q pressed / released: focus zoom (not while inspecting or in the journal) */
+	virtual void DoZoomPressed();
+	virtual void DoZoomReleased();
 
 	/** Crouch key pressed / released */
 	virtual void DoCrouchPressed();

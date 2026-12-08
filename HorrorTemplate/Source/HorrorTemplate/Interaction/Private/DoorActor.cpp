@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "DoorActor.h"
+#include "HorrorNoise.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -108,7 +109,7 @@ void ADoorActor::Slam(bool bBoltAfter)
 	bBoltWhenShut = bBoltAfter;
 	StartSwing(0.0f, SlamTime);
 
-	PlayDoorSound(SlamSound);
+	PlayDoorSound(SlamSound, 1.0f);
 
 	if (SlamShake)
 	{
@@ -129,7 +130,7 @@ void ADoorActor::SetBolted(bool bNewBolted, bool bPlaySound)
 
 	if (bPlaySound)
 	{
-		PlayDoorSound(BoltSound);
+		PlayDoorSound(BoltSound, 0.2f);
 	}
 
 	BP_OnBoltedChanged(bBolted);
@@ -151,7 +152,7 @@ bool ADoorActor::IsInteractionRefused(const APlayerController* InteractingContro
 
 void ADoorActor::HandleInteractionDenied(APlayerController* InteractingController)
 {
-	PlayDoorSound(LockedSound);
+	PlayDoorSound(LockedSound, 0.4f);
 
 	if (RattleAngle > 0.0f && RattleTime > 0.0f)
 	{
@@ -214,7 +215,7 @@ void ADoorActor::StartSwing(float NewTarget, float Duration)
 
 	if (bStartsOpening && !bWasOpening)
 	{
-		PlayDoorSound(OpenSound);
+		PlayDoorSound(OpenSound, 0.15f);
 		HandleOpeningStarted();
 	}
 }
@@ -227,7 +228,7 @@ void ADoorActor::HandleOpeningStarted()
 
 void ADoorActor::HandleFullyClosed()
 {
-	PlayDoorSound(CloseSound);
+	PlayDoorSound(CloseSound, 0.3f);
 
 	if (bBoltWhenShut)
 	{
@@ -305,7 +306,7 @@ void ADoorActor::UpdateHold(float DeltaSeconds)
 			HandleOpeningStarted();
 		}
 
-		PlayDoorSound(CreakSound);
+		PlayDoorSound(CreakSound, 0.1f);
 	}
 
 	CurrentAlpha = FMath::Clamp(CurrentAlpha + HoldDirection * PeekSpeed * DeltaSeconds, 0.0f, 1.0f);
@@ -425,11 +426,18 @@ void ADoorActor::ApplyRotation(float RattleOffset)
 	Hinge->SetRelativeRotation(ClosedRotation + FRotator(0.0f, Yaw, 0.0f));
 }
 
-void ADoorActor::PlayDoorSound(USoundBase* Sound) const
+void ADoorActor::PlayDoorSound(USoundBase* Sound, float NoiseLoudness) const
 {
+	const FVector Location = DoorMesh->GetComponentLocation();
+
 	if (Sound)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, DoorMesh->GetComponentLocation());
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location);
+	}
+
+	if (NoiseLoudness * DoorNoiseScale > 0.0f)
+	{
+		UHorrorNoiseLibrary::ReportNoise(this, Location, NoiseLoudness * DoorNoiseScale, const_cast<ADoorActor*>(this), TEXT("Door"));
 	}
 }
 

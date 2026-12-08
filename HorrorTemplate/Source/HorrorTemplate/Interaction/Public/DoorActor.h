@@ -229,6 +229,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Slam", meta = (ClampMin = 0))
 	float SlamShakeScale = 0.35f;
 
+	/**
+	 *  Multiplies the door's noises for AI hearing: open 0.15, close 0.3, creak 0.1, locked rattle 0.4,
+	 *  bolt 0.2, slam 1. 0 = a silent door for AI
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = 0, ClampMax = 2))
+	float DoorNoiseScale = 1.0f;
+
 	// --- saved state
 
 	/** Where the door is heading / rests, 0..1. Saved */
@@ -278,7 +285,8 @@ private:
 	/** Puts the hinge at CurrentAlpha (+ rattle) */
 	void ApplyRotation(float RattleOffset = 0.0f);
 
-	void PlayDoorSound(USoundBase* Sound) const;
+	/** Plays Sound at the leaf and makes a noise of NoiseLoudness × DoorNoiseScale (AI hearing, tag "Door"), sound asset or not */
+	void PlayDoorSound(USoundBase* Sound, float NoiseLoudness) const;
 
 	/** Fully shut: close sound, bolt if Slam asked for it, events */
 	void HandleFullyClosed();

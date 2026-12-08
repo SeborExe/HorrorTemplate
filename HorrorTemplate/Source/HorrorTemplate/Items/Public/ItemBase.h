@@ -71,6 +71,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Drop", meta = (ClampMin = 1, Units = "cm/s"))
 	float FullImpactSpeed = 800.0f;
 
+	/** Noise loudness (0..1, AI hearing) of a hit at FullImpactSpeed; slower hits are quieter (tag "Impact"). 0 = silent for AI */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Drop", meta = (ClampMin = 0, ClampMax = 1))
+	float ImpactNoiseLoudness = 0.8f;
+
 	/** The item's scale in the world, recorded when picked up and restored when dropped (hands use their own). Saved */
 	UPROPERTY(SaveGame)
 	FVector WorldScale = FVector::OneVector;

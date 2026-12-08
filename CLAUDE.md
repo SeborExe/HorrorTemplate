@@ -204,7 +204,9 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `UseRightAction` (RMB), `JournalAction` (J, optional, bound only when set), `CrouchAction`
   (optional; hold, or toggle with `bToggleCrouch`; `SetCrouching(bool)` refuses to crouch while inspecting
   or move-ignored; jump or sprint while crouched stands up; standing waits for room - the engine retries).
-  Constructor: Nav Agent `bCanCrouch`, `SetCrouchedHalfHeight(55)`, `MaxWalkSpeedCrouched` 90. `CancelAction` →
+  Constructor: Nav Agent `bCanCrouch`, `SetCrouchedHalfHeight(55)`, `MaxWalkSpeedCrouched` 90.
+  `ZoomAction` (Q, optional, hold) → `FocusZoom->SetZooming` (refused while inspecting / journal open);
+  `DoAim` scales look input by `FocusZoom->GetLookScale()`. `CancelAction` →
   `DoCancel`: closes the journal, else `Interaction->CancelInspect` (which only stops reading while
   a note is read). While reading a note LMB / RMB turn pages (`TurnPage(-1/+1)`); while the journal
   is open hand use is ignored. `DropAction` (G, optional): Started records the time, Completed /
@@ -239,12 +241,22 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `DefaultFootstepSound` fallback), volume walk/sprint/landing, random pitch;
   `OnFootstep(Surface, Location, Loudness 0..1)` for future AI hearing. Needs `PhysicsCore`
   (private dep). Surface names: Project Settings → Physics (user edits; ini rule).
+  Noise: every step / landing also goes to `UHorrorNoiseLibrary::ReportNoise` (tag `Footstep`, when
+  `bMakeFootstepNoise`): Loudness = Lerp(`WalkNoiseLoudness` 0.3, 1, sprint alpha) × crouch scale; landing
+  Lerp(0.3, 1, fall speed / LandingDipFallSpeed). `OnFootstep`'s Loudness is that same value.
   Crouch view: the engine keeps meshes in place when the capsule shrinks (ACharacter::OnStartCrouch
   offsets the mesh), so the component lowers `ViewRoot` (the camera's attach parent = FP arms mesh,
   or the camera itself if it sits on the capsule) by `CrouchViewDrop` 60 cm in world down, converted
   to the parent's space, FInterpTo `CrouchTransitionSpeed` 9; base relative location cached in BeginPlay
   and restored in EndPlay. Crouched: bob × `CrouchBobScale` 0.6, footstep volume and loudness ×
   `CrouchFootstepScale` 0.35.
+- `UFocusZoomComponent` (on the pawn as `FocusZoom`, ticks only while easing) — caches the camera
+  and its `FieldOfView` (BaseFOV) at BeginPlay; `SetZooming(bool)` eases `ZoomAlpha` (FInterpTo
+  `ZoomInSpeed` 7 / `ZoomOutSpeed` 9) and sets FOV = BaseFOV × Lerp(1, `ZoomFOVScale` 0.85, alpha) via
+  `SetFieldOfView`; with `bZoomArms` (default) also `SetFirstPersonFieldOfView` so the arms get the same
+  magnification (FP FOV from the tan ratio) - held items render with the world FOV and would otherwise
+  drift off the hand (seen in testing). `GetLookScale` = Lerp(1, ZoomFOVScale, alpha)
+  when `bScaleLookWithZoom`. `SetBaseFieldOfView` for an FOV setting. EndPlay resets the FOV.
 - `UFearComponent` (on the pawn, `ISaveKitSaveable`, ticks only while the value moves) —
   fear 0..1 = `BaseFear` (SaveGame, `SetBaseFear`) + spikes (`AddFear`, decay
   `SpikeDecayPerSecond`), shown value eased (`RiseSpeed` / `FallSpeed`), `OnFearChanged`.
@@ -594,6 +606,15 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   Fear spikes: `FearOnSeen`, `FearOnLookStarted`, `FearOnLookTimeReached`; plus
   `FearPerSecondLooked` while looked at. `SetWatchEnabled(false)` = NotVisible with events.
 
+- `HorrorNoise.h` — `UHorrorNoiseSubsystem` (world): `MakeNoise(Location, Loudness 0..1, Instigator,
+  Tag)` → `UAISense_Hearing::ReportNoiseEvent` (MaxRange 0; Loudness scales the listener's Hearing Range),
+  debug sphere with console `Horror.Noise.Debug 1` (radius = loudness × `Horror.Noise.DebugRange` 1500),
+  BP `OnNoise(Location, Loudness, Instigator, Tag)`. `UHorrorNoiseLibrary::ReportNoise` /
+  `GetNoiseSubsystem` (BP). Sources: footsteps (HeadBob, `Footstep`), item hits (`AItemBase`,
+  `ImpactNoiseLoudness` 0.8 × hit strength 0.25..1, instigator = the item, `Impact`), doors
+  (`ADoorActor::PlayDoorSound(Sound, Loudness)` × `DoorNoiseScale`: open 0.15, close 0.3, creak 0.1, locked
+  0.4, bolt 0.2, slam 1, instigator = the door, `Door`; noise even without a sound asset).
+
 **Game core — story (`Story/`)** — glue between the game and the Quest / Dialogue plugins
 
 - `HorrorGameplayTags.h` — native tags in namespace `HorrorTags` (defined in C++, no ini
@@ -706,7 +727,12 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   `CrouchAction` / `bToggleCrouch` / `SetCrouching`, head bob crouch view drop + quieter steps) is compiled
   into the editor and set up per `Docs/Crouch_Setup.md` (Dec 8 2026): `IA_Crouch` (Left Ctrl + C in
   `IMC_Default`), `BP_HorrorPlayerPawn` Crouch Action; the BP doesn't override the C++ movement defaults
-  (Can Crouch true, half height 55, speed 90). Not tested in PIE yet.
+  (Can Crouch true, half height 55, speed 90). Tested (Dec 8 2026). Focus zoom (`UFocusZoomComponent`,
+  pawn `ZoomAction`) is in the editor and set up per `Docs/Zoom_Setup.md` (Dec 8 2026): `IA_Zoom` (Q in
+  `IMC_Default`; Q was removed from `IA_Cancel`, which is Escape only now), `BP_HorrorPlayerPawn` Zoom
+  Action. Camera FOV 90 (zoomed 76.5), First Person FOV 70 enabled; no Blueprint sets the FOV at runtime.
+  Not tested in PIE yet. **Not built yet** (Claude app, Dec 8 2026): noise
+  (`Events/HorrorNoise.h`; footsteps, item impacts, door sounds).
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

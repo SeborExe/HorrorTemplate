@@ -42,7 +42,7 @@ public:
 
 	UHeadBobComponent();
 
-	/** Every step and landing: surface under the feet, where, and how loud (0-1, walk to sprint; crouched steps are scaled by CrouchFootstepScale; landing = 1) */
+	/** Every step and landing: surface under the feet, where, and the noise loudness 0..1 (walk = WalkNoiseLoudness .. sprint = 1, × CrouchFootstepScale crouched; landing by fall speed) */
 	UPROPERTY(BlueprintAssignable, Category = "Head Bob|Footsteps")
 	FFootstepSignature OnFootstep;
 
@@ -170,6 +170,14 @@ protected:
 	/** Random pitch range applied to each step, so repeats don't sound identical */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps", meta = (ClampMin = 0, ClampMax = 0.5))
 	float PitchVariation = 0.08f;
+
+	/** Noise loudness (0..1, for AI hearing) of a walking step; sprinting steps and hard landings are 1. Crouched × CrouchFootstepScale */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps", meta = (ClampMin = 0, ClampMax = 1))
+	float WalkNoiseLoudness = 0.3f;
+
+	/** Report steps and landings as noise (UHorrorNoiseLibrary, tag "Footstep") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps")
+	bool bMakeFootstepNoise = true;
 
 	/** How far below the capsule bottom the floor trace reaches (cm) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps", meta = (ClampMin = 1))
