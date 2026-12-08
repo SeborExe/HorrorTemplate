@@ -40,6 +40,7 @@ public class HorrorTemplate : ModuleRules
 			"HorrorTemplate/Interaction/Public",
 			"HorrorTemplate/Items/Public",
 			"HorrorTemplate/Player/Public",
+			"HorrorTemplate/Power/Public",
 			"HorrorTemplate/Story/Public",
 			"HorrorTemplate/UI/Public",
 			"HorrorTemplate/Variant_Horror",

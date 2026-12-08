@@ -96,9 +96,14 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 - ✅ Uchylanie drzwi (test 2026-12-08): klik E = pełne otwarcie / zamknięcie, trzymanie E = powolne
   uchylanie (puszczasz — zostają uchylone, trzymasz dalej — otwierają się do końca; na otwartych — powolne
   przymykanie); ogólna obsługa trzymania klawisza interakcji w `AInteractiveObject` (pod szuflady, szafki).
-- 🔨 Szarpanie zamkniętych drzwi (2026-12-08, czeka na build): kilka szarpnięć skrzydła w stronę otwierania dla
+- ✅ Szarpanie zamkniętych drzwi (test 2026-12-08): kilka szarpnięć skrzydła w stronę otwierania dla
   gracza, odbicie od zamka, dźwięk Locked Sound, lekki shake.
-- ❌ Włączniki światła, skrzynka z bezpiecznikami (zanik prądu), okna.
+- 🔨 Światła i prąd (napisane 2026-12-08, czeka na build i test): `ULampComponent` (lampa: światło +
+  świecący materiał, migotanie, przepalenie, obwód), `ALightSwitch` (włącznik, zapis), `AFuseBox` (Trip Power =
+  zanik prądu z migotaniem, dźwiękiem i strachem; E przywraca, opcjonalnie wymaga bezpiecznika; hak pod
+  minigierkę: `Fuse Box Used` + `Restore Power`), `UPowerSubsystem` (obwody jako tagi), `Event.Power.Lost` / `.Restored`.
+- ❌ Minigierka przy skrzynce z bezpiecznikami (później; hak już jest).
+- ❌ Okna (odłożone, brak konkretnej mechaniki).
 - ❌ Notatki / dokumenty (rozszerzenie `AItemInspectable` o stronę tekstu).
 - ❌ Upuszczanie przedmiotów.
 

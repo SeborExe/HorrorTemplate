@@ -14,4 +14,6 @@ namespace HorrorTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Trigger_Fired, "Event.Trigger.Fired", "An event trigger fired. Context: its TriggerTag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Door_Opened, "Event.Door.Opened", "A door started opening. Context: its InteractableTag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Door_Closed, "Event.Door.Closed", "A door shut completely. Context: its InteractableTag");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Power_Lost, "Event.Power.Lost", "A fuse box lost power. Context: its Circuits + InteractableTag");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Power_Restored, "Event.Power.Restored", "A fuse box got power back. Context: its Circuits + InteractableTag");
 }

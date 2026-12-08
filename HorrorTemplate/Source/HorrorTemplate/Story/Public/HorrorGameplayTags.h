@@ -43,4 +43,10 @@ namespace HorrorTags
 
 	/** An ADoorActor shut completely. Context: its InteractableTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Door_Closed);
+
+	/** An AFuseBox lost power. Context: its Circuits and InteractableTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Power_Lost);
+
+	/** An AFuseBox got power back. Context: its Circuits and InteractableTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Power_Restored);
 }
