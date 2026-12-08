@@ -93,9 +93,11 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   (uchylanie), Slam (trzaśnięcie + shake z odległością), Set Bolted, szarpnięcie i dźwięk przy zamkniętych,
   dźwięki, eventy BP, `Event.Door.Opened` / `.Closed`, zapis stanu; `ADoorBolt` — zasuwa od środka;
   testowe meshe `SourceArt/Doors/`.
-- 🔨 Uchylanie drzwi (2026-12-08, czeka na build): klik E = pełne otwarcie / zamknięcie, trzymanie E = powolne
+- ✅ Uchylanie drzwi (test 2026-12-08): klik E = pełne otwarcie / zamknięcie, trzymanie E = powolne
   uchylanie (puszczasz — zostają uchylone, trzymasz dalej — otwierają się do końca; na otwartych — powolne
   przymykanie); ogólna obsługa trzymania klawisza interakcji w `AInteractiveObject` (pod szuflady, szafki).
+- 🔨 Szarpanie zamkniętych drzwi (2026-12-08, czeka na build): kilka szarpnięć skrzydła w stronę otwierania dla
+  gracza, odbicie od zamka, dźwięk Locked Sound, lekki shake.
 - ❌ Włączniki światła, skrzynka z bezpiecznikami (zanik prądu), okna.
 - ❌ Notatki / dokumenty (rozszerzenie `AItemInspectable` o stronę tekstu).
 - ❌ Upuszczanie przedmiotów.

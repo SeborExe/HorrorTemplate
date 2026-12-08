@@ -28,7 +28,9 @@ class UStaticMeshComponent;
  *
  *  Scripting: Open / Close / Toggle, Open To (ajar, e.g. a door creaking open by itself),
  *  Slam (fast close, sound, camera shake fading with distance), Set Bolted (locked shut - from a
- *  scripted event or an ADoorBolt on the inside). A bolted or key-locked door rattles when tried.
+ *  scripted event or an ADoorBolt on the inside). A bolted or key-locked door rattles when tried:
+ *  LockedSound, a few tugs of the leaf against the latch towards the player's opening side, a tiny
+ *  camera jolt, then "Interaction Denied". Trying again mid-rattle restarts it.
  *
  *  Quest events: Event.Door.Opened (swing starts opening) / Event.Door.Closed (fully shut),
  *  context InteractableTag. Saved: open amount, swing side, bolted. Loading snaps the door into place.
@@ -193,12 +195,27 @@ protected:
 
 	// --- locked rattle
 
-	/** How far the leaf jerks when tried while locked, degrees. 0 = no rattle */
+	/**
+	 *  How far the leaf gives when tugged while locked, degrees: it jerks towards the side it would
+	 *  open for that player and knocks back against the latch. 0 = no rattle
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Locked", meta = (ClampMin = 0, ClampMax = 10, Units = "Degrees"))
-	float RattleAngle = 1.2f;
+	float RattleAngle = 2.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Locked", meta = (ClampMin = 0, Units = "s"))
-	float RattleTime = 0.35f;
+	/** Length of the whole rattle */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Locked", meta = (ClampMin = 0.05, Units = "s"))
+	float RattleTime = 0.5f;
+
+	/** Tugs in one rattle (each a bit weaker than the one before) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Locked", meta = (ClampMin = 1, ClampMax = 6))
+	int32 RattleCount = 3;
+
+	/** Small camera jolt on the first tug. Empty = none */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Locked")
+	TSubclassOf<UCameraShakeBase> RattleShake;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Locked", meta = (ClampMin = 0))
+	float RattleShakeScale = 0.08f;
 
 	// --- slam
 

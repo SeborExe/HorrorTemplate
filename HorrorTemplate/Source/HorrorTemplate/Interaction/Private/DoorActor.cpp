@@ -36,6 +36,7 @@ ADoorActor::ADoorActor()
 	LockedText = LOCTEXT("Locked", "Locked");
 
 	SlamShake = UHorrorShake_Impact::StaticClass();
+	RattleShake = UHorrorShake_Impact::StaticClass();
 }
 
 void ADoorActor::PostInitializeComponents()
@@ -154,8 +155,19 @@ void ADoorActor::HandleInteractionDenied(APlayerController* InteractingControlle
 
 	if (RattleAngle > 0.0f && RattleTime > 0.0f)
 	{
+		// a shut door gives towards the side it would open for this player
+		if (IsClosed())
+		{
+			ChooseSwingSide(InteractingController ? InteractingController->GetPawn() : nullptr);
+		}
+
 		RattleElapsed = 0.0f;
 		SetActorTickEnabled(true);
+	}
+
+	if (RattleShake)
+	{
+		UHorrorCameraLibrary::PlayCameraShake(this, RattleShake, RattleShakeScale);
 	}
 
 	Super::HandleInteractionDenied(InteractingController);
@@ -379,9 +391,19 @@ void ADoorActor::Tick(float DeltaSeconds)
 
 		if (RattleElapsed < RattleTime)
 		{
-			// quick jerks that die out; opens a hair towards the swing side
-			const float Fade = 1.0f - RattleElapsed / RattleTime;
-			Rattle = FMath::Abs(FMath::Sin(RattleElapsed * 55.0f)) * RattleAngle * Fade * OpenSign;
+			// RattleCount tugs: each pulls out fast (first 25 %) and knocks back against the latch,
+			// a little weaker than the one before
+			const int32 Count = FMath::Max(RattleCount, 1);
+			const float TugTime = RattleTime / Count;
+			const int32 Tug = FMath::Min(FMath::FloorToInt(RattleElapsed / TugTime), Count - 1);
+			const float P = (RattleElapsed - Tug * TugTime) / TugTime;
+
+			const float Shape = P < 0.25f
+				? FMath::Sin(P / 0.25f * UE_HALF_PI)                        // pull out
+				: FMath::Square(1.0f - (P - 0.25f) / 0.75f);             // snap back, settling
+			const float Strength = 1.0f - 0.25f * Tug;
+
+			Rattle = Shape * Strength * RattleAngle * OpenSign;
 		}
 		else
 		{

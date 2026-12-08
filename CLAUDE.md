@@ -424,8 +424,10 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `SlamSound`, `SlamShake` default Impact at the door via `PlayCameraShakeAtLocation`
   300/1500 cm × `SlamShakeScale`), `SetBolted(b, bPlaySound)`; `IsOpen` (target > 0),
   `IsClosed`, `IsMoving`, `IsBolted`, `GetOpenAlpha`. Bolted = `IsInteractionRefused`;
-  denied (bolted or key-locked) plays `LockedSound` and a decaying rattle (`RattleAngle` /
-  `RattleTime`). Texts `OpenText` / `CloseText` / `BoltedText` (→ `LockedText`); key lock uses
+  denied (bolted or key-locked) plays `LockedSound`, a camera jolt (`RattleShake` default
+  Impact × `RattleShakeScale` 0.08) and a rattle: a shut door first picks the swing side for that
+  player, then `RattleCount` 3 tugs over `RattleTime` 0.5 s (fast pull-out over the first 25 %,
+  squared settle back, each 25 % weaker) of `RattleAngle` 2°; a new attempt restarts it. Texts `OpenText` / `CloseText` / `BoltedText` (→ `LockedText`); key lock uses
   the base texts. Sounds at the leaf: open (swing starts opening), close (fully shut), slam,
   locked, bolt. BP events `Door Opening`, `Door Closed`, `Door Slammed`, `Bolted Changed`;
   quest events `Event.Door.Opened` / `.Closed`. Saved: `TargetAlpha`, `OpenSign`, `bBolted`;
@@ -576,9 +578,9 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   `UWatchableComponent` (Player in events), jumpscare `WatchRule`, `AHorrorEventTrigger`,
   `USceneControlComponent`, `SceneAsyncActions`, interaction blocking and HUD scene text.
   `ADoorActor`, `ADoorBolt`, the `AInteractiveObject` hooks and `Event.Door.*` are tested too.
-  **Not built yet** (written from the Claude app, Dec 8 2026): hold interaction
-  (`AInteractiveObject` hold virtuals, `UInteractionComponent::StopInteract` + `Completed` /
-  `Canceled` binding in `AHorrorPlayerPawn`, door tap / hold-to-peek).
+  Hold interaction (door tap / hold-to-peek) is tested too (Dec 8 2026; `IA_Interact` must have
+  no triggers, so Started / Completed map to press / release). **Not built yet** (Claude app,
+  Dec 8 2026): the reworked locked-door rattle (tugs, side, `RattleShake`).
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP
