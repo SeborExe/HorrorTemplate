@@ -51,6 +51,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> JournalAction;
 
+	/** Crouch Input Action (C / Left Ctrl, no triggers). Hold to crouch, or a toggle with bToggleCrouch */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
+	TObjectPtr<UInputAction> CrouchAction;
+
+	/** Crouch is a toggle (press = down, press again = up) instead of hold */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Movement")
+	bool bToggleCrouch = false;
+
 	/** Drop Input Action (G, no triggers). Tap = drop the held item (right hand, else left); hold = throw, harder the longer it's held */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> DropAction;
@@ -201,6 +209,10 @@ protected:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoToggleJournal();
 
+	/** Crouch key pressed / released */
+	virtual void DoCrouchPressed();
+	virtual void DoCrouchReleased();
+
 	/** G pressed: starts timing a drop / throw */
 	virtual void DoDropPressed();
 
@@ -208,6 +220,10 @@ protected:
 	virtual void DoDropReleased();
 
 public:
+
+	/** Crouches (bCrouch) or stands up. Standing waits until there is room above (the engine retries every frame) */
+	UFUNCTION(BlueprintCallable, Category="Movement")
+	void SetCrouching(bool bCrouch);
 
 	/** Drops (Charge < 0) or throws (Charge 0..1 = Min..Max Throw Speed) the held item. Right hand, else left. Returns false with empty hands */
 	UFUNCTION(BlueprintCallable, Category="Drop")

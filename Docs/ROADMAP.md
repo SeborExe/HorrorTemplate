@@ -112,14 +112,16 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   `UJournalComponent` na kontrolerze — dziennik pod J (kursor, blokada ruchu), zapis; HUD: Note Reading Changed,
   Journal Toggled, Journal Entry Added („Journal updated”); testowy mesh kartki `SourceArt/Notes/`.
 - ❌ Telefon z aplikacjami, dziennik jako jedna z nich (później).
-- 🔨 Upuszczanie i rzucanie (napisane 2026-12-08, czeka na build, ustawienie wg `Docs/Drop_Setup.md` i test):
-  G klik = upuszczenie przedmiotu z prawej ręki (potem lewej) z fizyką, G trzymane = rzut (siła rośnie z czasem,
-  pasek na HUD); przedmiot zachowuje stan (latarka świeci dalej), skalę i zapisuje się w levelu; dźwięk uderzenia
-  zależny od siły + event Item Impact (pod hałas dla AI w fazie 5).
+- ✅ Upuszczanie i rzucanie (test 2026-12-08): G klik = upuszczenie przedmiotu z prawej ręki (potem lewej)
+  z fizyką, G trzymane = rzut (siła rośnie z czasem, pasek na HUD, cięższe przedmioty lecą wolniej — masa
+  z fizyki mesha); przedmiot zachowuje stan (latarka świeci dalej), skalę i zapisuje się w levelu; dźwięk
+  uderzenia zależny od siły + event Item Impact (pod hałas dla AI w fazie 5).
 
 ## Faza 5: chowanie się
 
-- ❌ Kucanie.
+- 🔨 Kucanie (napisane 2026-12-08, czeka na build, ustawienie wg `Docs/Crouch_Setup.md` i test): Ctrl / C —
+  trzymanie lub przełącznik (`bToggleCrouch`), kapsuła 96 → 55, prędkość 90, płynne opuszczenie widoku i rąk
+  o 60 cm, mniejszy head bob i cichsze kroki; skok / sprint wstaje, pod niskim sufitem czeka, aż będzie miejsce.
 - ❌ `AHidingSpot` (szafa, łóżko): przejście kamery, ograniczony obrót, wyglądanie przez szparę.
 - ❌ Stan „ukryty” na pawnie + delegat + wskaźnik na HUD.
 - ❌ Hałas (`MakeNoise` / `UPawnNoiseEmitterComponent`) przy sprincie, upuszczeniu, trzaśnięciu drzwiami.

@@ -32,6 +32,17 @@ void UHeadBobComponent::BeginPlay()
 	Camera = Character->FindComponentByClass<UCameraComponent>();
 	Character->LandedDelegate.AddUniqueDynamic(this, &ThisClass::HandleLanded);
 
+	// the camera sits on the arms mesh: lowering that keeps the arms in view while crouched
+	ViewRoot = Camera ? Camera->GetAttachParent() : nullptr;
+	if (ViewRoot == Character->GetRootComponent())
+	{
+		ViewRoot = Camera; // camera straight on the capsule: lower the camera itself
+	}
+	if (ViewRoot)
+	{
+		ViewRootBaseLocation = ViewRoot->GetRelativeLocation();
+	}
+
 	// the pawn may be possessed after BeginPlay, so don't test IsLocallyControlled here;
 	// TickComponent skips pawns that aren't player controlled
 	SetComponentTickEnabled(Camera != nullptr);
@@ -47,6 +58,11 @@ void UHeadBobComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (Camera)
 	{
 		Camera->ClearAdditiveOffset();
+	}
+
+	if (ViewRoot)
+	{
+		ViewRoot->SetRelativeLocation(ViewRootBaseLocation);
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -91,7 +107,8 @@ void UHeadBobComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 
 		if (FMath::FloorToInt(Phase / PI) != FMath::FloorToInt(OldPhase / PI))
 		{
-			PlayFootstep(FMath::Lerp(WalkFootstepVolume, SprintFootstepVolume, SprintAlpha), SprintAlpha);
+			const float CrouchScale = Character->bIsCrouched ? CrouchFootstepScale : 1.0f;
+			PlayFootstep(FMath::Lerp(WalkFootstepVolume, SprintFootstepVolume, SprintAlpha) * CrouchScale, SprintAlpha * CrouchScale);
 		}
 
 		// keep the number small; 2 PI = two steps, so the step test above still works
@@ -100,7 +117,21 @@ void UHeadBobComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 
 	CurrentLandingDip = FMath::FInterpTo(CurrentLandingDip, 0.0f, DeltaTime, LandingRecoverySpeed);
 
-	const float Scale = bBobEnabled ? BobScale * MoveBlend : 0.0f;
+	// crouch: lower the arms + camera in world space (the parent's Z is the character's up)
+	const bool bCrouched = Character->bIsCrouched;
+	const float TargetDrop = bCrouched ? CrouchViewDrop : 0.0f;
+	if (ViewRoot && !FMath::IsNearlyEqual(CurrentCrouchDrop, TargetDrop, 0.01f))
+	{
+		CurrentCrouchDrop = FMath::FInterpTo(CurrentCrouchDrop, TargetDrop, DeltaTime, CrouchTransitionSpeed);
+
+		const FVector WorldDown = Character->GetActorUpVector() * -CurrentCrouchDrop;
+		const FVector LocalDown = ViewRoot->GetAttachParent()
+			? ViewRoot->GetAttachParent()->GetComponentTransform().InverseTransformVectorNoScale(WorldDown)
+			: WorldDown;
+		ViewRoot->SetRelativeLocation(ViewRootBaseLocation + LocalDown);
+	}
+
+	const float Scale = bBobEnabled ? BobScale * MoveBlend * (bCrouched ? CrouchBobScale : 1.0f) : 0.0f;
 	const float TwiceCos = FMath::Cos(2.0f * Phase); // 1 at each step
 	const float Side = FMath::Sin(Phase);            // one side per step
 

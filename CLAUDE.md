@@ -201,7 +201,10 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   Hold-to-sprint (`WalkSpeed` 150 / `SprintSpeed` 400 cm/s, no stamina — unlike the
   template's `AHorrorCharacter`). Owns `UInteractionComponent`. Input actions:
   `SprintAction`, `InteractAction` (E), `CancelAction` (Esc), `UseLeftAction` (LMB),
-  `UseRightAction` (RMB), `JournalAction` (J, optional, bound only when set). `CancelAction` →
+  `UseRightAction` (RMB), `JournalAction` (J, optional, bound only when set), `CrouchAction`
+  (optional; hold, or toggle with `bToggleCrouch`; `SetCrouching(bool)` refuses to crouch while inspecting
+  or move-ignored; jump or sprint while crouched stands up; standing waits for room - the engine retries).
+  Constructor: Nav Agent `bCanCrouch`, `SetCrouchedHalfHeight(55)`, `MaxWalkSpeedCrouched` 90. `CancelAction` →
   `DoCancel`: closes the journal, else `Interaction->CancelInspect` (which only stops reading while
   a note is read). While reading a note LMB / RMB turn pages (`TurnPage(-1/+1)`); while the journal
   is open hand use is ignored. `DropAction` (G, optional): Started records the time, Completed /
@@ -236,6 +239,12 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `DefaultFootstepSound` fallback), volume walk/sprint/landing, random pitch;
   `OnFootstep(Surface, Location, Loudness 0..1)` for future AI hearing. Needs `PhysicsCore`
   (private dep). Surface names: Project Settings → Physics (user edits; ini rule).
+  Crouch view: the engine keeps meshes in place when the capsule shrinks (ACharacter::OnStartCrouch
+  offsets the mesh), so the component lowers `ViewRoot` (the camera's attach parent = FP arms mesh,
+  or the camera itself if it sits on the capsule) by `CrouchViewDrop` 60 cm in world down, converted
+  to the parent's space, FInterpTo `CrouchTransitionSpeed` 9; base relative location cached in BeginPlay
+  and restored in EndPlay. Crouched: bob × `CrouchBobScale` 0.6, footstep volume and loudness ×
+  `CrouchFootstepScale` 0.35.
 - `UFearComponent` (on the pawn, `ISaveKitSaveable`, ticks only while the value moves) —
   fear 0..1 = `BaseFear` (SaveGame, `SetBaseFear`) + spikes (`AddFear`, decay
   `SpikeDecayPerSecond`), shown value eased (`RiseSpeed` / `FallSpeed`), `OnFearChanged`.
@@ -690,11 +699,14 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   `/Game/Blueprints/Item/Notes/DA_Note_Example`, `BP_Note` → Note Data = it. Tested (Dec 8 2026). Drop /
   throw (`AHorrorPlayerPawn` `DropAction` + `DropHeldItem`, `UInventoryComponent::DropItemActor`,
   `AItemBase` impact sound / `Item Dropped` / `Item Impact`) is compiled into the editor and set up per
-  `Docs/Drop_Setup.md` (Dec 8 2026; the mass scaling of throws was added after, **not built yet**): `IA_Drop` (G in `IMC_Default`), pawn `DropAction`, `WBP_HUD`
+  `Docs/Drop_Setup.md` (Dec 8 2026, mass scaling of throws included): `IA_Drop` (G in `IMC_Default`), pawn `DropAction`, `WBP_HUD`
   `ThrowCharge` bar (160 × 6 under the crosshair) driven by Event Tick → `UpdateThrowCharge` (pawn cached
-  in `CachedPawn`, cast only when the owning pawn changes; visibility set only on change). Not tested in
-  PIE yet. Item meshes all have convex simple collision + `BlockAllDynamic`; `BP_Key` still uses the
-  engine placeholder mesh `VivePreControllerMesh`.
+  in `CachedPawn`, cast only when the owning pawn changes; visibility set only on change). Tested (Dec 8 2026). Item meshes all have convex simple collision + `BlockAllDynamic`; `BP_Key` still uses the
+  engine placeholder mesh `VivePreControllerMesh`. Crouch (pawn
+  `CrouchAction` / `bToggleCrouch` / `SetCrouching`, head bob crouch view drop + quieter steps) is compiled
+  into the editor and set up per `Docs/Crouch_Setup.md` (Dec 8 2026): `IA_Crouch` (Left Ctrl + C in
+  `IMC_Default`), `BP_HorrorPlayerPawn` Crouch Action; the BP doesn't override the C++ movement defaults
+  (Can Crouch true, half height 55, speed 90). Not tested in PIE yet.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

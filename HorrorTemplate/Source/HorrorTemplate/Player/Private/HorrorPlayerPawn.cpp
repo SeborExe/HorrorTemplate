@@ -24,6 +24,14 @@ AHorrorPlayerPawn::AHorrorPlayerPawn()
 	// own tick, so the pawn actor itself doesn't need to tick
 	PrimaryActorTick.bCanEverTick = false;
 
+	// crouching: capsule 96 -> 55 half height, slow sneaking. Edit both on the Character Movement component
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->GetNavAgentPropertiesRef().bCanCrouch = true;
+		Movement->SetCrouchedHalfHeight(55.0f);
+		Movement->MaxWalkSpeedCrouched = 90.0f;
+	}
+
 	Interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
 	HeadBob = CreateDefaultSubobject<UHeadBobComponent>(TEXT("HeadBob"));
 	Fear = CreateDefaultSubobject<UFearComponent>(TEXT("Fear"));
@@ -133,6 +141,14 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 			EnhancedInputComponent->BindAction(JournalAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoToggleJournal);
 		}
 
+		// crouch: hold, or toggle with bToggleCrouch
+		if (CrouchAction)
+		{
+			EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoCrouchPressed);
+			EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoCrouchReleased);
+			EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Canceled, this, &AHorrorPlayerPawn::DoCrouchReleased);
+		}
+
 		// G: tap drops, hold throws
 		if (DropAction)
 		{
@@ -186,11 +202,24 @@ void AHorrorPlayerPawn::DoJumpStart()
 		return;
 	}
 
+	// jump while crouched = stand up
+	if (bIsCrouched)
+	{
+		SetCrouching(false);
+		return;
+	}
+
 	Super::DoJumpStart();
 }
 
 void AHorrorPlayerPawn::DoStartSprint()
 {
+	// sprinting stands up
+	if (bIsCrouched || (GetCharacterMovement() && GetCharacterMovement()->bWantsToCrouch))
+	{
+		SetCrouching(false);
+	}
+
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->MaxWalkSpeed = SprintSpeed;
@@ -291,6 +320,41 @@ void AHorrorPlayerPawn::DoToggleJournal()
 		{
 			Journal->ToggleJournal();
 		}
+	}
+}
+
+void AHorrorPlayerPawn::DoCrouchPressed()
+{
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	const bool bWantsCrouch = Movement && Movement->bWantsToCrouch;
+
+	SetCrouching(bToggleCrouch ? !bWantsCrouch : true);
+}
+
+void AHorrorPlayerPawn::DoCrouchReleased()
+{
+	if (!bToggleCrouch)
+	{
+		SetCrouching(false);
+	}
+}
+
+void AHorrorPlayerPawn::SetCrouching(bool bCrouch)
+{
+	if (bCrouch)
+	{
+		// not while inspecting or in a scripted scene that holds the player still
+		if ((Interaction && Interaction->IsInspecting()) || IsMoveInputIgnored())
+		{
+			return;
+		}
+
+		Crouch();
+	}
+	else
+	{
+		// clears bWantsToCrouch; with no room above, the movement keeps trying until there is
+		UnCrouch();
 	}
 }
 

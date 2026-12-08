@@ -26,6 +26,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FFootstepSignature, TEnumAsByte<E
  *  names; assign Physical Materials to the floor materials). OnFootstep fires for every step and
  *  landing - a hook for noise for AI later.
  *
+ *  Crouch: while the character is crouched (ACharacter::bIsCrouched) the camera's parent (the first
+ *  person arms mesh) is lowered by CrouchViewDrop, smoothly, so view and arms go down together. The
+ *  engine keeps the meshes where they are when the capsule shrinks, so without this the view wouldn't
+ *  move. Crouched steps bob less and are quieter.
+ *
  *  Ticks only for the locally controlled pawn.
  */
 UCLASS(ClassGroup = (Camera), meta = (BlueprintSpawnableComponent))
@@ -37,7 +42,7 @@ public:
 
 	UHeadBobComponent();
 
-	/** Every step and landing: surface under the feet, where, and how loud (0-1, walk to sprint; landing uses LandingLoudness) */
+	/** Every step and landing: surface under the feet, where, and how loud (0-1, walk to sprint; crouched steps are scaled by CrouchFootstepScale; landing = 1) */
 	UPROPERTY(BlueprintAssignable, Category = "Head Bob|Footsteps")
 	FFootstepSignature OnFootstep;
 
@@ -123,6 +128,24 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Landing", meta = (ClampMin = 0.1))
 	float LandingRecoverySpeed = 8.0f;
 
+	// --- crouch
+
+	/** How far the view (and the arms) go down while crouched */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Crouch", meta = (ClampMin = 0, Units = "cm"))
+	float CrouchViewDrop = 60.0f;
+
+	/** How fast the view moves down / up when crouching / standing */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Crouch", meta = (ClampMin = 0.1))
+	float CrouchTransitionSpeed = 9.0f;
+
+	/** Bob multiplier while crouched */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Crouch", meta = (ClampMin = 0))
+	float CrouchBobScale = 0.6f;
+
+	/** Footstep volume and loudness multiplier while crouched */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Crouch", meta = (ClampMin = 0))
+	float CrouchFootstepScale = 0.35f;
+
 	// --- footsteps
 
 	/** Step sound per surface type. Surfaces missing here use DefaultFootstepSound */
@@ -169,6 +192,16 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCameraComponent> Camera;
+
+	/** The camera's parent (first person arms), lowered while crouched */
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> ViewRoot;
+
+	/** ViewRoot's relative location when standing */
+	FVector ViewRootBaseLocation = FVector::ZeroVector;
+
+	/** Current crouch drop (cm), moving towards CrouchViewDrop or 0 */
+	float CurrentCrouchDrop = 0.0f;
 
 	/** Stride phase in radians: one step = PI */
 	float Phase = 0.0f;
