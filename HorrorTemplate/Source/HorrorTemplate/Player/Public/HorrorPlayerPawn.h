@@ -43,9 +43,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> InteractAction;
 
-	/** Cancel Input Action (Esc). Puts an inspected item back */
+	/** Cancel Input Action (Esc). Closes the journal, stops reading a note, or puts an inspected item back */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> CancelAction;
+
+	/** Journal Input Action (J). Opens / closes the journal (UJournalComponent on the controller) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
+	TObjectPtr<UInputAction> JournalAction;
 
 	/** Use Left Hand Input Action (LMB). Activates UseItem on the left hand's item, or a two handed item */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
@@ -143,4 +147,12 @@ protected:
 	/** Activates UseItem on the right hand's item. Also callable from touch UI */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoUseRightHand();
+
+	/** Esc: closes the journal, else stops reading, else puts the inspected item back */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoCancel();
+
+	/** J: opens / closes the journal */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoToggleJournal();
 };

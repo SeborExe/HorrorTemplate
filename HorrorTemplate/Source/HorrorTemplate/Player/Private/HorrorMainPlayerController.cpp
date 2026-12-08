@@ -6,6 +6,7 @@
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
 #include "InventoryComponent.h"
+#include "JournalComponent.h"
 #include "ItemBase.h"
 #include "HorrorQuestManagerComponent.h"
 #include "ForcedLookComponent.h"
@@ -22,6 +23,7 @@ AHorrorMainPlayerController::AHorrorMainPlayerController()
 	QuestManager = CreateDefaultSubobject<UHorrorQuestManagerComponent>(TEXT("QuestManager"));
 	ForcedLook = CreateDefaultSubobject<UForcedLookComponent>(TEXT("ForcedLook"));
 	SceneControl = CreateDefaultSubobject<USceneControlComponent>(TEXT("SceneControl"));
+	Journal = CreateDefaultSubobject<UJournalComponent>(TEXT("Journal"));
 }
 
 void AHorrorMainPlayerController::BeginPlay()
@@ -92,6 +94,7 @@ void AHorrorMainPlayerController::OnPossess(APawn* InPawn)
 				HUDWidget->AddToPlayerScreen(0);
 				HUDWidget->SetupInventory(Inventory);
 				HUDWidget->SetupQuests(QuestManager);
+				HUDWidget->SetupJournal(Journal);
 			}
 			else
 			{

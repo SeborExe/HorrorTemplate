@@ -6,6 +6,7 @@
 #include "HeadBobComponent.h"
 #include "FearComponent.h"
 #include "InventoryComponent.h"
+#include "JournalComponent.h"
 #include "HorrorMainPlayerController.h"
 #include "HorrorPlayerAnimInstance.h"
 #include "ItemBase.h"
@@ -119,7 +120,14 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 			// release ends a hold (doors: short press = open / close, hold = ease it open)
 			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Completed, InteractionComp, &UInteractionComponent::StopInteract);
 			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Canceled, InteractionComp, &UInteractionComponent::StopInteract);
-			EnhancedInputComponent->BindAction(CancelAction, ETriggerEvent::Started, InteractionComp, &UInteractionComponent::CancelInspect);
+		}
+
+		// Esc: journal, then reading, then inspection
+		EnhancedInputComponent->BindAction(CancelAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoCancel);
+		// optional: a pawn Blueprint made before the journal has no Journal Action yet
+		if (JournalAction)
+		{
+			EnhancedInputComponent->BindAction(JournalAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoToggleJournal);
 		}
 
 		// hand item use
@@ -188,6 +196,13 @@ void AHorrorPlayerPawn::DoStopSprint()
 
 void AHorrorPlayerPawn::DoUseLeftHand()
 {
+	// reading a note: LMB = previous page
+	if (Interaction && Interaction->IsReading())
+	{
+		Interaction->TurnPage(-1);
+		return;
+	}
+
 	if (Interaction && Interaction->IsInspecting())
 	{
 		return;
@@ -195,6 +210,13 @@ void AHorrorPlayerPawn::DoUseLeftHand()
 
 	if (const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController()))
 	{
+		// clicks in the journal must not toggle the flashlight
+		const UJournalComponent* Journal = PlayerController->GetJournal();
+		if (Journal && Journal->IsJournalOpen())
+		{
+			return;
+		}
+
 		if (UInventoryComponent* PlayerInventory = PlayerController->GetInventory())
 		{
 			PlayerInventory->UseHandItem(EItemEquipHand::Left);
@@ -204,6 +226,13 @@ void AHorrorPlayerPawn::DoUseLeftHand()
 
 void AHorrorPlayerPawn::DoUseRightHand()
 {
+	// reading a note: RMB = next page
+	if (Interaction && Interaction->IsReading())
+	{
+		Interaction->TurnPage(1);
+		return;
+	}
+
 	if (Interaction && Interaction->IsInspecting())
 	{
 		return;
@@ -211,9 +240,45 @@ void AHorrorPlayerPawn::DoUseRightHand()
 
 	if (const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController()))
 	{
+		// clicks in the journal must not toggle the flashlight
+		const UJournalComponent* Journal = PlayerController->GetJournal();
+		if (Journal && Journal->IsJournalOpen())
+		{
+			return;
+		}
+
 		if (UInventoryComponent* PlayerInventory = PlayerController->GetInventory())
 		{
 			PlayerInventory->UseHandItem(EItemEquipHand::Right);
+		}
+	}
+}
+
+void AHorrorPlayerPawn::DoCancel()
+{
+	const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
+	UJournalComponent* Journal = PlayerController ? PlayerController->GetJournal() : nullptr;
+
+	if (Journal && Journal->IsJournalOpen())
+	{
+		Journal->CloseJournal();
+		return;
+	}
+
+	// reading -> back to inspecting; inspecting -> put the item back
+	if (Interaction)
+	{
+		Interaction->CancelInspect();
+	}
+}
+
+void AHorrorPlayerPawn::DoToggleJournal()
+{
+	if (const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController()))
+	{
+		if (UJournalComponent* Journal = PlayerController->GetJournal())
+		{
+			Journal->ToggleJournal();
 		}
 	}
 }

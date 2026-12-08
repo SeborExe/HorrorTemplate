@@ -98,13 +98,20 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   przymykanie); ogólna obsługa trzymania klawisza interakcji w `AInteractiveObject` (pod szuflady, szafki).
 - ✅ Szarpanie zamkniętych drzwi (test 2026-12-08): kilka szarpnięć skrzydła w stronę otwierania dla
   gracza, odbicie od zamka, dźwięk Locked Sound, lekki shake.
-- 🔨 Światła i prąd (napisane 2026-12-08, czeka na build i test): `ULampComponent` (lampa: światło +
-  świecący materiał, migotanie, przepalenie, obwód), `ALightSwitch` (włącznik, zapis), `AFuseBox` (Trip Power =
-  zanik prądu z migotaniem, dźwiękiem i strachem; E przywraca, opcjonalnie wymaga bezpiecznika; hak pod
-  minigierkę: `Fuse Box Used` + `Restore Power`), `UPowerSubsystem` (obwody jako tagi), `Event.Power.Lost` / `.Restored`.
+- ✅ Światła i prąd (test 2026-12-08): `ULampComponent` (lampa: światło + świecący materiał `M_Bulb`,
+  migotanie, przepalenie, obwód), `ALightSwitch` (włącznik, zapis), `AFuseBox` (Trip Power = zanik prądu
+  z migotaniem, dźwiękiem i strachem; E przywraca, opcjonalnie wymaga bezpiecznika; otwierana klapa z zapisem;
+  hak pod minigierkę: `Fuse Box Used` + `Restore Power`), `UPowerSubsystem` (obwody jako tagi),
+  `Event.Power.Lost` / `.Restored`; obiekty bez akcji nie łapią focusu (`Is Interaction Available`);
+  testowe meshe `SourceArt/Power/`.
 - ❌ Minigierka przy skrzynce z bezpiecznikami (później; hak już jest).
 - ❌ Okna (odłożone, brak konkretnej mechaniki).
-- ❌ Notatki / dokumenty (rozszerzenie `AItemInspectable` o stronę tekstu).
+- ✅ Notatki i dziennik (test 2026-12-08): `ANoteItem` — E ogląda, E czyta (tekst na ekranie, strony LPM / PPM,
+  E / Esc wraca), opcja od razu czytania; treść w Data Assecie `UNoteData` (`DA_Note_*`, 🔨 przeniesienie czeka na
+  build wg `Docs/NoteData_Setup.md`); pierwsze przeczytanie: flagi fabuły, `Event.Note.Read`, event Note Read;
+  `UJournalComponent` na kontrolerze — dziennik pod J (kursor, blokada ruchu), zapis; HUD: Note Reading Changed,
+  Journal Toggled, Journal Entry Added („Journal updated”); testowy mesh kartki `SourceArt/Notes/`.
+- ❌ Telefon z aplikacjami, dziennik jako jedna z nich (później).
 - ❌ Upuszczanie przedmiotów.
 
 ## Faza 5: chowanie się

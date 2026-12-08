@@ -4,6 +4,7 @@
 #include "InteractionComponent.h"
 #include "InteractiveObject.h"
 #include "ItemBase.h"
+#include "NoteItem.h"
 #include "InventoryComponent.h"
 #include "InteractableInterface.h"
 #include "HorrorMainPlayerController.h"
@@ -49,6 +50,7 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	// don't leave an item attached to a pawn that's going away
 	if (bIsInspecting)
 	{
+		StopReading();
 		CancelInspect();
 	}
 	else
@@ -97,6 +99,19 @@ void UInteractionComponent::Interact()
 			}
 		}
 
+		return;
+	}
+
+	// notes: Interact toggles reading
+	if (bIsReading)
+	{
+		StopReading();
+		return;
+	}
+
+	if (Cast<ANoteItem>(InspectedItem))
+	{
+		StartReading();
 		return;
 	}
 
@@ -298,6 +313,60 @@ void UInteractionComponent::BeginInspect()
 	{
 		Inventory->NotifyInspectionStarted(Item);
 	}
+
+	// a note may skip straight to reading
+	if (const ANoteItem* Note = Cast<ANoteItem>(Item); Note && Note->ShouldReadOnInspect())
+	{
+		StartReading();
+	}
+}
+
+ANoteItem* UInteractionComponent::GetReadNote() const
+{
+	return bIsReading ? Cast<ANoteItem>(InspectedItem) : nullptr;
+}
+
+void UInteractionComponent::StartReading()
+{
+	ANoteItem* Note = bIsInspecting ? Cast<ANoteItem>(InspectedItem) : nullptr;
+	if (bIsReading || !Note)
+	{
+		return;
+	}
+
+	bIsReading = true;
+	ReadPage = 0;
+
+	Note->NotifyRead(ResolveInteractingController());
+	OnReadingChanged.Broadcast(true, Note, ReadPage);
+}
+
+void UInteractionComponent::StopReading()
+{
+	if (!bIsReading)
+	{
+		return;
+	}
+
+	bIsReading = false;
+	ReadPage = 0;
+	OnReadingChanged.Broadcast(false, nullptr, 0);
+}
+
+void UInteractionComponent::TurnPage(int32 Direction)
+{
+	ANoteItem* Note = GetReadNote();
+	if (!Note || Direction == 0)
+	{
+		return;
+	}
+
+	const int32 NewPage = FMath::Clamp(ReadPage + FMath::Sign(Direction), 0, Note->GetPageCount() - 1);
+	if (NewPage != ReadPage)
+	{
+		ReadPage = NewPage;
+		OnReadingChanged.Broadcast(true, Note, ReadPage);
+	}
 }
 
 void UInteractionComponent::ConfirmPickup()
@@ -306,6 +375,8 @@ void UInteractionComponent::ConfirmPickup()
 	{
 		return;
 	}
+
+	StopReading();
 
 	AItemBase* Item = InspectedItem;
 
@@ -373,6 +444,13 @@ void UInteractionComponent::CancelInspect()
 		return;
 	}
 
+	// reading: Cancel only closes the text, the note stays in front of the camera
+	if (bIsReading)
+	{
+		StopReading();
+		return;
+	}
+
 	AItemBase* Item = InspectedItem;
 
 	InspectedItem = nullptr;
@@ -392,7 +470,7 @@ void UInteractionComponent::AddInspectRotation(float Yaw, float Pitch)
 {
 	UCameraComponent* Camera = ResolveCamera();
 
-	if (!bIsInspecting || !InspectedItem || !Camera)
+	if (!bIsInspecting || !InspectedItem || !Camera || bIsReading)
 	{
 		return;
 	}

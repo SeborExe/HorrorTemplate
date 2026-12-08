@@ -10,6 +10,7 @@
 
 class UInputMappingContext;
 class UInventoryComponent;
+class UJournalComponent;
 class UQuestManagerComponent;
 class UForcedLookComponent;
 class USceneControlComponent;
@@ -65,6 +66,10 @@ protected:
 	/** Input lock, fades and scene text for scripted scenes */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Scene", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<USceneControlComponent> SceneControl;
+
+	/** Notes the player has read. Saved with the controller */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Journal", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UJournalComponent> Journal;
 
 	/**
 	 *  Start a SaveKit session in DefaultSaveSlot on BeginPlay when none is active, e.g. when the level
@@ -122,6 +127,10 @@ public:
 	/** Returns the scene control component */
 	UFUNCTION(BlueprintPure, Category="Scene")
 	USceneControlComponent* GetSceneControlComponent() const { return SceneControl; }
+
+	/** Returns the journal */
+	UFUNCTION(BlueprintPure, Category="Journal")
+	UJournalComponent* GetJournal() const { return Journal; }
 
 	// IDialogueStateProvider
 	virtual void GetDialogueTags_Implementation(FGameplayTagContainer& OutTags) const override;

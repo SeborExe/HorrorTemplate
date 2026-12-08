@@ -49,4 +49,7 @@ namespace HorrorTags
 
 	/** An AFuseBox got power back. Context: its Circuits and InteractableTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Power_Restored);
+
+	/** An ANoteItem was read for the first time. Context: its NoteTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Note_Read);
 }

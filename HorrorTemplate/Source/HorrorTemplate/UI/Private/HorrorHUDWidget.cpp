@@ -6,6 +6,8 @@
 #include "InteractionComponent.h"
 #include "InteractableInterface.h"
 #include "ItemBase.h"
+#include "JournalComponent.h"
+#include "NoteItem.h"
 #include "QuestManagerComponent.h"
 
 void UHorrorHUDWidget::SetupInventory(UInventoryComponent* InInventory)
@@ -47,6 +49,7 @@ void UHorrorHUDWidget::SetupInteraction(UInteractionComponent* InInteraction)
 		Interaction->OnFocusedItemChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleFocusedItemChanged);
 		Interaction->OnFocusedInteractableChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleFocusedInteractableChanged);
 		Interaction->OnInspectStateChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleInspectStateChanged);
+		Interaction->OnReadingChanged.RemoveDynamic(this, &UHorrorHUDWidget::HandleReadingChanged);
 	}
 
 	Interaction = InInteraction;
@@ -56,6 +59,7 @@ void UHorrorHUDWidget::SetupInteraction(UInteractionComponent* InInteraction)
 		Interaction->OnFocusedItemChanged.AddDynamic(this, &UHorrorHUDWidget::HandleFocusedItemChanged);
 		Interaction->OnFocusedInteractableChanged.AddDynamic(this, &UHorrorHUDWidget::HandleFocusedInteractableChanged);
 		Interaction->OnInspectStateChanged.AddDynamic(this, &UHorrorHUDWidget::HandleInspectStateChanged);
+		Interaction->OnReadingChanged.AddDynamic(this, &UHorrorHUDWidget::HandleReadingChanged);
 	}
 
 	RefreshPrompt();
@@ -84,8 +88,31 @@ void UHorrorHUDWidget::SetupQuests(UQuestManagerComponent* InQuestManager)
 	}
 }
 
+void UHorrorHUDWidget::SetupJournal(UJournalComponent* InJournal)
+{
+	if (Journal == InJournal)
+	{
+		return;
+	}
+
+	if (Journal)
+	{
+		Journal->OnJournalToggled.RemoveDynamic(this, &UHorrorHUDWidget::HandleJournalToggled);
+		Journal->OnEntryAdded.RemoveDynamic(this, &UHorrorHUDWidget::HandleJournalEntryAdded);
+	}
+
+	Journal = InJournal;
+
+	if (Journal)
+	{
+		Journal->OnJournalToggled.AddDynamic(this, &UHorrorHUDWidget::HandleJournalToggled);
+		Journal->OnEntryAdded.AddDynamic(this, &UHorrorHUDWidget::HandleJournalEntryAdded);
+	}
+}
+
 void UHorrorHUDWidget::NativeDestruct()
 {
+	SetupJournal(nullptr);
 	SetupInteraction(nullptr);
 	SetupInventory(nullptr);
 	SetupQuests(nullptr);
@@ -136,6 +163,28 @@ void UHorrorHUDWidget::HandleInspectStateChanged(bool bInspecting)
 	BP_InspectionChanged(bInspecting, Item, Item && Item->CanBePickedUp());
 
 	RefreshPrompt();
+}
+
+void UHorrorHUDWidget::HandleReadingChanged(bool bReading, ANoteItem* Note, int32 Page)
+{
+	if (bReading && Note)
+	{
+		BP_NoteReadingChanged(true, Note->GetNoteContent(), Page, Note->GetPageCount());
+	}
+	else
+	{
+		BP_NoteReadingChanged(false, FNoteContent(), 0, 0);
+	}
+}
+
+void UHorrorHUDWidget::HandleJournalToggled(bool bOpen)
+{
+	BP_JournalToggled(bOpen, Journal ? Journal->GetEntries() : TArray<FJournalEntry>());
+}
+
+void UHorrorHUDWidget::HandleJournalEntryAdded(const FJournalEntry& Entry)
+{
+	BP_JournalEntryAdded(Entry);
 }
 
 void UHorrorHUDWidget::HandleInventoryChanged()

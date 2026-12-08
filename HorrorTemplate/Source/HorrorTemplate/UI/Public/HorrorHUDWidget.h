@@ -5,10 +5,13 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "ItemTypes.h"
+#include "NoteTypes.h"
 #include "QuestSystemTypes.h"
 #include "HorrorHUDWidget.generated.h"
 
 class AItemBase;
+class ANoteItem;
+class UJournalComponent;
 class UInventoryComponent;
 class UInteractionComponent;
 class UQuestManagerComponent;
@@ -24,6 +27,9 @@ class UQuestManagerComponent;
  *   - Equipped Changed            - update hand slot icons
  *   - Quests Changed              - rebuild the task list from the quest log
  *   - Show / Hide Scene Text      - a line over the screen during scenes ("3:00 AM"), drawn above fades
+ *   - Note Reading Changed        - show / hide a note's text while reading, page turns
+ *   - Journal Toggled             - open / close the journal panel with all read notes
+ *   - Journal Entry Added         - a new note went into the journal ("Journal updated")
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -44,6 +50,10 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UQuestManagerComponent> QuestManager;
 
+	/** Journal being displayed (lives on the controller) */
+	UPROPERTY(Transient)
+	TObjectPtr<UJournalComponent> Journal;
+
 public:
 
 	/** Binds to an inventory and pushes its current state to Blueprint. Call once after creation */
@@ -54,6 +64,13 @@ public:
 
 	/** Binds to a quest log and pushes its active quests to Blueprint. Call once after creation */
 	void SetupQuests(UQuestManagerComponent* InQuestManager);
+
+	/** Binds to the journal. Call once after creation */
+	void SetupJournal(UJournalComponent* InJournal);
+
+	/** Returns the journal (for the journal panel), or null */
+	UFUNCTION(BlueprintPure, Category="HUD")
+	UJournalComponent* GetJournal() const { return Journal; }
 
 	/** Shows a line of scene text (USceneControlComponent, Time Skip) */
 	void ShowSceneText(const FText& Text) { BP_ShowSceneText(Text); }
@@ -86,6 +103,15 @@ protected:
 
 	UFUNCTION()
 	void HandleQuestDataChanged();
+
+	UFUNCTION()
+	void HandleReadingChanged(bool bReading, ANoteItem* Note, int32 Page);
+
+	UFUNCTION()
+	void HandleJournalToggled(bool bOpen);
+
+	UFUNCTION()
+	void HandleJournalEntryAdded(const FJournalEntry& Entry);
 
 	/**
 	 *  Show or hide the interaction prompt. Text is the item's display name when
@@ -121,4 +147,20 @@ protected:
 	/** Hide the scene text */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Hide Scene Text"))
 	void BP_HideSceneText();
+
+	/**
+	 *  Reading a note started, stopped or turned a page. Show Content.Title and Content.Pages[Page]
+	 *  (and Content.Image if set) over the screen; hide it when bReading is false.
+	 *  PageCount > 1 = show "LMB / RMB" page hints and "Page x / y"
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Note", meta = (DisplayName = "Note Reading Changed"))
+	void BP_NoteReadingChanged(bool bReading, const FNoteContent& Content, int32 Page, int32 PageCount);
+
+	/** The journal opened (Entries = every read note, oldest first) or closed. The mouse cursor is shown while open */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Journal", meta = (DisplayName = "Journal Toggled"))
+	void BP_JournalToggled(bool bOpen, const TArray<FJournalEntry>& Entries);
+
+	/** A note was added to the journal for the first time */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Journal", meta = (DisplayName = "Journal Entry Added"))
+	void BP_JournalEntryAdded(const FJournalEntry& Entry);
 };

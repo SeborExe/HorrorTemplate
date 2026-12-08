@@ -9,6 +9,7 @@
 
 class AItemBase;
 class AInteractiveObject;
+class ANoteItem;
 class APawn;
 class APlayerController;
 class UCameraComponent;
@@ -19,6 +20,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFocusedItemChangedDelegate, AItemBa
 
 /** Broadcast when the player enters or leaves item inspection */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FInspectStateChangedDelegate, bool, bInspecting);
+
+/** Broadcast when reading a note starts / stops and when the page changes. Note is null when reading stopped */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FReadingChangedDelegate, bool, bReading, ANoteItem*, Note, int32, Page);
 
 /** Broadcast when the IInteractableInterface actor under the crosshair changes (null when none), and again after it's used */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFocusedInteractableChangedDelegate, AActor*, Interactable);
@@ -33,6 +37,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFocusedInteractableChangedDelegate,
  *  When no item is focused, an actor implementing IInteractableInterface (C++ or
  *  Blueprint) under the crosshair is focused instead: highlighted through
  *  SetInteractionHighlight and used through OnInteract on Interact.
+ *  Notes (ANoteItem): Interact while inspecting one starts reading (the HUD shows the text,
+ *  TurnPage flips pages); Interact or Cancel stop reading and go back to inspecting.
  */
 UCLASS(ClassGroup=(Horror), meta=(BlueprintSpawnableComponent))
 class HORRORTEMPLATE_API UInteractionComponent : public UActorComponent
@@ -55,6 +61,10 @@ public:
 	/** Broadcast when the focused interactable changes, and again right after it's used so prompts can refresh */
 	UPROPERTY(BlueprintAssignable, Category="Interaction")
 	FFocusedInteractableChangedDelegate OnFocusedInteractableChanged;
+
+	/** Broadcast when reading a note starts / stops and on every page turn */
+	UPROPERTY(BlueprintAssignable, Category="Interaction")
+	FReadingChangedDelegate OnReadingChanged;
 
 protected:
 
@@ -97,6 +107,12 @@ protected:
 	/** True while inspecting an item */
 	bool bIsInspecting = false;
 
+	/** True while the inspected item is a note being read */
+	bool bIsReading = false;
+
+	/** Page shown while reading */
+	int32 ReadPage = 0;
+
 	/** World transform to restore the inspected item to on cancel */
 	FTransform InspectRestoreTransform;
 
@@ -131,9 +147,33 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Interaction")
 	void StopInteract();
 
-	/** Puts the inspected item back where it was and leaves inspection */
+	/** Puts the inspected item back where it was and leaves inspection. While reading, only stops reading */
 	UFUNCTION(BlueprintCallable, Category="Interaction")
 	void CancelInspect();
+
+	/** Starts reading the inspected note. No-op when not inspecting a note */
+	UFUNCTION(BlueprintCallable, Category="Interaction|Note")
+	void StartReading();
+
+	/** Stops reading, back to inspecting the note */
+	UFUNCTION(BlueprintCallable, Category="Interaction|Note")
+	void StopReading();
+
+	/** Turns the page while reading: +1 next, -1 previous (clamped) */
+	UFUNCTION(BlueprintCallable, Category="Interaction|Note")
+	void TurnPage(int32 Direction);
+
+	/** Returns true while a note is being read */
+	UFUNCTION(BlueprintPure, Category="Interaction|Note")
+	bool IsReading() const { return bIsReading; }
+
+	/** Returns the page shown while reading */
+	UFUNCTION(BlueprintPure, Category="Interaction|Note")
+	int32 GetReadPage() const { return ReadPage; }
+
+	/** Returns the note being read, or null */
+	UFUNCTION(BlueprintPure, Category="Interaction|Note")
+	ANoteItem* GetReadNote() const;
 
 	/** Rotates the inspected item from look input. No-op when not inspecting */
 	void AddInspectRotation(float Yaw, float Pitch);

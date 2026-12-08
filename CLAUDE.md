@@ -201,7 +201,10 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   Hold-to-sprint (`WalkSpeed` 150 / `SprintSpeed` 400 cm/s, no stamina — unlike the
   template's `AHorrorCharacter`). Owns `UInteractionComponent`. Input actions:
   `SprintAction`, `InteractAction` (E), `CancelAction` (Esc), `UseLeftAction` (LMB),
-  `UseRightAction` (RMB). While inspecting, `DoAim` rotates the inspected item instead
+  `UseRightAction` (RMB), `JournalAction` (J, optional, bound only when set). `CancelAction` →
+  `DoCancel`: closes the journal, else `Interaction->CancelInspect` (which only stops reading while
+  a note is read). While reading a note LMB / RMB turn pages (`TurnPage(-1/+1)`); while the journal
+  is open hand use is ignored. While inspecting, `DoAim` rotates the inspected item instead
   of the camera and `DoMove` / `DoJumpStart` / hand use are suppressed. Hand use goes
   through the controller's inventory (`UseHandItem`). `DoStartSprint` / `DoStopSprint` /
   `DoUseLeftHand` / `DoUseRightHand` are `BlueprintCallable` for touch UI.
@@ -298,6 +301,11 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `ETriggerEvent::Started`) calls `BeginHoldInteract` and stores `HeldObject`; `StopInteract`
   (bound to `Completed` and `Canceled`) calls `EndHoldInteract(PC, false)`; blocking ends it
   with `bCancelled`. The hold survives the crosshair slipping off the object.
+  Notes: `Interact` while inspecting an `ANoteItem` → `StartReading` (calls `Note->NotifyRead(PC)`);
+  `Interact` / `CancelInspect` while reading → `StopReading` (back to inspecting); `BeginInspect`
+  starts reading at once for `bReadOnInspect`. `TurnPage(Dir)` clamps to the page count; no item
+  rotation while reading; `ConfirmPickup` / `EndPlay` stop reading. `OnReadingChanged(bReading,
+  Note, Page)` fires on start / stop / page turn. `IsReading`, `GetReadPage`, `GetReadNote`.
 
 **Game core — items (`Items/`)**
 
@@ -322,6 +330,23 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   - `AItemUsable` — inspect + pick up (e.g. key). No code of its own: a key is an
     `AItemUsable` Blueprint with an `ItemTag` that a lock's `RequiredItemTag` matches.
   - `AItemInspectable` — inspect only (view-only prop).
+  - `ANoteItem` (`: AItemInspectable`, Blueprintable) — readable note. Text lives in a
+    `UNoteData` asset (`NoteData.h`, `UDataAsset`, `Content` = `FNoteContent` from `NoteTypes.h`:
+    `Title`, `Pages` (multi-line texts), soft `Image`; all SaveGame; assets named `DA_Note_<Name>`).
+    Actor: `NoteData`, `NoteTag`, `StoryTagsOnRead`, `bAddToJournal`, `bReadOnInspect`, `ReadSound`
+    (2D), `bHasBeenRead` (SaveGame). `GetNoteContent` (empty without NoteData), `GetNoteData`.
+    `NotifyRead`: sound, journal `AddEntry(NoteData)` every time (journal dedupes by asset path), first
+    time only: grant story tags, `Event.Note.Read` (context NoteTag), always BP `Note Read(Reader,
+    bFirstTime)`. `GetPageCount` is at least 1. Test mesh `SourceArt/Notes/SM_Note_Paper.glb`
+    (A5, curled, dog-ear, two material slots front / back with 0..1 UVs; `make_note.py`).
+- `UJournalComponent` (on the controller as `Journal`, `ISaveKitSaveable`) — `Entries`
+  (`TArray<FJournalEntry>` {Id = asset path, soft `NoteData`, `Content` copy}, SaveGame, oldest
+  first), `AddEntry(UNoteData*)` (once per asset, fires `OnEntryAdded`), `HasEntry(UNoteData*)`,
+  `GetEntries`; `OnSaveDataLoaded` refreshes each `Content` from its asset (edited text reaches old
+  saves). Future: the journal becomes an app on an in-game phone (user's plan, later). `OpenJournal` (refused while inspecting or while
+  interaction is blocked): stacked look / move ignore, blocks the pawn's interaction, shows the
+  cursor, `FInputModeGameAndUI` (keys still reach the game); `CloseJournal` reverses it with
+  `FInputModeGameOnly`; `ToggleJournal`; `OnJournalToggled(bOpen)`. Not paused. Closes in `EndPlay`.
 - `ALightItem` (`: AItemEquippable`) — carryable light; `UPointLightComponent` (named
   `LightComponentName`) so subclasses can swap the class. `UseItem` toggles on/off;
   `OnStashed` switches it off. Percentage battery drained on a **timer**
@@ -548,7 +573,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 
 - `HorrorGameplayTags.h` — native tags in namespace `HorrorTags` (defined in C++, no ini
   entry needed): `Event_Item_PickedUp`, `Event_Interact_Used`, `Event_Interact_Unlocked`,
-  `Event_Interact_Denied`, `Event_Scare_Triggered`, `Event_Watch_Seen`, `Event_Watch_LookedAt`, `Event_Trigger_Fired`, `Event_Door_Opened`, `Event_Door_Closed`, `Event_Power_Lost`, `Event_Power_Restored`. Add new event tags the game reports here.
+  `Event_Interact_Denied`, `Event_Scare_Triggered`, `Event_Watch_Seen`, `Event_Watch_LookedAt`, `Event_Trigger_Fired`, `Event_Door_Opened`, `Event_Door_Closed`, `Event_Power_Lost`, `Event_Power_Restored`, `Event_Note_Read`. Add new event tags the game reports here.
 - `UHorrorQuestManagerComponent` (`: UQuestManagerComponent, ISaveKitSaveable`) — the quest
   log the controller creates. `SerializeCustomData` → `SerializeQuestState(Ar)` (whole
   state: quests, steps, objective progress, granted tags, tracked quest; import re-evaluates).
@@ -636,7 +661,18 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   no triggers, so Started / Completed map to press / release). The `Power/` module is built and partly
   tested (Dec 8 2026: lamps, switch, outage via trigger, restore); still to check: fuse item, save,
   minigame hook. `IsInteractionAvailable` + the HUD empty-prompt rule are
-  tested (Dec 8 2026). **Not built yet** (Claude app, Dec 8 2026): the fuse box lid (`LidMesh`).
+  tested (Dec 8 2026). The fuse box lid is tested too (Dec 8 2026). Notes + journal (`ANoteItem`,
+  `UJournalComponent`, reading in `UInteractionComponent`, pawn `JournalAction` / `DoCancel`, HUD
+  `Note Reading Changed` / `Journal Toggled` / `Journal Entry Added`, `Event.Note.Read`) are set up per
+  `Docs/Notes_Setup.md` and tested (Dec 8 2026):
+  `IA_Journal` (J in `IMC_Default`), pawn `JournalAction`, `/Game/Blueprints/Item/BP_Note`,
+  `WBP_JournalEntryButton` (`EntryIndex`, `OnEntryClicked(Index)`), and in `WBP_HUD`: `ReadingPanel`,
+  `JournalPanel` (functions `ShowJournalEntry`, `RefreshJournalPage`, `BindEntryButton`,
+  `SetReadImageTexture`, `ApplyNoteInspectHint` - "Click [E] to read" after the inspection hints),
+  `JournalToast` (shown 2.5 s via Retriggerable Delay; no fade animation yet). Note text moved into
+  `UNoteData` assets (`ANoteItem::NoteData`, journal entries keep a soft `NoteData` ref + a refreshed
+  `Content` copy) - compiled into the editor and migrated per `Docs/NoteData_Setup.md` (Dec 8 2026):
+  `/Game/Blueprints/Item/Notes/DA_Note_Example`, `BP_Note` → Note Data = it. Not tested in PIE yet.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP
