@@ -3,6 +3,9 @@
 
 #include "ItemBase.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 AItemBase::AItemBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -22,6 +25,48 @@ void AItemBase::BeginPlay()
 	// set up the outline stencil once; the outline itself is toggled in Highlight/Unhighlight
 	Mesh->SetCustomDepthStencilValue(HighlightStencilValue);
 	Mesh->SetRenderCustomDepth(false);
+
+	// impact sounds; hit events only arrive while "Simulation Generates Hit Events" is on (set when dropped)
+	Mesh->OnComponentHit.AddUniqueDynamic(this, &AItemBase::HandleMeshHit);
+}
+
+void AItemBase::OnDropped(bool bThrown)
+{
+	Mesh->SetNotifyRigidBodyCollision(true);
+	LastImpactTime = -1.0;
+
+	BP_OnDropped(bThrown);
+}
+
+void AItemBase::HandleMeshHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+{
+	if (bInInventory || !Mesh->IsSimulatingPhysics())
+	{
+		return;
+	}
+
+	// impulse / mass ~ the speed lost in the hit
+	const float Speed = NormalImpulse.Size() / FMath::Max(Mesh->GetMass(), 0.1f);
+	if (Speed < MinImpactSpeed)
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	const double Now = World ? World->GetTimeSeconds() : 0.0;
+	if (LastImpactTime >= 0.0 && Now - LastImpactTime < 0.12)
+	{
+		return;
+	}
+	LastImpactTime = Now;
+
+	if (ImpactSound)
+	{
+		const float Volume = FMath::GetMappedRangeValueClamped(FVector2f(MinImpactSpeed, FMath::Max(FullImpactSpeed, MinImpactSpeed + 1.0f)), FVector2f(0.25f, 1.0f), Speed);
+		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Hit.ImpactPoint, Volume);
+	}
+
+	BP_OnImpact(Speed, Hit.ImpactPoint);
 }
 
 void AItemBase::OnStashed()

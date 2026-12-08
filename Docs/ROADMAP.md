@@ -107,12 +107,15 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 - ❌ Minigierka przy skrzynce z bezpiecznikami (później; hak już jest).
 - ❌ Okna (odłożone, brak konkretnej mechaniki).
 - ✅ Notatki i dziennik (test 2026-12-08): `ANoteItem` — E ogląda, E czyta (tekst na ekranie, strony LPM / PPM,
-  E / Esc wraca), opcja od razu czytania; treść w Data Assecie `UNoteData` (`DA_Note_*`, 🔨 przeniesienie czeka na
-  build wg `Docs/NoteData_Setup.md`); pierwsze przeczytanie: flagi fabuły, `Event.Note.Read`, event Note Read;
+  E / Esc wraca), opcja od razu czytania; treść w Data Assecie `UNoteData` (`DA_Note_*`,
+  dziennik trzyma referencję do assetu); pierwsze przeczytanie: flagi fabuły, `Event.Note.Read`, event Note Read;
   `UJournalComponent` na kontrolerze — dziennik pod J (kursor, blokada ruchu), zapis; HUD: Note Reading Changed,
   Journal Toggled, Journal Entry Added („Journal updated”); testowy mesh kartki `SourceArt/Notes/`.
 - ❌ Telefon z aplikacjami, dziennik jako jedna z nich (później).
-- ❌ Upuszczanie przedmiotów.
+- 🔨 Upuszczanie i rzucanie (napisane 2026-12-08, czeka na build, ustawienie wg `Docs/Drop_Setup.md` i test):
+  G klik = upuszczenie przedmiotu z prawej ręki (potem lewej) z fizyką, G trzymane = rzut (siła rośnie z czasem,
+  pasek na HUD); przedmiot zachowuje stan (latarka świeci dalej), skalę i zapisuje się w levelu; dźwięk uderzenia
+  zależny od siły + event Item Impact (pod hałas dla AI w fazie 5).
 
 ## Faza 5: chowanie się
 

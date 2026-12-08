@@ -10,6 +10,8 @@
 #include "ItemBase.generated.h"
 
 class UStaticMeshComponent;
+class UPrimitiveComponent;
+class USoundBase;
 
 /**
  *  Abstract base class for every item.
@@ -56,6 +58,25 @@ protected:
 
 	/** True while an inventory holds the item. Set by UInventoryComponent */
 	bool bInInventory = false;
+
+	/** Played where the item hits something while simulating physics (dropped / thrown). Louder the harder it hits. Empty = silent */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Drop")
+	TObjectPtr<USoundBase> ImpactSound;
+
+	/** Slower hits than this are silent */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Drop", meta = (ClampMin = 0, Units = "cm/s"))
+	float MinImpactSpeed = 100.0f;
+
+	/** Hits at this speed and above play ImpactSound at full volume */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Drop", meta = (ClampMin = 1, Units = "cm/s"))
+	float FullImpactSpeed = 800.0f;
+
+	/** The item's scale in the world, recorded when picked up and restored when dropped (hands use their own). Saved */
+	UPROPERTY(SaveGame)
+	FVector WorldScale = FVector::OneVector;
+
+	/** Time of the last impact sound, so a bouncing item doesn't spam it */
+	double LastImpactTime = -1.0;
 
 public:
 
@@ -144,6 +165,21 @@ public:
 	/** Called by the inventory when it takes or releases the item */
 	void SetInInventory(bool bNewInInventory) { bInInventory = bNewInInventory; }
 
+	/** World scale to restore when the item is dropped */
+	FVector GetWorldScale() const { return WorldScale; }
+	void SetWorldScale(const FVector& NewScale) { WorldScale = NewScale; }
+
+	/** Called by the inventory after the item was dropped / thrown into the world. Override and call Super */
+	virtual void OnDropped(bool bThrown);
+
+	/** The item left the player's hand into the world. bThrown = thrown, not just dropped */
+	UFUNCTION(BlueprintImplementableEvent, Category="Item|Drop", meta = (DisplayName = "Item Dropped"))
+	void BP_OnDropped(bool bThrown);
+
+	/** The item hit something hard enough to be heard (Speed in cm/s). Phase 5 noise for the AI hooks in here */
+	UFUNCTION(BlueprintImplementableEvent, Category="Item|Drop", meta = (DisplayName = "Item Impact"))
+	void BP_OnImpact(float Speed, FVector Location);
+
 	// ISaveKitSaveable
 	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;
 	virtual void OnSaveDataLoaded_Implementation() override;
@@ -159,4 +195,10 @@ public:
 	/** Passes the restore to Blueprint. Mark Blueprint variables as SaveGame to have them saved */
 	UFUNCTION(BlueprintImplementableEvent, Category="Item|Save", meta = (DisplayName = "Item State Restored"))
 	void BP_OnItemStateRestored();
+
+private:
+
+	/** Physics hit of the mesh: impact sound + Item Impact */
+	UFUNCTION()
+	void HandleMeshHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 };

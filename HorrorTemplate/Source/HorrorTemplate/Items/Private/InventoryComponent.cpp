@@ -144,6 +144,9 @@ AItemBase* UInventoryComponent::AddItemActor(AItemBase* Item)
 		return nullptr;
 	}
 
+	// remembered for dropping it again (the hand applies its own scale)
+	Item->SetWorldScale(Item->GetActorScale3D());
+
 	// put it away first: this detaches it from the inspection camera and stops any running behaviour
 	StashItem(Item);
 
@@ -221,6 +224,75 @@ bool UInventoryComponent::RemoveItemActor(AItemBase* Item)
 	Items.Remove(Item);
 	Item->SetInInventory(false);
 	Item->Destroy();
+
+	OnInventoryChanged.Broadcast();
+	return true;
+}
+
+bool UInventoryComponent::DropItemActor(AItemBase* Item, FVector Location, FRotator Rotation, FVector Velocity, bool bThrown)
+{
+	if (!IsValid(Item) || !Items.Contains(Item))
+	{
+		return false;
+	}
+
+	// out of the hand without stashing (stashing would hide it and switch a flashlight off)
+	if (bTwoHandedEquipped && EquippedRightItem == Item)
+	{
+		EquippedRightItem = nullptr;
+		EquippedLeftItem = nullptr;
+		bTwoHandedEquipped = false;
+
+		if (AItemEquippable* Equippable = Cast<AItemEquippable>(Item))
+		{
+			Equippable->OnUnequipped();
+		}
+
+		OnEquippedChanged.Broadcast(EItemEquipHand::Right, nullptr);
+		OnEquippedChanged.Broadcast(EItemEquipHand::Left, nullptr);
+	}
+	else if (EquippedRightItem == Item || EquippedLeftItem == Item)
+	{
+		const EItemEquipHand Hand = (EquippedRightItem == Item) ? EItemEquipHand::Right : EItemEquipHand::Left;
+		(Hand == EItemEquipHand::Right ? EquippedRightItem : EquippedLeftItem) = nullptr;
+
+		if (AItemEquippable* Equippable = Cast<AItemEquippable>(Item))
+		{
+			Equippable->OnUnequipped();
+		}
+
+		OnEquippedChanged.Broadcast(Hand, nullptr);
+	}
+
+	Items.Remove(Item);
+	Item->SetInInventory(false);
+	Item->SetOwner(nullptr);
+
+	Item->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Item->SetActorScale3D(Item->GetWorldScale());
+	Item->SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+	Item->SetActorHiddenInGame(false);
+	Item->SetActorEnableCollision(true);
+
+	if (UStaticMeshComponent* ItemMesh = Item->GetMesh())
+	{
+		ItemMesh->SetSimulatePhysics(true);
+
+		if (ItemMesh->IsSimulatingPhysics())
+		{
+			ItemMesh->SetPhysicsLinearVelocity(Velocity);
+
+			// a little tumble so it doesn't fly like a brick
+			const float Spin = bThrown ? 360.0f : 90.0f;
+			ItemMesh->SetPhysicsAngularVelocityInDegrees(FVector(FMath::FRandRange(-Spin, Spin), FMath::FRandRange(-Spin, Spin), FMath::FRandRange(-Spin, Spin)));
+		}
+		else
+		{
+			UE_LOG(LogHorrorTemplate, Warning, TEXT("DropItemActor: '%s' can't simulate physics (does its mesh have simple collision?) - it stays where it was dropped"), *GetNameSafe(Item));
+		}
+	}
+
+	Item->OnDropped(bThrown);
 
 	OnInventoryChanged.Broadcast();
 	return true;

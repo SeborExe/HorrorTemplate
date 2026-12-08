@@ -121,6 +121,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Inventory")
 	bool RemoveItemActor(AItemBase* Item);
 
+	/**
+	 *  Takes a held item out of the inventory and puts it into the world at Location / Rotation with physics
+	 *  and Velocity (cm/s). It keeps its state (a lit flashlight stays lit) and can be picked up again.
+	 *  Needs a mesh with simple collision, or it can't simulate. bThrown is passed to the item's Item Dropped
+	 */
+	UFUNCTION(BlueprintCallable, Category="Inventory")
+	bool DropItemActor(AItemBase* Item, FVector Location, FRotator Rotation, FVector Velocity, bool bThrown = false);
+
 	/** Returns true if the inventory holds at least one item of the class */
 	UFUNCTION(BlueprintPure, Category="Inventory")
 	bool HasItem(TSubclassOf<AItemBase> ItemClass) const;

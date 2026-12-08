@@ -204,7 +204,14 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `UseRightAction` (RMB), `JournalAction` (J, optional, bound only when set). `CancelAction` →
   `DoCancel`: closes the journal, else `Interaction->CancelInspect` (which only stops reading while
   a note is read). While reading a note LMB / RMB turn pages (`TurnPage(-1/+1)`); while the journal
-  is open hand use is ignored. While inspecting, `DoAim` rotates the inspected item instead
+  is open hand use is ignored. `DropAction` (G, optional): Started records the time, Completed /
+  Canceled → `DropHeldItem(GetThrowCharge())`: tap (< `DropHoldThreshold` 0.2 s) drops forward at
+  `DropSpeed` 120, hold throws at Lerp(`MinThrowSpeed` 500, `MaxThrowSpeed` 1400, charge over
+  `ThrowChargeTime` 0.8 s) aimed `ThrowUpAngle` 6° up, scaled by mass after the drop (item simulates →
+  `GetMass`): × (`ThrowFullSpeedMass` 1 kg / Mass)^`ThrowMassExponent` 1 above that mass, spin too; pawn velocity added; released `DropDistance` 55 cm
+  in front of the camera (pulled back 15 cm from a wall hit). Right hand / two-handed item first, else
+  left; refused while inspecting, interaction-blocked or in the journal. `GetThrowCharge` (BlueprintPure,
+  -1 when not charging) feeds a HUD bar. While inspecting, `DoAim` rotates the inspected item instead
   of the camera and `DoMove` / `DoJumpStart` / hand use are suppressed. Hand use goes
   through the controller's inventory (`UseHandItem`). `DoStartSprint` / `DoStopSprint` /
   `DoUseLeftHand` / `DoUseRightHand` are `BlueprintCallable` for touch UI.
@@ -314,7 +321,11 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `AItemBase` (abstract, tick off) — `TObjectPtr` static mesh root, `FItemData`,
   `FGameplayTag ItemTag` (matched exactly by locks), outline highlight via Custom Depth
   (`HighlightStencilValue`, read by an outline post-process material),
-  `BP_OnHighlightChanged`. Constructor takes `FObjectInitializer` and the whole item
+  `BP_OnHighlightChanged`. Drop support: `WorldScale` (SaveGame; recorded by the inventory on pickup,
+  restored on drop), `ImpactSound` / `MinImpactSpeed` 100 / `FullImpactSpeed` 800 (mesh `OnComponentHit`,
+  speed = impulse / mass, volume 0.25..1, 0.12 s cooldown, ignored while held), virtual `OnDropped(bThrown)`
+  (turns on hit events, BP `Item Dropped`), BP `Item Impact(Speed, Location)` = hook for AI noise later.
+  Constructor takes `FObjectInitializer` and the whole item
   chain forwards it (`AItemBase` → `AItemEquippable` → `ALightItem` → `AFlashlightItem`),
   so subobject class overrides are explicit. Virtual `OnStashed()` (+ `BP_OnStashed`) is
   called whenever the inventory puts the item away out of sight. `ISaveKitSaveable`: every
@@ -347,6 +358,11 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   interaction is blocked): stacked look / move ignore, blocks the pawn's interaction, shows the
   cursor, `FInputModeGameAndUI` (keys still reach the game); `CloseJournal` reverses it with
   `FInputModeGameOnly`; `ToggleJournal`; `OnJournalToggled(bOpen)`. Not paused. Closes in `EndPlay`.
+- `UInventoryComponent::DropItemActor(Item, Location, Rotation, Velocity, bThrown)` — out of the hand
+  without stashing (`OnUnequipped`, slot cleared, `OnEquippedChanged`; a lit flashlight stays lit), removed
+  from `Items`, owner cleared, detached, `WorldScale` restored, teleported, shown, collision + physics on,
+  linear velocity + random spin, `OnDropped`, `OnInventoryChanged`. Needs simple collision on the mesh
+  (logs a warning otherwise). The dropped actor is a runtime actor: SaveKit respawns it with its transform.
 - `ALightItem` (`: AItemEquippable`) — carryable light; `UPointLightComponent` (named
   `LightComponentName`) so subclasses can swap the class. `UseItem` toggles on/off;
   `OnStashed` switches it off. Percentage battery drained on a **timer**
@@ -644,7 +660,6 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   occluders (no depth test yet).
 - Key tags live in the `DT_GameplayTag_Keys` table (`Item.Key.*`); `BP_Key`
   (`AItemUsable`) + `BP_Door` (`AInteractiveObject`) are the first lock/key pair.
-- No way to drop an item back into the world yet.
 - Plugin wiring (quest log on the controller, quest events, dialogue state provider,
   dialogue actions, HUD quest hook) builds (Dec 7 2026). The SaveKit integration (same
   day: items, inventory, interactive objects, quest log, controller, pawn, save library,
@@ -672,7 +687,14 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   `JournalToast` (shown 2.5 s via Retriggerable Delay; no fade animation yet). Note text moved into
   `UNoteData` assets (`ANoteItem::NoteData`, journal entries keep a soft `NoteData` ref + a refreshed
   `Content` copy) - compiled into the editor and migrated per `Docs/NoteData_Setup.md` (Dec 8 2026):
-  `/Game/Blueprints/Item/Notes/DA_Note_Example`, `BP_Note` → Note Data = it. Not tested in PIE yet.
+  `/Game/Blueprints/Item/Notes/DA_Note_Example`, `BP_Note` → Note Data = it. Tested (Dec 8 2026). Drop /
+  throw (`AHorrorPlayerPawn` `DropAction` + `DropHeldItem`, `UInventoryComponent::DropItemActor`,
+  `AItemBase` impact sound / `Item Dropped` / `Item Impact`) is compiled into the editor and set up per
+  `Docs/Drop_Setup.md` (Dec 8 2026; the mass scaling of throws was added after, **not built yet**): `IA_Drop` (G in `IMC_Default`), pawn `DropAction`, `WBP_HUD`
+  `ThrowCharge` bar (160 × 6 under the crosshair) driven by Event Tick → `UpdateThrowCharge` (pawn cached
+  in `CachedPawn`, cast only when the owning pawn changes; visibility set only on change). Not tested in
+  PIE yet. Item meshes all have convex simple collision + `BlockAllDynamic`; `BP_Key` still uses the
+  engine placeholder mesh `VivePreControllerMesh`.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

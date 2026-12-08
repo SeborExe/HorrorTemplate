@@ -10,7 +10,10 @@
 #include "HorrorMainPlayerController.h"
 #include "HorrorPlayerAnimInstance.h"
 #include "ItemBase.h"
+#include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HorrorTemplate.h"
@@ -128,6 +131,14 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		if (JournalAction)
 		{
 			EnhancedInputComponent->BindAction(JournalAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoToggleJournal);
+		}
+
+		// G: tap drops, hold throws
+		if (DropAction)
+		{
+			EnhancedInputComponent->BindAction(DropAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoDropPressed);
+			EnhancedInputComponent->BindAction(DropAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoDropReleased);
+			EnhancedInputComponent->BindAction(DropAction, ETriggerEvent::Canceled, this, &AHorrorPlayerPawn::DoDropReleased);
 		}
 
 		// hand item use
@@ -281,6 +292,111 @@ void AHorrorPlayerPawn::DoToggleJournal()
 			Journal->ToggleJournal();
 		}
 	}
+}
+
+void AHorrorPlayerPawn::DoDropPressed()
+{
+	DropPressTime = GetWorld() ? GetWorld()->GetTimeSeconds() : -1.0;
+}
+
+void AHorrorPlayerPawn::DoDropReleased()
+{
+	if (DropPressTime < 0.0)
+	{
+		return;
+	}
+
+	const float Charge = GetThrowCharge();
+	DropPressTime = -1.0;
+
+	DropHeldItem(Charge);
+}
+
+float AHorrorPlayerPawn::GetThrowCharge() const
+{
+	const UWorld* World = GetWorld();
+	if (DropPressTime < 0.0 || !World)
+	{
+		return -1.0f;
+	}
+
+	const float Held = static_cast<float>(World->GetTimeSeconds() - DropPressTime);
+	if (Held < DropHoldThreshold)
+	{
+		return -1.0f;
+	}
+
+	return FMath::Clamp((Held - DropHoldThreshold) / FMath::Max(ThrowChargeTime, 0.05f), 0.0f, 1.0f);
+}
+
+bool AHorrorPlayerPawn::DropHeldItem(float Charge)
+{
+	const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
+	UInventoryComponent* PlayerInventory = PlayerController ? PlayerController->GetInventory() : nullptr;
+	const UCameraComponent* Camera = GetFirstPersonCameraComponent();
+
+	if (!PlayerInventory || !Camera)
+	{
+		return false;
+	}
+
+	// not while inspecting, in the journal or during a scripted scene
+	const UJournalComponent* Journal = PlayerController->GetJournal();
+	if ((Interaction && (Interaction->IsInspecting() || Interaction->IsInteractionBlocked())) || (Journal && Journal->IsJournalOpen()))
+	{
+		return false;
+	}
+
+	// right hand (or the two handed item), else the left
+	AItemBase* Item = PlayerInventory->GetEquippedItem(EItemEquipHand::Right);
+	if (!Item)
+	{
+		Item = PlayerInventory->GetEquippedItem(EItemEquipHand::Left);
+	}
+	if (!Item)
+	{
+		return false;
+	}
+
+	const FVector CameraLocation = Camera->GetComponentLocation();
+	const FRotator CameraRotation = Camera->GetComponentRotation();
+	const FVector Forward = CameraRotation.Vector();
+
+	// release point in front of the camera, pulled back from a wall in the way
+	FVector Location = CameraLocation + Forward * DropDistance;
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(HorrorDropItem), false, this);
+	Params.AddIgnoredActor(Item);
+
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, CameraLocation, Location, ECC_Visibility, Params))
+	{
+		Location = Hit.Location - Forward * 15.0f;
+	}
+
+	const bool bThrow = Charge >= 0.0f;
+	const FVector ThrowDirection = (CameraRotation + FRotator(ThrowUpAngle, 0.0f, 0.0f)).Vector();
+	const float ThrowSpeed = FMath::Lerp(MinThrowSpeed, MaxThrowSpeed, FMath::Clamp(Charge, 0.0f, 1.0f));
+
+	const FVector Velocity = GetVelocity() + (bThrow ? ThrowDirection * ThrowSpeed : Forward * DropSpeed);
+
+	if (!PlayerInventory->DropItemActor(Item, Location, FRotator(0.0f, CameraRotation.Yaw, 0.0f), Velocity, bThrow))
+	{
+		return false;
+	}
+
+	// heavy things don't fly: the mass is only known once the item simulates, so the throw speed is corrected now
+	UStaticMeshComponent* ItemMesh = Item->GetMesh();
+	if (bThrow && ItemMesh && ItemMesh->IsSimulatingPhysics())
+	{
+		const float Mass = FMath::Max(ItemMesh->GetMass(), 0.01f);
+		const float MassScale = Mass <= ThrowFullSpeedMass ? 1.0f : FMath::Pow(ThrowFullSpeedMass / Mass, ThrowMassExponent);
+
+		ItemMesh->SetPhysicsLinearVelocity(GetVelocity() + ThrowDirection * ThrowSpeed * MassScale);
+		ItemMesh->SetPhysicsAngularVelocityInDegrees(ItemMesh->GetPhysicsAngularVelocityInDegrees() * MassScale);
+	}
+
+	return true;
 }
 
 FSaveKitPolicy AHorrorPlayerPawn::GetSavePolicy_Implementation() const

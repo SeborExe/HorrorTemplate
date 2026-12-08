@@ -51,6 +51,51 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> JournalAction;
 
+	/** Drop Input Action (G, no triggers). Tap = drop the held item (right hand, else left); hold = throw, harder the longer it's held */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
+	TObjectPtr<UInputAction> DropAction;
+
+	/** Holding G shorter than this is a drop, longer is a throw */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = 0, Units = "s"))
+	float DropHoldThreshold = 0.2f;
+
+	/** Speed of a dropped item (forward, on top of the player's own movement) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = 0, Units = "cm/s"))
+	float DropSpeed = 120.0f;
+
+	/** Throw speed right after the threshold / at full charge */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = 0, Units = "cm/s"))
+	float MinThrowSpeed = 500.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = 0, Units = "cm/s"))
+	float MaxThrowSpeed = 1400.0f;
+
+	/**
+	 *  Items up to this mass are thrown at full speed. Heavier ones go slower: speed × (ThrowFullSpeedMass / Mass)^ThrowMassExponent,
+	 *  so a 10 kg box with the defaults flies at a tenth of the speed. Mass = the item mesh's physics mass (Mass in Kg override)
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = 0.01, Units = "kg"))
+	float ThrowFullSpeedMass = 1.0f;
+
+	/** 1 = like a push of fixed strength (speed halves when the mass doubles); 0.5 = gentler falloff; 0 = mass ignored */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = 0, ClampMax = 2))
+	float ThrowMassExponent = 1.0f;
+
+	/** Seconds of holding (after the threshold) to reach MaxThrowSpeed */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = 0.05, Units = "s"))
+	float ThrowChargeTime = 0.8f;
+
+	/** Throws aim this much above the crosshair, so a throw at the crosshair arcs onto it */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = -45, ClampMax = 45, Units = "deg"))
+	float ThrowUpAngle = 6.0f;
+
+	/** How far in front of the camera the item is released (pulled back if a wall is closer) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Drop", meta = (ClampMin = 10, Units = "cm"))
+	float DropDistance = 55.0f;
+
+	/** World time G went down, or < 0 when it isn't held */
+	double DropPressTime = -1.0;
+
 	/** Use Left Hand Input Action (LMB). Activates UseItem on the left hand's item, or a two handed item */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> UseLeftAction;
@@ -155,4 +200,22 @@ protected:
 	/** J: opens / closes the journal */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoToggleJournal();
+
+	/** G pressed: starts timing a drop / throw */
+	virtual void DoDropPressed();
+
+	/** G released: drops (short press) or throws (held) the item in the right hand, else the left */
+	virtual void DoDropReleased();
+
+public:
+
+	/** Drops (Charge < 0) or throws (Charge 0..1 = Min..Max Throw Speed) the held item. Right hand, else left. Returns false with empty hands */
+	UFUNCTION(BlueprintCallable, Category="Drop")
+	bool DropHeldItem(float Charge = -1.0f);
+
+	/** 0..1 throw charge while G is held past the threshold, else -1 (for a HUD charge bar) */
+	UFUNCTION(BlueprintPure, Category="Drop")
+	float GetThrowCharge() const;
+
+protected:
 };
