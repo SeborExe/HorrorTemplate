@@ -172,6 +172,7 @@ private:
 	// route
 	TWeakObjectPtr<AStalkerRoute> Route;
 	int32 RouteIndex = INDEX_NONE;
+	int32 PreviousRouteIndex = INDEX_NONE;
 	int32 RouteDirection = 1;
 	int32 RouteFailures = 0;
 

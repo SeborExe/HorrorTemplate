@@ -49,7 +49,9 @@ enum class EStalkerRouteMode : uint8
 	/** Back along the same points, forever */
 	PingPong,
 	/** Stops at the last point (On Route Finished), then stands there */
-	Once
+	Once,
+	/** Each time a random other point: never the same one twice, and (3+ points) not straight back */
+	Random
 };
 
 /** One point of a route */

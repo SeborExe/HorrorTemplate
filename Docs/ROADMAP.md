@@ -145,7 +145,8 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 
 - 🔨 Stalker (napisane 2026-12-09, czeka na build i test; instrukcja edytora `Docs/Stalker_Setup.md`):
   `AStalkerCharacter` + `AStalkerAIController` (`AI/`). Komendy dla skryptów: aktywuj / dezaktywuj / pojaw
-  się, trasa (`AStalkerRoute`: punkty z postojem i rozglądaniem, pętla / tam i z powrotem / raz), idź do,
+  się, trasa (`AStalkerRoute`: punkty z postojem i rozglądaniem, pętla / tam i z powrotem / raz /
+  losowo; losowość: zawracanie w połowie trasy, zmienne czasy postojów, niespodziewane przystanki), idź do,
   sprawdź miejsce, przeszukaj obszar, sprawdź kryjówkę, pościg, odejdź i zniknij. Sam z siebie: wzrok (stożek,
   zasięg, ściany, pasek podejrzliwości, kucanie pomaga), słuch (system hałasu, przez ściany słabiej) →
   sprawdzanie hałasu → pościg → przeszukiwanie (w tym kryjówek) → rezygnacja → powrót do trasy.

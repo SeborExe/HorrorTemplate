@@ -666,7 +666,11 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `GameOverDelay` → `UHorrorGameFlowLibrary::GameOver`. Debug: console `Horror.Stalker.Debug 1`
   (cone, state + awareness, goal line, last known location, search circle, route).
 - `AStalkerRoute` — `Waypoints` (`FStalkerWaypoint`: `Location` with `MakeEditWidget`, relative;
-  `WaitTime`; `bLookAround`), `Mode` Loop / PingPong / Once; editor billboard. Editor spec
+  `WaitTime`; `bLookAround`), `Mode` Loop / PingPong / Once / Random (any other point, not the previous
+  one with 3+ points); randomness: `ReverseChance` 0.15 (Loop / PingPong turn around at a point),
+  `WaitTimeVariance` 0.4 (wait × 1 ± v), `RandomPauseChance` 0.2 (stop + look around
+  `RandomPauseMin` 1.5 .. `RandomPauseMax` 4 s at points without a wait); the controller tracks
+  `PreviousRouteIndex`. Editor billboard. Editor spec
   `Docs/Stalker_Setup.md`.
 
 **Game core — events (`Events/`)**

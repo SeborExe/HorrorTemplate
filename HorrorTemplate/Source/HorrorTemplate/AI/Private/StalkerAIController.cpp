@@ -166,6 +166,7 @@ void AStalkerAIController::FollowRoute(AStalkerRoute* NewRoute, bool bStartAtNea
 	Route = NewRoute;
 	RouteDirection = 1;
 	RouteFailures = 0;
+	PreviousRouteIndex = INDEX_NONE;
 
 	if (!NewRoute || NewRoute->GetNumPoints() == 0 || !GetPawn())
 	{
@@ -473,13 +474,22 @@ void AStalkerAIController::TickPatrol(float DeltaSeconds)
 		{
 			RouteFailures = 0;
 			const FStalkerWaypoint* Point = CurrentRoute->GetPoint(RouteIndex);
-			if (Point && Point->WaitTime > 0.0f)
+
+			// the point's stop, stretched or shortened; or now and then a stop where there is none
+			float Wait = Point ? CurrentRoute->RandomizeWait(Point->WaitTime) : 0.0f;
+			bool bLook = Point && Point->bLookAround;
+			if (Wait <= 0.0f && CurrentRoute->RollRandomPause(Wait))
+			{
+				bLook = true;
+			}
+
+			if (Wait > 0.0f)
 			{
 				bWaiting = true;
-				WaitTimer = Point->WaitTime;
-				if (Point->bLookAround)
+				WaitTimer = Wait;
+				if (bLook)
 				{
-					StartLookingAround(Point->WaitTime);
+					StartLookingAround(Wait);
 				}
 				return;
 			}
@@ -493,7 +503,7 @@ void AStalkerAIController::TickPatrol(float DeltaSeconds)
 	}
 
 	// next point
-	const int32 Next = CurrentRoute->GetNextPoint(RouteIndex, RouteDirection);
+	const int32 Next = CurrentRoute->GetNextPoint(RouteIndex, PreviousRouteIndex, RouteDirection);
 	if (Next == INDEX_NONE)
 	{
 		Route.Reset();
@@ -505,6 +515,7 @@ void AStalkerAIController::TickPatrol(float DeltaSeconds)
 		return;
 	}
 
+	PreviousRouteIndex = RouteIndex;
 	RouteIndex = Next;
 	MoveToRoutePoint();
 }

@@ -49,7 +49,7 @@ int32 AStalkerRoute::FindNearestPoint(FVector Location) const
 	return Best;
 }
 
-int32 AStalkerRoute::GetNextPoint(int32 Index, int32& Direction) const
+int32 AStalkerRoute::GetNextPoint(int32 Index, int32 PreviousIndex, int32& Direction) const
 {
 	const int32 Num = Waypoints.Num();
 	if (Num == 0)
@@ -61,7 +61,28 @@ int32 AStalkerRoute::GetNextPoint(int32 Index, int32& Direction) const
 		return Mode == EStalkerRouteMode::Once ? INDEX_NONE : 0;
 	}
 
+	if (Mode == EStalkerRouteMode::Random)
+	{
+		// any other point; with 3+ points not the one it just came from either
+		TArray<int32, TInlineAllocator<16>> Candidates;
+		for (int32 Candidate = 0; Candidate < Num; ++Candidate)
+		{
+			if (Candidate != Index && (Num < 3 || Candidate != PreviousIndex))
+			{
+				Candidates.Add(Candidate);
+			}
+		}
+		return Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+	}
+
 	Direction = Direction >= 0 ? 1 : -1;
+
+	// now and then it turns around (not on a one-way route)
+	if (Mode != EStalkerRouteMode::Once && ReverseChance > 0.0f && FMath::FRand() < ReverseChance)
+	{
+		Direction = -Direction;
+	}
+
 	const int32 Next = Index + Direction;
 
 	if (Next >= 0 && Next < Num)
@@ -81,6 +102,27 @@ int32 AStalkerRoute::GetNextPoint(int32 Index, int32& Direction) const
 	default:
 		return INDEX_NONE;
 	}
+}
+
+float AStalkerRoute::RandomizeWait(float BaseWait) const
+{
+	if (BaseWait <= 0.0f || WaitTimeVariance <= 0.0f)
+	{
+		return BaseWait;
+	}
+
+	return BaseWait * FMath::FRandRange(1.0f - WaitTimeVariance, 1.0f + WaitTimeVariance);
+}
+
+bool AStalkerRoute::RollRandomPause(float& OutPauseTime) const
+{
+	if (RandomPauseChance <= 0.0f || FMath::FRand() >= RandomPauseChance)
+	{
+		return false;
+	}
+
+	OutPauseTime = FMath::FRandRange(FMath::Min(RandomPauseMin, RandomPauseMax), FMath::Max(RandomPauseMin, RandomPauseMax));
+	return OutPauseTime > 0.0f;
 }
 
 void AStalkerRoute::DrawRoute(float Duration) const
@@ -104,7 +146,7 @@ void AStalkerRoute::DrawRoute(float Duration) const
 		}
 	}
 
-	if (Mode == EStalkerRouteMode::Loop && Waypoints.Num() > 2)
+	if ((Mode == EStalkerRouteMode::Loop || Mode == EStalkerRouteMode::Random) && Waypoints.Num() > 2)
 	{
 		DrawDebugLine(World, GetPointLocation(Waypoints.Num() - 1), GetPointLocation(0), FColor::Orange, false, Duration);
 	}
