@@ -32,6 +32,7 @@ class UQuestManagerComponent;
  *   - Journal Toggled             - open / close the journal panel with all read notes
  *   - Journal Entry Added         - a new note went into the journal ("Journal updated")
  *   - Hidden Changed / Breath Changed - in a hiding spot: hints ("E Leave", "LMB Peek", "Space Hold breath"), breath bar
+ *   - Game Over                   - the death screen text (UHorrorGameFlowLibrary::GameOver), drawn above the fade
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -86,6 +87,9 @@ public:
 
 	/** Hides the scene text */
 	void HideSceneText() { BP_HideSceneText(); }
+
+	/** Shows the game over screen (UHorrorGameFlowSubsystem) */
+	void ShowGameOver(const FText& Message) { BP_ShowGameOver(Message); }
 
 protected:
 
@@ -162,6 +166,10 @@ protected:
 	/** Hide the scene text */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Hide Scene Text"))
 	void BP_HideSceneText();
+
+	/** The player died (caught). Show Message over the black screen; the game reloads the last save by itself */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Game Over"))
+	void BP_ShowGameOver(const FText& Message);
 
 	/**
 	 *  Reading a note started, stopped or turned a page. Show Content.Title and Content.Pages[Page]

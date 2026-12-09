@@ -30,11 +30,14 @@ public class HorrorTemplate : ModuleRules
 			// engine plugin (enabled by default): Perlin noise / wave camera shake patterns
 			"EngineCameras",
 			// physical surface types for footsteps (EPhysicalSurface)
-			"PhysicsCore"
+			"PhysicsCore",
+			// NavMesh queries for the stalker (random search points)
+			"NavigationSystem"
 		});
 
 		PublicIncludePaths.AddRange(new string[] {
 			"HorrorTemplate",
+			"HorrorTemplate/AI/Public",
 			"HorrorTemplate/Camera/Public",
 			"HorrorTemplate/Events/Public",
 			"HorrorTemplate/Interaction/Public",

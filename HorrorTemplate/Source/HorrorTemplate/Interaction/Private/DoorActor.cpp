@@ -32,6 +32,9 @@ ADoorActor::ADoorActor()
 	DoorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DoorMesh"));
 	DoorMesh->SetupAttachment(Hinge);
 
+	// a closed leaf would cut the NavMesh in the doorway; AI opens doors on its way instead
+	DoorMesh->SetCanEverAffectNavigation(false);
+
 	OpenText = LOCTEXT("Open", "Open");
 	CloseText = LOCTEXT("Close", "Close");
 	LockedText = LOCTEXT("Locked", "Locked");
@@ -134,6 +137,22 @@ void ADoorActor::SetBolted(bool bNewBolted, bool bPlaySound)
 	}
 
 	BP_OnBoltedChanged(bBolted);
+}
+
+void ADoorActor::Rattle(AActor* FromActor)
+{
+	PlayDoorSound(LockedSound, 0.4f);
+
+	if (RattleAngle > 0.0f && RattleTime > 0.0f)
+	{
+		if (IsClosed())
+		{
+			ChooseSwingSide(FromActor);
+		}
+
+		RattleElapsed = 0.0f;
+		SetActorTickEnabled(true);
+	}
 }
 
 void ADoorActor::PerformInteract(APlayerController* InteractingController)

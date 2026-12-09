@@ -155,6 +155,38 @@ void AHidingSpot::NotifyExited(const FTransform& ToView)
 	BP_OnOccupiedChanged(false);
 }
 
+FVector AHidingSpot::GetInspectLocation() const
+{
+	return ExitPoint->GetComponentLocation();
+}
+
+void AHidingSpot::BeginInspect(float InDoorAlpha)
+{
+	DoorTarget = FMath::Clamp(InDoorAlpha, 0.0f, 1.0f);
+	DoorCloseDelay = -1.0f;
+	DoorSwingSpeed = 1.5f; // a slow, careful opening
+	SetActorTickEnabled(true);
+	BP_OnInspected(true);
+}
+
+void AHidingSpot::EndInspect()
+{
+	DoorTarget = 0.0f;
+	DoorCloseDelay = -1.0f;
+	DoorSwingSpeed = 2.0f;
+	SetActorTickEnabled(true);
+	BP_OnInspected(false);
+}
+
+void AHidingSpot::OpenWide()
+{
+	DoorTarget = 1.0f;
+	DoorCloseDelay = -1.0f;
+	DoorSwingSpeed = 8.0f; // yanked open
+	SetActorTickEnabled(true);
+	BP_OnOpenedWide();
+}
+
 void AHidingSpot::ForceEmpty()
 {
 	Phase = EPhase::Empty;
@@ -324,6 +356,7 @@ void AHidingSpot::SwingDoors(bool bOpen)
 {
 	DoorTarget = bOpen ? 1.0f : 0.0f;
 	DoorCloseDelay = -1.0f;
+	DoorSwingSpeed = 3.0f;
 }
 
 void AHidingSpot::Tick(float DeltaSeconds)
@@ -343,8 +376,8 @@ void AHidingSpot::Tick(float DeltaSeconds)
 	const bool bDoorsMoving = !FMath::IsNearlyEqual(DoorAlpha, DoorTarget);
 	if (bDoorsMoving)
 	{
-		// a quick swing: about a third of a second
-		DoorAlpha = FMath::FInterpConstantTo(DoorAlpha, DoorTarget, DeltaSeconds, 3.0f);
+		// a quick swing: about a third of a second (slower while AI looks in)
+		DoorAlpha = FMath::FInterpConstantTo(DoorAlpha, DoorTarget, DeltaSeconds, DoorSwingSpeed);
 	}
 
 	// camera flights in / out

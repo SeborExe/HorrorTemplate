@@ -32,6 +32,8 @@ class UStaticMeshComponent;
  *  LockedSound, a few tugs of the leaf against the latch towards the player's opening side, a tiny
  *  camera jolt, then "Interaction Denied". Trying again mid-rattle restarts it.
  *
+ *  The leaf doesn't cut the NavMesh (AI walks through doorways and opens doors itself); the frame does.
+ *
  *  Quest events: Event.Door.Opened (swing starts opening) / Event.Door.Closed (fully shut),
  *  context InteractableTag. Saved: open amount, swing side, bolted. Loading snaps the door into place.
  *  Ticks only while swinging or rattling.
@@ -68,6 +70,10 @@ public:
 	/** Bolts / unbolts the door. A bolted door can't be opened from either side. bPlaySound: BoltSound */
 	UFUNCTION(BlueprintCallable, Category = "Door")
 	void SetBolted(bool bNewBolted, bool bPlaySound = true);
+
+	/** Someone (FromActor, e.g. the stalker) tries a door that won't open: LockedSound + the leaf rattles, no camera shake */
+	UFUNCTION(BlueprintCallable, Category = "Door")
+	void Rattle(AActor* FromActor = nullptr);
 
 	/** Open or opening (target above 0) */
 	UFUNCTION(BlueprintPure, Category = "Door")

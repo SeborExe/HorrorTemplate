@@ -103,7 +103,7 @@ void UHidingComponent::ExitSpot()
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
 	APlayerController* PlayerController = Character ? Cast<APlayerController>(Character->GetController()) : nullptr;
 
-	if (!bHidden || bTransitioning || !CurrentSpot || !Character)
+	if (!bHidden || bTransitioning || bCaught || !CurrentSpot || !Character)
 	{
 		return;
 	}
@@ -170,17 +170,36 @@ void UHidingComponent::OnSpotExited()
 	}
 }
 
+void UHidingComponent::SetCaught(const FVector& LookAt)
+{
+	SetHoldingBreath(false);
+	SetPeeking(false);
+	bCaught = true;
+
+	// look straight at it (the tick clamps this to the spot's look limits and moves the camera)
+	const AHidingSpot* CurrentSpot = Spot.Get();
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	APlayerController* PlayerController = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	if (CurrentSpot && PlayerController)
+	{
+		const FVector From = CurrentSpot->GetHideCamera()->GetComponentLocation();
+		FRotator Look = (LookAt - From).Rotation();
+		Look.Roll = 0.0f;
+		PlayerController->SetControlRotation(Look);
+	}
+}
+
 void UHidingComponent::SetPeeking(bool bPeek)
 {
 	if (AHidingSpot* CurrentSpot = Spot.Get())
 	{
-		CurrentSpot->SetPeeking(bPeek && bHidden);
+		CurrentSpot->SetPeeking(bPeek && bHidden && !bCaught);
 	}
 }
 
 void UHidingComponent::SetHoldingBreath(bool bHold)
 {
-	const bool bNewHolding = bHold && bHidden && !bGaspLock && Breath > 0.0f;
+	const bool bNewHolding = bHold && bHidden && !bGaspLock && !bCaught && Breath > 0.0f;
 	if (bNewHolding == bHoldingBreath)
 	{
 		return;

@@ -124,27 +124,39 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   pod niskim sufitem czeka, aż będzie miejsce.
 - ✅ Przyglądanie się (test 2026-12-08): Q trzymane — lekkie przybliżenie (FOV × 0.85 ≈ 1,25×), ręce i trzymany
   przedmiot przybliżają się razem ze światem, płynne wejście / wyjście, wolniejsze rozglądanie; `UFocusZoomComponent`.
-- 🔨 Kryjówki (napisane 2026-12-08, czeka na build, ustawienie wg `Docs/Hiding_Setup.md` i test): `AHidingSpot` —
-  E wchodzi (płynne przejście kamery, drzwi szafy otwierają się i zamykają), w środku rozglądanie w granicach,
-  LPM = wyglądanie przez szparę, spacja = wstrzymanie oddechu (6 s, potem głośne złapanie powietrza = hałas),
-  Q = zoom, E / Esc wychodzi przed mebel; stan „ukryty” w `UHidingComponent` na pawnie (pod AI), HUD: podpowiedzi
-  i pasek oddechu; testowe meshe szafy i łóżka `SourceArt/Hiding/`.
+- ✅ Kryjówki (test 2026-12-09): `AHidingSpot` — E wchodzi (kamera leci łukiem przez punkt wejścia przed meblem,
+  bez przenikania; drzwi szafy otwierają się i zamykają), w środku rozglądanie w granicach, LPM = wyglądanie
+  (kamera trzyma dystans od drzwi, drzwi lekko się uchylają), spacja = wstrzymanie oddechu (6 s, potem głośne
+  złapanie powietrza = hałas), Q = zoom, E / Esc wychodzi przed mebel (postać pojawia się dopiero po powrocie
+  kamery); stan „ukryty” w `UHidingComponent` na pawnie (pod AI), HUD: podpowiedzi i pasek oddechu; `BP_Wardrobe`,
+  `BP_Bed`, testowe meshe `SourceArt/Hiding/`.
 - 🔨 Hałas (napisane 2026-12-08, czeka na build i test): `UHorrorNoiseLibrary::ReportNoise` → słuch AI
   (`UAISense_Hearing`) + event On Noise; kroki (chód 0.3, sprint 1, kucanie × 0.35, lądowanie wg wysokości),
   uderzenia rzuconych / upuszczonych przedmiotów (odwrócenie uwagi), drzwi (otwarcie, zamknięcie, skrzypienie,
   szarpanie, zasuwa, trzaśnięcie); podgląd: konsola `Horror.Noise.Debug 1`.
-- ❌ Zasada: bezpieczny w kryjówce, chyba że wróg widział wejście. Najpierw wersja binarna, światło/cień później.
+- 🔨 Zasada: bezpieczny w kryjówce, chyba że wróg widział wejście (napisane w fazie 6, 2026-12-09): widział
+  wejście albo usłyszał złapanie powietrza = wyciąga gracza; inaczej zagląda losowo i znajduje z szansą 0.7
+  (0.2 przy wstrzymanym oddechu). Światło/cień później.
 
 ## Faza 6: AI
 
-Do wykorzystania z szablonu Shooter: `UAIPerceptionComponent`, StateTree, zadanie Sense Enemies, warunek
-Has Line of Sight.
+Decyzja (2026-12-09): stalker w skryptach (jak Fears to Fathom), logika jako maszyna stanów w C++ zamiast
+StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na początek manekin UE5.
 
-- ❌ `AHorrorAIController` + StateTree: patrol → sprawdzanie hałasu → pościg → przeszukiwanie (w tym kryjówek)
-  → rezygnacja → złapanie gracza.
-- ❌ Gracz w kryjówce znika dla percepcji (`UAIPerceptionStimuliSourceComponent`).
-- ❌ NavMesh + interfejs otwierania drzwi przez AI.
-- ❌ Postacie oskryptowane (niewrogie): idź do punktu, stój, patrz na gracza.
+- 🔨 Stalker (napisane 2026-12-09, czeka na build i test; instrukcja edytora `Docs/Stalker_Setup.md`):
+  `AStalkerCharacter` + `AStalkerAIController` (`AI/`). Komendy dla skryptów: aktywuj / dezaktywuj / pojaw
+  się, trasa (`AStalkerRoute`: punkty z postojem i rozglądaniem, pętla / tam i z powrotem / raz), idź do,
+  sprawdź miejsce, przeszukaj obszar, sprawdź kryjówkę, pościg, odejdź i zniknij. Sam z siebie: wzrok (stożek,
+  zasięg, ściany, pasek podejrzliwości, kucanie pomaga), słuch (system hałasu, przez ściany słabiej) →
+  sprawdzanie hałasu → pościg → przeszukiwanie (w tym kryjówek) → rezygnacja → powrót do trasy.
+  Debug: `Horror.Stalker.Debug 1`.
+- 🔨 Gracz w kryjówce jest niewidoczny dla stalkera (sprawdza `UHidingComponent::IsHidden`).
+- 🔨 NavMesh + otwieranie drzwi przez AI (skrzydło drzwi nie wycina NavMesha; zaryglowane drzwi go
+  zatrzymują — szarpie i odpuszcza).
+- ❌ Postacie oskryptowane (niewrogie): idź do punktu, stój, patrz na gracza (można oprzeć na komendach
+  stalkera).
+- ❌ Później: ciemność / latarka w wykrywaniu, animacje (zaglądanie, atak), muzyka pościgu, zapis stanu
+  stalkera.
 
 ## Faza 7: domknięcie gry
 
@@ -153,7 +165,8 @@ Has Line of Sight.
 - 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
 - ❌ Monolog / napisy w trakcie gry, bez zatrzymywania sterowania (widget dialogu przejmuje input —
   do sprawdzenia, czy wystarczy `bManageInputMode = false` i osobny widget).
-- ❌ Śmierć / game over i restart od checkpointu.
+- 🔨 Śmierć / game over (napisane 2026-12-09): `UHorrorGameFlowLibrary::GameOver` — blokada, wyciemnienie,
+  HUD „Game Over”, wczytanie najnowszego zapisu (także autosave), bez zapisu restart levelu.
 - ❌ Menu główne, pauza, ustawienia (czułość, FOV, napisy), lista slotów zapisu.
 
 ## Kolejność

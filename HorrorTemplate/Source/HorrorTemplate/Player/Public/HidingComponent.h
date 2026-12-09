@@ -25,7 +25,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBreathGaspSignature);
  *  again until it is back to MinBreathToHold. It refills over BreathRecoverTime. The HUD shows it from
  *  OnBreathChanged (0..1).
  *
- *  IsHidden() is what AI will check later (phase 6): true from entering until the player starts leaving.
+ *  IsHidden() is what AI checks (AStalkerAIController): true from entering until the player starts leaving.
+ *  Caught (SetCaught, by the stalker): no leaving, no breath holding, the view inside turns to its face.
  */
 UCLASS(ClassGroup = (Horror), meta = (BlueprintSpawnableComponent))
 class HORRORTEMPLATE_API UHidingComponent : public UActorComponent
@@ -43,6 +44,12 @@ public:
 	/** Gets out of the current spot */
 	UFUNCTION(BlueprintCallable, Category = "Hiding")
 	void ExitSpot();
+
+	/** Found by AI: stuck inside (no leaving, peeking or breath holding), the view turns to LookAt */
+	void SetCaught(const FVector& LookAt);
+
+	UFUNCTION(BlueprintPure, Category = "Hiding")
+	bool IsCaught() const { return bCaught; }
 
 	/** Inside a hiding spot (not while leaving) */
 	UFUNCTION(BlueprintPure, Category = "Hiding")
@@ -127,4 +134,5 @@ private:
 	bool bTransitioning = false;
 	bool bHoldingBreath = false;
 	bool bGaspLock = false;
+	bool bCaught = false;
 };

@@ -18,6 +18,7 @@ Repository root is one level above the Unreal project.
     └── Source/
         ├── HorrorTemplate/       <- primary game module
         │   ├── *.h/.cpp          <- shared FP framework (template)
+        │   ├── AI/               <- OWN: scripted stalker enemy (character, controller, routes)
         │   ├── Camera/           <- OWN: camera shakes, forced look, on-demand camera effects library
         │   ├── Events/           <- OWN: scripted world events (event trigger, jumpscare), player gaze (watchable)
         │   ├── Interaction/      <- OWN: world interactables, doors (Public/ + Private/)
@@ -31,7 +32,7 @@ Repository root is one level above the Unreal project.
         └── HorrorTemplateEditor.Target.cs
 ```
 
-`Camera/`, `Events/`, `Interaction/`, `Items/`, `Player/`, `Power/`, `Story/` and `UI/` are the actual game being built. `Variant_Horror/`
+`AI/`, `Camera/`, `Events/`, `Interaction/`, `Items/`, `Player/`, `Power/`, `Story/` and `UI/` are the actual game being built. `Variant_Horror/`
 and `Variant_Shooter/` are untouched Epic template code kept for reference. New game
 code goes into the OWN folders (or new sibling folders with the same `Public/` +
 `Private/` split, added to `PublicIncludePaths` in `HorrorTemplate.Build.cs`).
@@ -70,7 +71,8 @@ The game module also depends publicly on the project plugins `QuestSystem`,
 (`#include "QuestFunctionLibrary.h"`), except DialogueSystem's, which sit in a
 `Dialogue/` subfolder (`#include "Dialogue/DialogueAction.h"`). Private dependency on
 `EngineCameras` (engine plugin, enabled by default) for the camera shake patterns
-(`#include "Shakes/PerlinNoiseCameraShakePattern.h"`).
+(`#include "Shakes/PerlinNoiseCameraShakePattern.h"`), `PhysicsCore` (footstep surfaces) and
+`NavigationSystem` (the stalker's NavMesh queries, `#include "NavigationSystem.h"`).
 
 ## Hard rules
 
@@ -129,6 +131,9 @@ tell me to close the editor rather than killing the process yourself.
 - `UE_LOG` with a project log category — no `AddOnScreenDebugMessage` in committed code.
 - Designer-facing values: `UPROPERTY(EditAnywhere, BlueprintReadWrite)` with a `Category`.
 - Replicated state needs `GetLifetimeReplicatedProps`.
+- Warnings are errors, including C4458 (a local hides a member): in controller / actor / component
+  subclasses don't name locals after inherited members - e.g. `Character`, `Pawn` (AController),
+  `bHidden`, `Owner`, `Instigator`, `Tags` (AActor). Use `StalkerPawn`, `PlayerPawn`, `bPlayerHidden`…
 
 ## C++ / Blueprint split
 
@@ -266,6 +271,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `BreathHoldTime` 6 s, refills over `BreathRecoverTime` 5 s; empty → gasp sound (spot's `GaspSound`), noise
   `GaspNoiseLoudness` 0.5 tag `Gasp`, `OnGasp`. Delegates `OnHiddenChanged`, `OnBreathChanged(Breath, bHolding)`.
   A save made while hidden stores the pawn at ExitPoint (it stands there), so loading puts it in front.
+  `SetCaught(LookAt)` (by the stalker): `bCaught` blocks `ExitSpot`, peeking and breath holding; control
+  rotation turned to LookAt from the spot camera (the tick clamps it to the limits).
   Pawn routing: Interact is bound to pawn `DoInteractPressed` / `Released` (busy → `ExitSpot`, else the
   interaction component); Esc exits; Space = hold breath (`DoJumpEnd` releases); LMB = peek (Completed /
   Canceled → `DoUseLeftReleased`); RMB ignored; look ignored while blending; crouch / drop / journal are
@@ -492,7 +499,10 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
     itself with `Execute_OnInteract`.
 - `ADoorActor` (`: AInteractiveObject`, Blueprintable, ticks only while swinging / rattling / held) —
   components `DoorRoot`, `Frame` (optional mesh), `Hinge` (its editor rotation = closed,
-  cached in `PostInitializeComponents`), `DoorMesh` on the hinge. Supports hold: press →
+  cached in `PostInitializeComponents`), `DoorMesh` on the hinge (`SetCanEverAffectNavigation(false)`:
+  the leaf doesn't cut the NavMesh, AI opens doors itself; a bolted door therefore doesn't block paths -
+  the stalker finds out at the door). `Rattle(FromActor)` = locked sound + leaf rattle without the
+  camera shake (AI trying a bolted door). Supports hold: press →
   `BeginHoldInteract` (locked / bolted → `Execute_OnInteract` at once: deny or key-unlock + open,
   no hold); released before `HoldThreshold` 0.2 s = tap → `Execute_OnInteract` → `PerformInteract`
   → `Toggle(pawn)` → Super (shut → open, ajar / open → close; mid-swing reverses); held past it →
@@ -577,7 +587,10 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Root`, `SpotMesh`, optional `DoorA` / `DoorB` (swing `DoorAOpenAngle` / `DoorBOpenAngle` around their
   own Z, smoothstep, closed = editor rotation cached in `PostInitializeComponents`), `HideCamera` (rest pose
   = editor transform), `EntryPoint` (optional waypoint, location only; at the origin = none), `PeekPoint`
-  (location only), `ExitPoint` (arrow on the floor). Camera flights instead of view-target blends (a blend
+  (location only), `ExitPoint` (arrow on the floor). AI API: `BeginInspect(DoorAlpha)` (doors to alpha at
+  1.5 /s and held), `EndInspect` (shut at 2 /s), `OpenWide` (8 /s; `Opened Wide` BP event), `Inspected(bStarted)`
+  BP event, `IsPlayerInside` (Entering / Inside), `GetOccupant`, `GetInspectLocation` (= ExitPoint); the
+  door swing speed is `DoorSwingSpeed` (3 /s for enter / exit). Camera flights instead of view-target blends (a blend
   is a straight line and cut through the bed; fix Dec 9 2026): phases Empty / Entering / Inside / Exiting;
   `NotifyEntered(Hider, FromView)` puts HideCamera at the player's view (PCM camera pose) and the hider
   switches the view target with 0 blend, then `BeginFlight(From, To, Duration, bOutsideIsStart)` /
@@ -607,6 +620,54 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `SourceArt/Hiding/` (`make_hiding.py`): wardrobe body (origin = DoorA hinge) + DoorA + DoorB (own origin =
   its hinge, 1 m along the width), 1.5 cm slit; bed (origin floor centre, 30 cm under the frame). Editor
   spec `Docs/Hiding_Setup.md`.
+
+**Game core — AI (`AI/`)** — the scripted stalker (phase 6; written Dec 9 2026, not built / tested yet)
+
+- `AStalkerCharacter` (`ACharacter`, Blueprintable) — settings + script API; `AIControllerClass` =
+  `AStalkerAIController`, `AutoPossessAI` PlacedInWorldOrSpawned; turning by controller desired rotation
+  (`bOrientRotationToMovement` off), `BaseEyeHeight` 72, mesh at (0, 0, −88) yaw −90 (UE5 mannequin).
+  Commands (BP, all forward to the controller, spawning it if needed): `Activate`, `Deactivate(bHide)`
+  (hidden = no collision + `DisableMovement`, via `SetPresent`), `AppearAt(Loc, Rot, bActivate)`,
+  `FollowRoute(Route, bStartAtNearest)`, `GoTo(Loc, Pace Walk/Hurry/Run, bIgnorePlayer)` → `OnArrived`,
+  `Investigate(Loc)`, `SearchArea(Center, Radius, Duration)`, `CheckHidingSpot(Spot, bKnowsPlayerInside)`,
+  `StartChase`, `LeaveTo(Loc, bHideOnArrival)` → `OnArrived`, `StandStill`; queries `GetStalkerState`,
+  `CanSeePlayer`, `GetAwareness`. Delegates `OnStateChanged(New, Old)`, `OnPlayerSpotted`, `OnPlayerLost`,
+  `OnArrived`, `OnRouteFinished`, `OnHidingSpotChecked(Spot, bFound)`, `OnCaughtPlayer`; BP events
+  `State Changed`, `Inspecting Hiding Spot`, `Caught Player`, `Door Blocked`, `Heard Noise`. Defaults:
+  speeds Walk 120 / Hurry 230 / Chase 370 (player walk 150, sprint 400); sight 1600 cm, half angle 55°,
+  `CloseSenseRadius` 150 (all round), `InstantNoticeDistance` 350, notice time 0.4..2.2 s by distance,
+  crouch × 0.6 range and ÷ 0.6 speed, `InvestigateAwareness` 0.4, decay 0.25/s; hearing 1800 × loudness,
+  × 0.5 through walls; search radius 800, 20 s after a chase / 8 s after a noise, `LookAroundTime` 2.5,
+  `HidingSpotCheckChance` 0.35, `HeardHidingCheckChance` 0.75; `WitnessTime` 1 s, `FindChance` 0.7,
+  `FindChanceHoldingBreath` 0.2, `InspectDoorAlpha` 0.35, `InspectTime` 1.8; `CatchRange` 120, `HeadSocket`
+  `head`, jumpscare sound (2D) / shake (Impact) / `CatchFear` 1, `bGameOverOnCatch`, `GameOverDelay` 1.2,
+  `GameOverText`, `ChaseStartSound`. Not saved (scripts re-trigger it).
+- `AStalkerAIController` (`AAIController`) — C++ state machine (`EStalkerState`: Dormant, Idle, Patrol,
+  ScriptedMove, Investigate, Chase, Search, CheckHidingSpot, Catching, Leaving), no StateTree / perception
+  component. Moves with `MoveToLocation(..., bProjectDestinationToNavigation, bCanStrafe false)` /
+  `MoveToActor` (only while it sees the player); arrival via `OnMoveCompleted` (interrupted results
+  ignored), polled per state; stuck = < 25 cm in 2.5 s → failed. Doors: every 0.15 s a 20 cm sphere sweep
+  (Visibility) 110 cm ahead; a shut / ajar door → `OpenTo(1, -1 or ChaseDoorOpenTime, self)` + `PauseMove`
+  0.5 s (0.15 chasing); bolted (or key-locked without `bCanOpenLockedDoors`) → `ADoorActor::Rattle` (1×,
+  3× chasing) + `Door Blocked`, then the move fails. Its own doors' noises are ignored for 2.5 s.
+  Senses every 0.1 s (not Dormant / Catching / Leaving / `GoTo` with bIgnorePlayer): sight = range + cone
+  (actor forward) + Visibility line to the player's view location or actor location (player + attached
+  actors ignored); a hidden player (`UHidingComponent::IsHidden`) is never seen. Awareness 1 → Chase;
+  ≥ 0.4 while seen → Investigate the spot, staring. Hearing: binds `UHorrorNoiseSubsystem::OnNoise`.
+  `Gasp` → `CheckHidingSpot(player's spot, true)`; `Hiding` noise → investigate that spot's front, then
+  check it with `HeardHidingCheckChance`; in a chase, noises out of sight move `LastKnownLocation`.
+  Witness: the player hides ≤ `WitnessTime` after being seen (while chasing or aware ≥ 0.4) → straight
+  to that spot, catch. Chase: out of sight → runs to `LastKnownLocation`, then Search. Search: random
+  reachable points (`GetRandomReachablePointInRadius`) with look-arounds, or the nearest unchecked
+  `AHidingSpot` in the area. Spot check: walk to `GetInspectLocation` (ExitPoint), face the camera,
+  `BeginInspect(InspectDoorAlpha)`, after `InspectTime` roll the find chance (1 if it knows) →
+  catch, else `EndInspect`. Catch: `LockControls`, hidden → `OpenWide` + `UHidingComponent::SetCaught(head)`,
+  else `ForceLookAtComponent(mesh, HeadSocket)`; sound / shake / fear, `Caught Player`, after
+  `GameOverDelay` → `UHorrorGameFlowLibrary::GameOver`. Debug: console `Horror.Stalker.Debug 1`
+  (cone, state + awareness, goal line, last known location, search circle, route).
+- `AStalkerRoute` — `Waypoints` (`FStalkerWaypoint`: `Location` with `MakeEditWidget`, relative;
+  `WaitTime`; `bLookAround`), `Mode` Loop / PingPong / Once; editor billboard. Editor spec
+  `Docs/Stalker_Setup.md`.
 
 **Game core — events (`Events/`)**
 
@@ -669,7 +730,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `GetNoiseSubsystem` (BP). Sources: footsteps (HeadBob, `Footstep`), item hits (`AItemBase`,
   `ImpactNoiseLoudness` 0.8 × hit strength 0.25..1, instigator = the item, `Impact`), doors
   (`ADoorActor::PlayDoorSound(Sound, Loudness)` × `DoorNoiseScale`: open 0.15, close 0.3, creak 0.1, locked
-  0.4, bolt 0.2, slam 1, instigator = the door, `Door`; noise even without a sound asset).
+  0.4, bolt 0.2, slam 1, instigator = the door, `Door`; noise even without a sound asset), hiding spots
+  (`Hiding` 0.25, instigator = the spot), the gasp (`Gasp` 0.5, instigator = the pawn).
 
 **Game core — story (`Story/`)** — glue between the game and the Quest / Dialogue plugins
 
@@ -690,6 +752,11 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `UHorrorSaveLibrary` — `QuickSave` (session's slot) / `QuickLoad` (session's slot, else
   newest save; `OpenSavedMap`). Console (non-Shipping): `Horror.Save [Slot]`,
   `Horror.Load [Slot]`.
+- `HorrorGameFlow.h` — `UHorrorGameFlowSubsystem` (world, once per world): `GameOver(Message, FadeTime,
+  ReloadDelay)` → `LockControls`, `FadeOut` (with audio), HUD `ShowGameOver`, `OnGameOver`, after
+  `ReloadDelay` (< 0 = never) `ReloadLastSave` = SaveKit `GetNewestSlot(autosaves too)` + `LoadGame(OpenSavedMap)`,
+  else `OpenLevel(current)`. `UHorrorGameFlowLibrary::GameOver` (FadeTime 1.5, ReloadDelay 4),
+  `IsGameOver`, `ReloadLastSave`, `GetGameFlow`. Console (non-Shipping): `Horror.GameOver`.
 - `StoryDialogueActions.h` — `UDialogueAction` subclasses for dialogue options:
   **Grant Story Tags** (`TagsToGrant` / `TagsToRemove` on the quest log),
   **Report Quest Event** (`EventTag`, `ContextTags`, `Amount`), **Start Quest**
@@ -708,6 +775,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `OnQuestDataChanged` → `Quests Changed (ActiveQuests: TArray<FQuestView>)`.
   `ShowSceneText` / `HideSceneText` (called by `USceneControlComponent`) → BP
   `Show Scene Text (Text)` / `Hide Scene Text` — a line over the screen, drawn above fades.
+  `ShowGameOver` (`UHorrorGameFlowSubsystem`) → BP `Game Over (Message)`.
   The current state is pushed on setup.
 
 **Post process (assets only, no C++)** — in `/Game/Blueprints/Materials/`:
@@ -797,9 +865,14 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   `BlockAllDynamic`).
   Both meshes have one convex hull over the whole piece, so the hide cameras sit inside the collision
   (fine for rendering). `WBP_HUD`: `HidingHints` text (bottom centre) and `BreathBar` (200 × 6, red tint
-  below 0.25), both Collapsed by default. Tested Dec 9 2026; peek clipping and exit blend fixed after (not
-  built yet). Not tested yet: noise
-  (`Events/HorrorNoise.h`; footsteps, item impacts, door sounds).
+  below 0.25), both Collapsed by default. Tested Dec 9 2026 including the fixes (peek clearance + door
+  crack, body hidden through the exit, curved camera flight with the automatic entry point). Not confirmed
+  in testing yet: noise
+  (`Events/HorrorNoise.h`; footsteps, item impacts, door sounds). The stalker (`AI/`, `HorrorGameFlow`,
+  HUD `Game Over`, the hiding spot inspect API, `UHidingComponent::SetCaught`, door `Rattle` + the leaf
+  out of the NavMesh) is written Dec 9 2026, not built yet; editor spec `Docs/Stalker_Setup.md`. Known
+  limits: a bolted door doesn't cut the NavMesh (paths go through it, the stalker rattles it and gives up
+  that move); no light / darkness in sight checks; no saving of the stalker.
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used
   trigger re-arms after load - harmless unless a Counter objective listens to it); BP

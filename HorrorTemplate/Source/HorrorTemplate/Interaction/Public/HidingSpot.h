@@ -24,6 +24,9 @@ class UStaticMeshComponent;
  *  wardrobe doors, the edge of the bed), holds Space to hold their breath, Q zooms. Leaving puts the player
  *  at ExitPoint, facing its arrow.
  *
+ *  AI (AStalkerCharacter) looks in from ExitPoint: Begin Inspect opens the doors a bit, End Inspect shuts them;
+ *  Open Wide throws them open when it pulls the player out.
+ *
  *  The player's own state (hidden, breath) lives in UHidingComponent on the pawn; this actor is the place:
  *  camera, doors, limits, sounds. One occupant at a time. Locks work like any interactive object
  *  (RequiredItemTag). Not saved while occupied - the player is standing at ExitPoint the whole time, so a
@@ -57,6 +60,28 @@ public:
 
 	/** Drops the occupant at once (no camera flight), e.g. when the player is destroyed */
 	void ForceEmpty();
+
+	/** AI looks in: the doors open to DoorAlpha (0..1) and stay so until End Inspect */
+	UFUNCTION(BlueprintCallable, Category = "Hiding")
+	void BeginInspect(float DoorAlpha = 0.35f);
+
+	/** AI is done looking: the doors shut */
+	UFUNCTION(BlueprintCallable, Category = "Hiding")
+	void EndInspect();
+
+	/** The doors fly fully open and stay (the player is being pulled out) */
+	UFUNCTION(BlueprintCallable, Category = "Hiding")
+	void OpenWide();
+
+	/** The player is inside (or getting in), not leaving */
+	UFUNCTION(BlueprintPure, Category = "Hiding")
+	bool IsPlayerInside() const { return Occupant.IsValid() && (Phase == EPhase::Inside || Phase == EPhase::Entering); }
+
+	UHidingComponent* GetOccupant() const { return Occupant.Get(); }
+
+	/** Where someone stands to look in (ExitPoint, on the floor) */
+	UFUNCTION(BlueprintPure, Category = "Hiding")
+	FVector GetInspectLocation() const;
 
 	/** Look offset from the rest view (degrees), clamped to the limits */
 	void SetLook(float Yaw, float Pitch);
@@ -192,6 +217,14 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Hiding", meta = (DisplayName = "Occupied Changed"))
 	void BP_OnOccupiedChanged(bool bOccupied);
 
+	/** AI started (true) / stopped looking in - creak sounds */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Hiding", meta = (DisplayName = "Inspected"))
+	void BP_OnInspected(bool bStarted);
+
+	/** The doors were thrown open: the player is being pulled out (bang sound) */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Hiding", meta = (DisplayName = "Opened Wide"))
+	void BP_OnOpenedWide();
+
 	// AInteractiveObject
 	virtual void PerformInteract(APlayerController* InteractingController) override;
 
@@ -257,6 +290,9 @@ private:
 
 	/** Seconds until the doors shut again after an enter / exit swing (< 0 = no pending close) */
 	float DoorCloseDelay = -1.0f;
+
+	/** Door swing speed, alphas per second (normal swing ~0.33 s) */
+	float DoorSwingSpeed = 3.0f;
 
 	bool bPeeking = false;
 };
