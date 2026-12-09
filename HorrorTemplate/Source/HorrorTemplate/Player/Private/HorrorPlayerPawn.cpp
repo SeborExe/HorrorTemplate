@@ -220,8 +220,8 @@ void AHorrorPlayerPawn::DoJumpEnd()
 
 void AHorrorPlayerPawn::DoAim(float Yaw, float Pitch)
 {
-	// blending in / out of a hiding spot: the view is scripted
-	if (Hiding && Hiding->IsBusy() && !Hiding->IsHidden())
+	// flying in / out of a hiding spot: the view is scripted
+	if (Hiding && Hiding->IsTransitioning())
 	{
 		return;
 	}

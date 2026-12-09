@@ -52,11 +52,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hiding")
 	bool IsBusy() const { return bHidden || bTransitioning; }
 
+	/** The camera is flying in or out */
+	UFUNCTION(BlueprintPure, Category = "Hiding")
+	bool IsTransitioning() const { return bTransitioning; }
+
 	UFUNCTION(BlueprintPure, Category = "Hiding")
 	AHidingSpot* GetSpot() const { return Spot.Get(); }
 
 	/** LMB held / released while hidden */
 	void SetPeeking(bool bPeek);
+
+	/** Called by the hiding spot when its camera has flown in / out */
+	void OnSpotEntered();
+	void OnSpotExited();
 
 	/** Space held / released while hidden */
 	UFUNCTION(BlueprintCallable, Category = "Hiding")
@@ -106,17 +114,10 @@ private:
 	/** Shows / hides the pawn and its attached actors (held items); restores only what it hid */
 	void SetPawnHidden(bool bHide);
 
-	/** Controls back after the exit blend */
-	void FinishExit();
-
-	void FinishEnter();
-
 	TWeakObjectPtr<AHidingSpot> Spot;
 
 	/** Attached actors hidden on enter (stashed items were hidden already and stay so) */
 	TArray<TWeakObjectPtr<AActor>> HiddenActors;
-
-	FTimerHandle TransitionTimer;
 
 	/** Control rotation = the spot's rest view; look input moves it, clamped to the spot's limits each frame */
 	FRotator LookBase = FRotator::ZeroRotator;

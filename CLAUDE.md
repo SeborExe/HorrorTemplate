@@ -252,14 +252,16 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `CrouchFootstepScale` 0.35.
 - `UHidingComponent` (on the pawn as `Hiding`, ticks while hidden or breath refills) — `EnterSpot(Spot)`:
   move input ignored (stacked), interaction blocked, uncrouch, zoom moved to the spot's camera
-  (`FocusZoom->SetZoomCamera`), `SetViewTargetWithBlend(Spot, EnterTime, EaseInOut, 2, bLockOutgoing)`,
+  (`FocusZoom->SetZoomCamera`), spot camera flight from the current view (see AHidingSpot),
   movement disabled, actor collision off, pawn teleported to ExitPoint (+ capsule half height), pawn and
   its attached actors hidden (only those not hidden already are remembered and shown again), control
   rotation = spot rest view (`LookBase`). Look input still goes to the controller (same sensitivity /
   settings); each tick the control rotation delta to LookBase is clamped to the spot limits, written back
   and mirrored to `Spot->SetLook`. `ExitSpot`: control rotation = exit facing, pawn shown, collision on,
-  MOVE_Walking, zoom back to the pawn camera, blend back over ExitTime, then (timer) move input and
-  interaction restored. `IsHidden` (entering .. exit start; for AI later), `IsBusy` (hidden or blending).
+  MOVE_Walking, zoom back to the pawn camera, the spot flies its camera back into the head, then (`OnSpotExited`) the pawn is shown
+  again (kept hidden through the blend - the view target is still the spot, so OwnerNoSee doesn't hide the
+  body and the camera would fly through it; fix Dec 9 2026), move input and interaction restored. `IsHidden` (entering .. exit start; for AI later), `IsBusy` (hidden or flying), `IsTransitioning`
+  (flying; the pawn ignores look input then).
   Breath: `SetHoldingBreath` (refused after a gasp until `MinBreathToHold` 0.35), drains over
   `BreathHoldTime` 6 s, refills over `BreathRecoverTime` 5 s; empty → gasp sound (spot's `GaspSound`), noise
   `GaspNoiseLoudness` 0.5 tag `Gasp`, `OnGasp`. Delegates `OnHiddenChanged`, `OnBreathChanged(Breath, bHolding)`.
@@ -574,12 +576,34 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `AHidingSpot` (`: AInteractiveObject`, Blueprintable, ticks while occupied or doors swing) — components
   `Root`, `SpotMesh`, optional `DoorA` / `DoorB` (swing `DoorAOpenAngle` / `DoorBOpenAngle` around their
   own Z, smoothstep, closed = editor rotation cached in `PostInitializeComponents`), `HideCamera` (rest pose
-  = editor transform), `PeekPoint` (location only), `ExitPoint` (arrow on the floor). E → `PerformInteract`
+  = editor transform), `EntryPoint` (optional waypoint, location only; at the origin = none), `PeekPoint`
+  (location only), `ExitPoint` (arrow on the floor). Camera flights instead of view-target blends (a blend
+  is a straight line and cut through the bed; fix Dec 9 2026): phases Empty / Entering / Inside / Exiting;
+  `NotifyEntered(Hider, FromView)` puts HideCamera at the player's view (PCM camera pose) and the hider
+  switches the view target with 0 blend, then `BeginFlight(From, To, Duration, bOutsideIsStart)` /
+  `UpdateFlight` move it along a sampled path at even speed (SmoothStep over `EnterTime`, slerped rotation,
+  no roll): outside view ↔ EntryPoint is a quadratic curve with the control point = the outside view moved
+  down to EntryPoint's height (crouch down then crawl in / crawl out then stand up - a two-leg straight path
+  still cut across the bed on the way out, Dec 9 2026), EntryPoint ↔ hiding camera is straight. Console
+  `Horror.Hiding.DebugPath 1` draws the path for 5 s (cyan; yellow sphere = the entry point used). In testing the
+  placed bed still flew straight, i.e. its EntryPoint was at the origin, so an unplaced EntryPoint now means an
+  automatic one: `AutoEntryFraction` 0.55 of the way from the hiding camera to ExitPoint, at the camera's height
+  (`GetEntryLocation`); `bCurvedFlight` (default true) can turn the curve off. Camera rest / peek math goes
+  through `HideCamera`'s attach parent (`GetCameraParentTransform`, `GetPeekLocationInCameraSpace`) instead of
+  assuming `Root` and call
+  `Hider->OnSpotEntered()`; `NotifyExited(ToView)` flies from the current camera pose back through
+  EntryPoint into the pawn camera at ExitPoint (exit facing), then `Hider->OnSpotExited()` (view target
+  back to the pawn, 0 blend). Look / peek only in `Inside`; `ForceEmpty` on the hider's EndPlay. Editor
+  values for EntryPoint: `Docs/Hiding_EntryPoint.md`. E → `PerformInteract`
   → pawn's `UHidingComponent::EnterSpot`. `NotifyEntered` / `NotifyExited`: reset look / peek, sounds,
   noise `EnterNoiseLoudness` 0.25 (tag `Hiding`), doors open then shut (`DoorCloseDelay`), BP
   `Occupied Changed`. `SetLook(Yaw, Pitch)` clamped to `YawLimit` / `PitchLimit`; camera world rotation =
   rest view (`GetRestViewRotation`) + look (no roll); `SetPeeking` lerps the camera to PeekPoint
-  (`PeekSpeed`). `IsInteractionAvailable` = not occupied. `GetExitTransform` (yaw only). Test meshes
+  (`PeekSpeed`), but only as far as a sphere sweep of `PeekClearance` 12 cm (Visibility, the spot's own
+  `SpotMesh` ignored - its hull wraps the camera; line trace fallback when the sweep starts penetrating)
+  allows, so the camera never pokes into the doors (near clip 10 cm; the camera has no per-camera
+  perspective near clip in 5.8). Peeking also cracks the doors open by `PeekDoorAngle` 10° × peek alpha in
+  their opening direction (fix after testing, Dec 9 2026). `IsInteractionAvailable` = not occupied. `GetExitTransform` (yaw only). Test meshes
   `SourceArt/Hiding/` (`make_hiding.py`): wardrobe body (origin = DoorA hinge) + DoorA + DoorB (own origin =
   its hinge, 1 m along the width), 1.5 cm slit; bed (origin floor centre, 30 cm under the frame). Editor
   spec `Docs/Hiding_Setup.md`.
@@ -768,11 +792,13 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   `Breath Changed`) are in the editor and set up per `Docs/Hiding_Setup.md` (Dec 8 2026), not tested in PIE
   yet: `/Game/Blueprints/InteractablePlace/BP_Wardrobe` (DoorB at (100, 0, 0); front = +Y; `DoorAOpenAngle`
   +70 / `DoorBOpenAngle` -70, opposite to the C++ defaults; doors `IgnoreOnlyPawn` (QueryOnly), body
-  `BlockAllDynamic`; camera (50, -25, 160) yaw 90, peek (50, -4, 160), exit (50, 72, 0) yaw 90) and `BP_Bed`
-  (long side +Y; camera (0, 0, 14) yaw 90, peek (0, 30, 14), exit (0, 133.5, 0) yaw 90; `BlockAllDynamic`).
+  `BlockAllDynamic`; camera (50, -25, 160) yaw 90, peek (50, -4, 160), exit (50, 72, 0) yaw 90, entry (50, 35, 160)) and `BP_Bed`
+  (long side +Y; camera (0, 0, 14) yaw 90, peek (0, 30, 14), exit (0, 133.5, 0) yaw 90, entry (0, 75, 22);
+  `BlockAllDynamic`).
   Both meshes have one convex hull over the whole piece, so the hide cameras sit inside the collision
   (fine for rendering). `WBP_HUD`: `HidingHints` text (bottom centre) and `BreathBar` (200 × 6, red tint
-  below 0.25), both Collapsed by default. Not tested yet: noise
+  below 0.25), both Collapsed by default. Tested Dec 9 2026; peek clipping and exit blend fixed after (not
+  built yet). Not tested yet: noise
   (`Events/HorrorNoise.h`; footsteps, item impacts, door sounds).
 - Saving, known limits: an item being inspected at save time is saved where it floats
   (in front of the camera); `AQuestTriggerVolume`'s consumed state isn't saved (a used

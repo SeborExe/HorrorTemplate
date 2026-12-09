@@ -16,8 +16,10 @@ class UStaticMeshComponent;
 /**
  *  A place to hide: wardrobe, under a bed, a locker... E enters, E (or Esc) leaves.
  *
- *  Entering blends the view from the player's camera to HideCamera (at HideCamera's editor transform) over
- *  EnterTime; the doors (DoorA / DoorB, optional) swing open and shut behind the player. Inside the player
+ *  Entering flies HideCamera from the player's view to its rest pose (its editor transform) over EnterTime,
+ *  through EntryPoint if it is placed (a point outside the furniture from which the way in is clear, e.g. low
+ *  in front of a bed, so the camera doesn't cut through the frame); the doors (DoorA / DoorB, optional) swing
+ *  open and shut behind the player. Leaving flies it back the same way into the player's head. Inside the player
  *  looks around within YawLimit / PitchLimit, holds LMB to move the camera to PeekPoint (the gap between the
  *  wardrobe doors, the edge of the bed), holds Space to hold their breath, Q zooms. Leaving puts the player
  *  at ExitPoint, facing its arrow.
@@ -45,9 +47,16 @@ public:
 	virtual void PostInitializeComponents() override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Called by UHidingComponent when the player gets in / out. Starts doors, camera and sounds */
-	void NotifyEntered(UHidingComponent* Hider);
-	void NotifyExited();
+	/**
+	 *  Called by UHidingComponent. Entering: the camera starts at FromView (the player's view) and flies in;
+	 *  the hider gets OnSpotEntered when it arrives. Leaving: the camera flies to ToView (the player's head at
+	 *  ExitPoint); the hider gets OnSpotExited when it arrives
+	 */
+	void NotifyEntered(UHidingComponent* Hider, const FTransform& FromView);
+	void NotifyExited(const FTransform& ToView);
+
+	/** Drops the occupant at once (no camera flight), e.g. when the player is destroyed */
+	void ForceEmpty();
 
 	/** Look offset from the rest view (degrees), clamped to the limits */
 	void SetLook(float Yaw, float Pitch);
@@ -62,7 +71,7 @@ public:
 	void SetPeeking(bool bPeek);
 
 	UFUNCTION(BlueprintPure, Category = "Hiding")
-	bool IsOccupied() const { return Occupant.IsValid(); }
+	bool IsOccupied() const { return Phase != EPhase::Empty; }
 
 	UFUNCTION(BlueprintPure, Category = "Hiding")
 	bool IsPeeking() const { return bPeeking; }
@@ -101,6 +110,15 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UCameraComponent> HideCamera;
 
+	/**
+	 *  Waypoint of the camera flight in / out (only its location is used): a point outside the furniture from
+	 *  which the way to HideCamera is clear - low in front of a bed's side, in front of the wardrobe doors at
+	 *  eye height. Left at the actor's origin = picked automatically: AutoEntryFraction of the way from the
+	 *  hiding camera to ExitPoint, at the camera's height
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<USceneComponent> EntryPoint;
+
 	/** Where the camera goes while peeking (LMB). Only its location is used */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> PeekPoint;
@@ -123,9 +141,28 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding", meta = (ClampMin = 0.05, Units = "s"))
 	float ExitTime = 0.6f;
 
+	/** Fly the camera along a curve through the entry point (false = straight line, like a plain blend) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding")
+	bool bCurvedFlight = true;
+
+	/** With EntryPoint not placed: how far from the hiding camera towards ExitPoint the automatic entry point is (0..1) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding", meta = (ClampMin = 0, ClampMax = 1))
+	float AutoEntryFraction = 0.55f;
+
 	/** How fast the camera moves to / from PeekPoint */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding", meta = (ClampMin = 0.1))
 	float PeekSpeed = 6.0f;
+
+	/**
+	 *  While peeking the camera stops this far from anything in its way (the doors), so it never pokes into
+	 *  them. Keep it above the near clip plane (10 cm by default)
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding", meta = (ClampMin = 1, Units = "cm"))
+	float PeekClearance = 12.0f;
+
+	/** Peeking pushes the doors ajar by this much, so the gap actually shows something. 0 = doors stay shut */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Doors", meta = (ClampMin = 0, ClampMax = 45, Units = "deg"))
+	float PeekDoorAngle = 10.0f;
 
 	/** Doors' open angle (around their own Z; negative = the other way) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Doors", meta = (Units = "deg"))
@@ -165,7 +202,41 @@ private:
 	/** Doors swing to Target (0 closed, 1 open); bThenClose: shut them again once open */
 	void SwingDoors(bool bOpen);
 
+	enum class EPhase : uint8 { Empty, Entering, Inside, Exiting };
+
+	/**
+	 *  Starts a camera flight from From to To (world). With EntryPoint placed the path is: the outside view
+	 *  (the player's head) arcs down / up to EntryPoint's height first and then sweeps to it (like crouching
+	 *  down before crawling in, or crawling out before standing up), then a straight leg between EntryPoint
+	 *  and the hiding camera. bOutsideIsStart: entering (From is outside) vs leaving (To is outside)
+	 */
+	void BeginFlight(const FTransform& From, const FTransform& To, float Duration, bool bOutsideIsStart);
+
+	/** Moves the camera along the flight; true when it arrived */
+	bool UpdateFlight(float DeltaSeconds);
+
+	/** Rest pose of the camera in world space */
+	FTransform GetRestViewTransform() const;
+
+	/** World transform of whatever HideCamera hangs under */
+	FTransform GetCameraParentTransform() const;
+
+	/** PeekPoint in the space of HideCamera's parent */
+	FVector GetPeekLocationInCameraSpace() const;
+
+	/** EntryPoint, or the automatic one when it isn't placed */
+	FVector GetEntryLocation() const;
+
 	TWeakObjectPtr<UHidingComponent> Occupant;
+	EPhase Phase = EPhase::Empty;
+
+	/** The flight path sampled into points, with the distance along it at each point (even speed) */
+	TArray<FVector> FlightPoints;
+	TArray<float> FlightDistances;
+	FQuat FlightStartRotation = FQuat::Identity;
+	FQuat FlightEndRotation = FQuat::Identity;
+	float FlightElapsed = 0.0f;
+	float FlightDuration = 1.0f;
 
 	FQuat DoorAClosed = FQuat::Identity;
 	FQuat DoorBClosed = FQuat::Identity;
@@ -175,6 +246,12 @@ private:
 	float LookYaw = 0.0f;
 	float LookPitch = 0.0f;
 	float PeekAlpha = 0.0f;
+
+	/** How far the camera may go towards PeekPoint before something is in the way (0..1) */
+	float PeekReach = 1.0f;
+
+	/** Camera reach towards PeekPoint, limited by PeekClearance */
+	float ComputePeekReach() const;
 	float DoorAlpha = 0.0f;
 	float DoorTarget = 0.0f;
 

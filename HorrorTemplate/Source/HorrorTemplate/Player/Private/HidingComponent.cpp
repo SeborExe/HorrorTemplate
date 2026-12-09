@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "HidingComponent.h"
+#include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -51,8 +52,16 @@ bool UHidingComponent::EnterSpot(AHidingSpot* NewSpot)
 		Zoom->SetZoomCamera(NewSpot->GetHideCamera());
 	}
 
-	// blend from the current view (frozen, the pawn moves next) to the spot's camera
-	PlayerController->SetViewTargetWithBlend(NewSpot, NewSpot->GetEnterTime(), VTBlend_EaseInOut, 2.0f, /*bLockOutgoing*/ true);
+	// the player's current view (before the pawn moves): the spot's camera starts its flight from here
+	FTransform FromView;
+	if (const APlayerCameraManager* CameraManager = PlayerController->PlayerCameraManager)
+	{
+		FromView = FTransform(CameraManager->GetCameraRotation(), CameraManager->GetCameraLocation());
+	}
+	else if (const UCameraComponent* Camera = Character->FindComponentByClass<UCameraComponent>())
+	{
+		FromView = Camera->GetComponentTransform();
+	}
 
 	// the body waits, invisible, where the player will step out
 	if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
@@ -73,16 +82,17 @@ bool UHidingComponent::EnterSpot(AHidingSpot* NewSpot)
 	LookBase.Roll = 0.0f;
 	PlayerController->SetControlRotation(LookBase);
 
-	NewSpot->NotifyEntered(this);
+	// the spot's camera takes over in the same pose, then flies in (no blend: a blend is a straight line)
+	NewSpot->NotifyEntered(this, FromView);
+	PlayerController->SetViewTargetWithBlend(NewSpot, 0.0f);
 
-	GetWorld()->GetTimerManager().SetTimer(TransitionTimer, this, &ThisClass::FinishEnter, NewSpot->GetEnterTime(), false);
 	SetComponentTickEnabled(true);
 
 	OnHiddenChanged.Broadcast(true);
 	return true;
 }
 
-void UHidingComponent::FinishEnter()
+void UHidingComponent::OnSpotEntered()
 {
 	bTransitioning = false;
 }
@@ -109,7 +119,7 @@ void UHidingComponent::ExitSpot()
 		PlayerController->SetControlRotation(Exit.Rotator());
 	}
 
-	SetPawnHidden(false);
+	// the body stays invisible until the view is back in its head (else the blend flies through it)
 	Character->SetActorEnableCollision(true);
 
 	if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
@@ -123,24 +133,25 @@ void UHidingComponent::ExitSpot()
 		Zoom->SetZoomCamera(nullptr);
 	}
 
-	if (PlayerController)
+	// the spot's camera flies back into the head; OnSpotExited hands the view back
+	FTransform ToView(Exit.Rotator(), Character->GetPawnViewLocation());
+	if (const UCameraComponent* Camera = Character->FindComponentByClass<UCameraComponent>())
 	{
-		PlayerController->SetViewTargetWithBlend(Character, CurrentSpot->GetExitTime(), VTBlend_EaseInOut, 2.0f);
+		ToView.SetLocation(Camera->GetComponentLocation());
 	}
-
-	CurrentSpot->NotifyExited();
-	Spot.Reset();
-
-	GetWorld()->GetTimerManager().SetTimer(TransitionTimer, this, &ThisClass::FinishExit, CurrentSpot->GetExitTime(), false);
+	CurrentSpot->NotifyExited(ToView);
 
 	OnHiddenChanged.Broadcast(false);
 }
 
-void UHidingComponent::FinishExit()
+void UHidingComponent::OnSpotExited()
 {
 	bTransitioning = false;
+	Spot.Reset();
 
-	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	SetPawnHidden(false);
+
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
 	if (!Character)
 	{
 		return;
@@ -148,6 +159,8 @@ void UHidingComponent::FinishExit()
 
 	if (APlayerController* PlayerController = Cast<APlayerController>(Character->GetController()))
 	{
+		// the spot's camera is in the head now: switch without a blend
+		PlayerController->SetViewTargetWithBlend(Character, 0.0f);
 		PlayerController->SetIgnoreMoveInput(false);
 	}
 
@@ -292,14 +305,9 @@ void UHidingComponent::SetPawnHidden(bool bHide)
 
 void UHidingComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(TransitionTimer);
-	}
-
 	if (AHidingSpot* CurrentSpot = Spot.Get())
 	{
-		CurrentSpot->NotifyExited();
+		CurrentSpot->ForceEmpty();
 	}
 
 	Super::EndPlay(EndPlayReason);
