@@ -870,7 +870,16 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   in testing yet: noise
   (`Events/HorrorNoise.h`; footsteps, item impacts, door sounds). The stalker (`AI/`, `HorrorGameFlow`,
   HUD `Game Over`, the hiding spot inspect API, `UHidingComponent::SetCaught`, door `Rattle` + the leaf
-  out of the NavMesh) is written Dec 9 2026, not built yet; editor spec `Docs/Stalker_Setup.md`. Known
+  out of the NavMesh) is written Dec 9 2026; editor spec `Docs/Stalker_Setup.md`. Editor setup done
+  Dec 9 2026, not tested in PIE yet: `/Game/Blueprints/AI/M_Stalker`, `/Game/Blueprints/AI/BP_Stalker`
+  (`SKM_Manny_Simple` + `ABP_Unarmed`, mesh Z -88 / yaw -90 / scale 1.08, capsule 34 / 88, Game Over Text
+  "They found you", no jumpscare sound yet), `WBP_HUD` `GameOverPanel` (+ `GameOverText`,
+  `GameOverLoadingText`, function `ShowGameOverPanel` called from Event Game Over; the 1.5 s fade-in
+  animation still has to be added by hand). Test map `/Game/Maps/Lvl_StalkerTest` (GameMode Override
+  `GM_Horror`): rooms S (x 0..800, PlayerStart) | open doorway | B (800..1800, wardrobe) | `BP_Door` +
+  open gap | C (1800..2800), y 0..1000, 3 m walls (engine cubes, no ceiling), NavMeshBoundsVolume,
+  `StalkerRoute_BC` (Loop, 4 points B <-> C through the door, point 1 waits 3 s and looks around),
+  `BP_Stalker` on point 0 in C. Known
   limits: a bolted door doesn't cut the NavMesh (paths go through it, the stalker rattles it and gives up
   that move); no light / darkness in sight checks; no saving of the stalker.
 - Saving, known limits: an item being inspected at save time is saved where it floats
