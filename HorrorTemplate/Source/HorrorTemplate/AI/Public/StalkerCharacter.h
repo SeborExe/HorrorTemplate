@@ -114,6 +114,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Stalker")
 	AStalkerAIController* GetStalkerController() const;
 
+	/** Switches the intelligence preset now (a script can make it smarter mid-game). None keeps the current values */
+	UFUNCTION(BlueprintCallable, Category = "Stalker")
+	void SetIntelligence(EStalkerIntelligence NewIntelligence);
+
+	UFUNCTION(BlueprintPure, Category = "Stalker")
+	EStalkerIntelligence GetIntelligence() const { return Intelligence; }
+
+	/** Writes the preset's values into the settings (nothing for None) */
+	void ApplyIntelligencePreset();
+
 	// ---------- events
 
 	UPROPERTY(BlueprintAssignable, Category = "Stalker")
@@ -142,6 +152,17 @@ public:
 	/** Got the player (the jumpscare is playing) */
 	UPROPERTY(BlueprintAssignable, Category = "Stalker")
 	FStalkerEventSignature OnCaughtPlayer;
+
+	// ---------- intelligence
+
+	/**
+	 *  Preset for the Sight, Hearing, Search and Hiding Spots settings (Super Stupid .. Genius). Picking one in
+	 *  the editor fills the settings so you see them; at the start of play they are set again from the preset.
+	 *  None = the settings exactly as set by hand. To tune a preset: pick it, then switch to None and change
+	 *  the values. Movement, catch and sound settings are never touched
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stalker|Intelligence")
+	EStalkerIntelligence Intelligence = EStalkerIntelligence::None;
 
 	// ---------- start
 
@@ -362,6 +383,12 @@ public:
 	void SetPresent(bool bPresent);
 
 protected:
+
+	virtual void BeginPlay() override;
+
+#if WITH_EDITOR
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
 
 	/** State changed (animations, chase music) */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Stalker", meta = (DisplayName = "State Changed"))

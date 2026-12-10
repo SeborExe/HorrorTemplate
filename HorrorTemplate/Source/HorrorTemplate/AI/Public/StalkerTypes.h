@@ -31,6 +31,27 @@ enum class EStalkerState : uint8
 	Leaving
 };
 
+/**
+ *  Intelligence preset of a stalker: sets its sight, hearing, search and hiding spot settings at once.
+ *  None = no preset, the settings are used as set by hand
+ */
+UENUM(BlueprintType)
+enum class EStalkerIntelligence : uint8
+{
+	/** No preset: the Sight / Hearing / Search / Hiding Spots settings as set in the Details panel */
+	None,
+	/** Half blind, half deaf, forgets fast, never looks into hiding spots */
+	SuperStupid UMETA(DisplayName = "Super Stupid"),
+	/** Short senses, short searches, rarely checks hiding spots, ignores flashlight spots */
+	Stupid,
+	/** The default values */
+	Normal,
+	/** Sharp senses, long searches, checks hiding spots often, notices flashlight spots fast */
+	Smart,
+	/** Sees and hears far, barely fooled by darkness or a held breath, searches for a long time */
+	Genius
+};
+
 /** How fast a scripted move goes */
 UENUM(BlueprintType)
 enum class EStalkerPace : uint8

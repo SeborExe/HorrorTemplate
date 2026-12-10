@@ -1782,8 +1782,9 @@ void AStalkerAIController::DrawDebug() const
 		FMath::DegreesToRadians(StalkerPawn->SightHalfAngle), FMath::DegreesToRadians(20.0f), 12, Color, false, -1.0f, 0, 0.5f);
 	DrawDebugSphere(World, StalkerPawn->GetActorLocation(), StalkerPawn->CloseSenseRadius, 12, FColor(80, 80, 80));
 
-	const FString Text = FString::Printf(TEXT("%s  aware %.2f%s\nplayer light %.2f  vis %.2f%s"),
+	const FString Text = FString::Printf(TEXT("%s [%s]  aware %.2f%s\nplayer light %.2f  vis %.2f%s"),
 		*StaticEnum<EStalkerState>()->GetNameStringByValue(static_cast<int64>(State)),
+		*StaticEnum<EStalkerIntelligence>()->GetNameStringByValue(static_cast<int64>(StalkerPawn->Intelligence)),
 		Awareness, bCanSeePlayer ? TEXT("  SEES") : TEXT(""),
 		PlayerLightLevel, PlayerVisibility, bInPlayerBeam ? TEXT("  IN BEAM") : TEXT(""));
 	DrawDebugString(World, Eyes + FVector(0.0f, 0.0f, 40.0f), Text, nullptr, Color, 0.0f, true);

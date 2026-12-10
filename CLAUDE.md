@@ -642,6 +642,14 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `FindChanceHoldingBreath` 0.2, `InspectDoorAlpha` 0.35, `InspectTime` 1.8; `CatchRange` 120, `HeadSocket`
   `head`, jumpscare sound (2D) / shake (Impact) / `CatchFear` 1, `bGameOverOnCatch`, `GameOverDelay` 1.2,
   `GameOverText`, `ChaseStartSound`. Not saved (scripts re-trigger it).
+  Intelligence (written Dec 10 2026, not built yet): `Intelligence` (`EStalkerIntelligence`: None (default) /
+  SuperStupid / Stupid / Normal / Smart / Genius) — a preset table in `StalkerCharacter.cpp`
+  (`IntelligencePresets`) writes the sight (range, half angle, notice times, crouch scale,
+  InvestigateAwareness, decay, DarkVisibility, BeamNoticeScale, bNoticesLightSpots, LightSpotNoticeTime),
+  hearing (range, wall scale), search (radius, times, spot check chances) and hiding-spot (WitnessTime, find
+  chances) settings in `BeginPlay` and in `PostEditChangeProperty` when picked (Details show the values);
+  Normal = the C++ defaults; None changes nothing. `SetIntelligence` (BP, applies now), `GetIntelligence`.
+  Movement / catch / sound settings are never part of a preset. Debug text shows `[Intelligence]`.
 - `AStalkerAIController` (`AAIController`) — C++ state machine (`EStalkerState`: Dormant, Idle, Patrol,
   ScriptedMove, Investigate, Chase, Search, CheckHidingSpot, Catching, Leaving), no StateTree / perception
   component. Moves with `MoveToLocation(..., bProjectDestinationToNavigation, bCanStrafe false)` /

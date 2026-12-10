@@ -160,6 +160,10 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   liczony z lamp levelu (zasięg, stożek, cienie; `UHorrorLightSubsystem`, podgląd `Horror.Light.Debug 1`);
   w ciemności stalker widzi bliżej i zauważa wolniej, włączona latarka zdradza gracza, a światło w twarz
   stalkera widać z daleka i zauważa je szybko.
+- 🔨 Plama światła latarki (napisane 2026-12-10): sprytny stalker widzi, gdzie ląduje snop latarki (np. ściana
+  w pokoju obok) i idzie sprawdzić (`bNoticesLightSpots`).
+- 🔨 Poziomy inteligencji (napisane 2026-12-10): `Intelligence` — None (ręczne ustawienia) / Super Stupid /
+  Stupid / Normal / Smart / Genius; preset ustawia wzrok, słuch, przeszukiwanie i kryjówki.
 - ❌ Później: animacje (zaglądanie, atak), muzyka pościgu, zapis stanu stalkera.
 
 ## Faza 7: domknięcie gry
