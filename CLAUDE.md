@@ -621,7 +621,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   its hinge, 1 m along the width), 1.5 cm slit; bed (origin floor centre, 30 cm under the frame). Editor
   spec `Docs/Hiding_Setup.md`.
 
-**Game core — AI (`AI/`)** — the scripted stalker (phase 6; written Dec 9 2026, not built / tested yet)
+**Game core — AI (`AI/`)** — the scripted stalker (phase 6; written Dec 9 2026, built and tested in PIE Dec 10 2026)
 
 - `AStalkerCharacter` (`ACharacter`, Blueprintable) — settings + script API; `AIControllerClass` =
   `AStalkerAIController`, `AutoPossessAI` PlacedInWorldOrSpawned; turning by controller desired rotation
@@ -652,7 +652,21 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   3× chasing) + `Door Blocked`, then the move fails. Its own doors' noises are ignored for 2.5 s.
   Senses every 0.1 s (not Dormant / Catching / Leaving / `GoTo` with bIgnorePlayer): sight = range + cone
   (actor forward) + Visibility line to the player's view location or actor location (player + attached
-  actors ignored); a hidden player (`UHidingComponent::IsHidden`) is never seen. Awareness 1 → Chase;
+  actors ignored); a hidden player (`UHidingComponent::IsHidden`) is never seen. Light (written Dec 10
+  2026, not built yet; `bUseLightLevel`): `PlayerLightLevel` = `UHorrorLightLibrary::GetPlayerLightLevel`,
+  raised to `CarriedLightLevel` 0.75 while the player holds a switched-on `ALightItem`; `PlayerVisibility`
+  = lerp(`DarkVisibility` 0.3, 1, level) scales the sight range and InstantNoticeDistance and divides the
+  notice time; the flashlight's spot cone reaching its eyes or body (within `BeamSightRange` 2500 - not
+  limited by the light's attenuation radius: a light pointed at you is seen from far - unblocked) =
+  `bInPlayerBeam`: view cone ignored, range at least BeamSightRange, notice time × `BeamNoticeScale` 0.35,
+  instant notice × 1.5, awareness at least `InvestigateAwareness` at once (it turns and comes; fix Dec 10
+  2026 - it used to need facing the player and the beam's attenuation radius).
+  `bNoticesLightSpots` (on; the "smart" switch): the beam's landing point (Visibility trace along the
+  spot direction up to its AttenuationRadius, not on the stalker) seen by it - within `LightSpotSightRange`
+  2000, in its view cone, unblocked, light level there ≤ `LightSpotMaxLightLevel` 0.5 - for
+  `LightSpotNoticeTime` 0.8 s (timer decays when not seen) → `Noticed Light (Location)` BP event +
+  `Investigate(spot)` (from Idle / Patrol / Search / ScriptedMove, or a non-sight Investigate older than 3 s
+  and 3 m away). Debug: yellow → orange sphere + line to the spot. Awareness 1 → Chase;
   ≥ 0.4 while seen → Investigate the spot, staring. Hearing: binds `UHorrorNoiseSubsystem::OnNoise`.
   `Gasp` → `CheckHidingSpot(player's spot, true)`; `Hiding` noise → investigate that spot's front, then
   check it with `HeardHidingCheckChance`; in a chase, noises out of sight move `LastKnownLocation`.
@@ -736,6 +750,19 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   (`ADoorActor::PlayDoorSound(Sound, Loudness)` × `DoorNoiseScale`: open 0.15, close 0.3, creak 0.1, locked
   0.4, bolt 0.2, slam 1, instigator = the door, `Door`; noise even without a sound asset), hiding spots
   (`Hiding` 0.25, instigator = the spot), the gasp (`Gasp` 0.5, instigator = the pawn).
+- `HorrorLightLevel.h` (written Dec 10 2026, not built yet) — `UHorrorLightSubsystem` (world): estimated light
+  level 0..1 at a place from the level's light components (re-collected each 1 s via
+  `TObjectIterator<ULightComponent>`, this world only): local lights in range (`AttenuationRadius`) → intensity
+  converted to candelas (`ULocalLightComponent::GetUnitsConversionFactor`, Nits taken as is) / metres² (min
+  0.25 m) × UE's radius window × spot cone (smoothstep outer..inner) × color luminance; directional lights =
+  Intensity lux if a 500 m Visibility trace towards the sky is clear; shadow = Visibility trace light → place;
+  ignored: invisible / hidden / bAffectsWorld off lights, lights on the given actor or attached to it (the
+  player's flashlight), sky lights. Level = clamp(`AmbientLightLevel` 0.05 + sqrt(lux / `FullyLitLux` 10)).
+  `GetPlayerLightLevel` = max(chest, head), cached 0.1 s. `UHorrorLightLibrary`: `GetLightLevelAt`,
+  `GetPlayerLightLevel`, `SetAmbientLightLevel`, `GetCarriedLight(Pawn)` (a switched-on, visible `ALightItem`
+  attached to the pawn), `GetLightSubsystem`. Debug: console `Horror.Light.Debug 1` (yellow lines from the
+  lights reaching the player; brighter = more); the stalker debug text shows the player's light / visibility /
+  IN BEAM.
 
 **Game core — story (`Story/`)** — glue between the game and the Quest / Dialogue plugins
 
@@ -870,12 +897,13 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   Both meshes have one convex hull over the whole piece, so the hide cameras sit inside the collision
   (fine for rendering). `WBP_HUD`: `HidingHints` text (bottom centre) and `BreathBar` (200 × 6, red tint
   below 0.25), both Collapsed by default. Tested Dec 9 2026 including the fixes (peek clearance + door
-  crack, body hidden through the exit, curved camera flight with the automatic entry point). Not confirmed
-  in testing yet: noise
-  (`Events/HorrorNoise.h`; footsteps, item impacts, door sounds). The stalker (`AI/`, `HorrorGameFlow`,
+  crack, body hidden through the exit, curved camera flight with the automatic entry point). Noise
+  (`Events/HorrorNoise.h`; footsteps, item impacts, door sounds) confirmed through the stalker's hearing
+  Dec 10 2026. The stalker (`AI/`, `HorrorGameFlow`,
   HUD `Game Over`, the hiding spot inspect API, `UHidingComponent::SetCaught`, door `Rattle` + the leaf
   out of the NavMesh) is written Dec 9 2026; editor spec `Docs/Stalker_Setup.md`. Editor setup done
-  Dec 9 2026, not tested in PIE yet: `/Game/Blueprints/AI/M_Stalker`, `/Game/Blueprints/AI/BP_Stalker`
+  Dec 9 2026, tested in PIE Dec 10 2026 (route + randomness, hearing, sight, chase, hiding spots, catch,
+  Game Over + reload all working): `/Game/Blueprints/AI/M_Stalker`, `/Game/Blueprints/AI/BP_Stalker`
   (`SKM_Manny_Simple` + `ABP_Unarmed`, mesh Z -88 / yaw -90 / scale 1.08, capsule 34 / 88, Game Over Text
   "They found you", no jumpscare sound yet), `WBP_HUD` `GameOverPanel` (+ `GameOverText`,
   `GameOverLoadingText`, function `ShowGameOverPanel` called from Event Game Over; the 1.5 s fade-in
@@ -883,7 +911,11 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   `GM_Horror`): rooms S (x 0..800, PlayerStart) | open doorway | B (800..1800, wardrobe) | `BP_Door` +
   open gap | C (1800..2800), y 0..1000, 3 m walls (engine cubes, no ceiling), NavMeshBoundsVolume,
   `StalkerRoute_BC` (Loop, 4 points B <-> C through the door, point 1 waits 3 s and looks around),
-  `BP_Stalker` on point 0 in C. Known
+  `BP_Stalker` on point 0 in C. Light test setup (Dec 10 2026, `Docs/Light_Test_Setup.md`): `Ceiling` (engine
+  cube, x −10..2810, y −10..1010, z 300..310, Can Ever Affect Navigation off), night (Directional 0.05 lux, Sky
+  Light 0.05, real-time capture), `Lamp_B` (`BP_Lamp` at (1300, 500, 300), light 80 cd / radius 1000) +
+  `LightSwitch_B` (`BP_LightSwitch` on the S|B wall at (811, 610, 120), yaw −90), `Lamp_S_Corner` (Point Light
+  (60, 940, 150), 15 cd / 600), room C unlit, `Flashlight_Test` (`BP_Flashlight`, (450, 500, 2.5)). Known
   limits: a bolted door doesn't cut the NavMesh (paths go through it, the stalker rattles it and gives up
   that move); no light / darkness in sight checks; no saving of the stalker.
 - Saving, known limits: an item being inspected at save time is saved where it floats

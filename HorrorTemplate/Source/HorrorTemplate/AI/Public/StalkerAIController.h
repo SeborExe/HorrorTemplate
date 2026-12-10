@@ -9,6 +9,7 @@
 
 class ADoorActor;
 class AHidingSpot;
+class ALightItem;
 class AStalkerCharacter;
 class AStalkerRoute;
 class UHidingComponent;
@@ -118,6 +119,21 @@ private:
 	/** Line of sight + view cone to the player. OutDistance: eyes to the player's chest */
 	bool CheckSight(APawn* PlayerPawn, float& OutDistance) const;
 
+	/** Sight range for the player now: crouching, light level, a flashlight beam in its face */
+	float GetSightRange(bool bPlayerCrouched) const;
+
+	/** PlayerLightLevel / PlayerVisibility / bInPlayerBeam */
+	void UpdatePlayerLight(APawn* PlayerPawn);
+
+	/** The carried light is a spot light shining into the stalker's eyes */
+	bool IsInBeam(const ALightItem* Carried, const APawn* PlayerPawn) const;
+
+	/** It sees where the player's flashlight beam lands (in its cone, in range, in a dark place) */
+	bool CheckLightSpot(APawn* PlayerPawn, FVector& OutSpot) const;
+
+	/** The current state lets it go and check a light spot */
+	bool CanReactToLightSpot() const;
+
 	/** The player was seen just before they hid in Spot */
 	void OnPlayerHidInSight(AHidingSpot* Spot);
 
@@ -188,6 +204,14 @@ private:
 	float SenseTimer = 0.0f;
 	bool bCanSeePlayer = false;
 	bool bPlayerWasHidden = false;
+
+	// light
+	float PlayerLightLevel = 1.0f;
+	float PlayerVisibility = 1.0f;
+	bool bInPlayerBeam = false;
+	bool bSeesLightSpot = false;
+	float LightSpotTimer = 0.0f;
+	FVector LightSpotLocation = FVector::ZeroVector;
 
 	// investigate
 	FVector InvestigateLocation = FVector::ZeroVector;

@@ -130,11 +130,11 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   złapanie powietrza = hałas), Q = zoom, E / Esc wychodzi przed mebel (postać pojawia się dopiero po powrocie
   kamery); stan „ukryty” w `UHidingComponent` na pawnie (pod AI), HUD: podpowiedzi i pasek oddechu; `BP_Wardrobe`,
   `BP_Bed`, testowe meshe `SourceArt/Hiding/`.
-- 🔨 Hałas (napisane 2026-12-08, czeka na build i test): `UHorrorNoiseLibrary::ReportNoise` → słuch AI
+- ✅ Hałas (test 2026-12-10, przez słuch stalkera): `UHorrorNoiseLibrary::ReportNoise` → słuch AI
   (`UAISense_Hearing`) + event On Noise; kroki (chód 0.3, sprint 1, kucanie × 0.35, lądowanie wg wysokości),
   uderzenia rzuconych / upuszczonych przedmiotów (odwrócenie uwagi), drzwi (otwarcie, zamknięcie, skrzypienie,
   szarpanie, zasuwa, trzaśnięcie); podgląd: konsola `Horror.Noise.Debug 1`.
-- 🔨 Zasada: bezpieczny w kryjówce, chyba że wróg widział wejście (napisane w fazie 6, 2026-12-09): widział
+- ✅ Zasada: bezpieczny w kryjówce, chyba że wróg widział wejście (test 2026-12-10): widział
   wejście albo usłyszał złapanie powietrza = wyciąga gracza; inaczej zagląda losowo i znajduje z szansą 0.7
   (0.2 przy wstrzymanym oddechu). Światło/cień później.
 
@@ -143,7 +143,7 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 Decyzja (2026-12-09): stalker w skryptach (jak Fears to Fathom), logika jako maszyna stanów w C++ zamiast
 StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na początek manekin UE5.
 
-- 🔨 Stalker (napisane 2026-12-09, czeka na build i test; instrukcja edytora `Docs/Stalker_Setup.md`):
+- ✅ Stalker (test 2026-12-10; instrukcja edytora `Docs/Stalker_Setup.md`, mapa testowa `Lvl_StalkerTest`):
   `AStalkerCharacter` + `AStalkerAIController` (`AI/`). Komendy dla skryptów: aktywuj / dezaktywuj / pojaw
   się, trasa (`AStalkerRoute`: punkty z postojem i rozglądaniem, pętla / tam i z powrotem / raz /
   losowo; losowość: zawracanie w połowie trasy, zmienne czasy postojów, niespodziewane przystanki), idź do,
@@ -151,13 +151,16 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   zasięg, ściany, pasek podejrzliwości, kucanie pomaga), słuch (system hałasu, przez ściany słabiej) →
   sprawdzanie hałasu → pościg → przeszukiwanie (w tym kryjówek) → rezygnacja → powrót do trasy.
   Debug: `Horror.Stalker.Debug 1`.
-- 🔨 Gracz w kryjówce jest niewidoczny dla stalkera (sprawdza `UHidingComponent::IsHidden`).
-- 🔨 NavMesh + otwieranie drzwi przez AI (skrzydło drzwi nie wycina NavMesha; zaryglowane drzwi go
+- ✅ Gracz w kryjówce jest niewidoczny dla stalkera (sprawdza `UHidingComponent::IsHidden`).
+- ✅ NavMesh + otwieranie drzwi przez AI (skrzydło drzwi nie wycina NavMesha; zaryglowane drzwi go
   zatrzymują — szarpie i odpuszcza).
 - ❌ Postacie oskryptowane (niewrogie): idź do punktu, stój, patrz na gracza (można oprzeć na komendach
   stalkera).
-- ❌ Później: ciemność / latarka w wykrywaniu, animacje (zaglądanie, atak), muzyka pościgu, zapis stanu
-  stalkera.
+- 🔨 Ciemność i latarka w wykrywaniu (napisane 2026-12-10, czeka na build i test): poziom światła przy graczu
+  liczony z lamp levelu (zasięg, stożek, cienie; `UHorrorLightSubsystem`, podgląd `Horror.Light.Debug 1`);
+  w ciemności stalker widzi bliżej i zauważa wolniej, włączona latarka zdradza gracza, a światło w twarz
+  stalkera widać z daleka i zauważa je szybko.
+- ❌ Później: animacje (zaglądanie, atak), muzyka pościgu, zapis stanu stalkera.
 
 ## Faza 7: domknięcie gry
 
@@ -166,7 +169,7 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 - 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
 - ❌ Monolog / napisy w trakcie gry, bez zatrzymywania sterowania (widget dialogu przejmuje input —
   do sprawdzenia, czy wystarczy `bManageInputMode = false` i osobny widget).
-- 🔨 Śmierć / game over (napisane 2026-12-09): `UHorrorGameFlowLibrary::GameOver` — blokada, wyciemnienie,
+- ✅ Śmierć / game over (test 2026-12-10): `UHorrorGameFlowLibrary::GameOver` — blokada, wyciemnienie,
   HUD „Game Over”, wczytanie najnowszego zapisu (także autosave), bez zapisu restart levelu.
 - ❌ Menu główne, pauza, ustawienia (czułość, FOV, napisy), lista slotów zapisu.
 

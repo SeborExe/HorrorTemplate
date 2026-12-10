@@ -219,6 +219,11 @@ void AStalkerCharacter::NotifyNoiseHeard(FVector Location, float Loudness, FName
 	BP_OnNoiseHeard(Location, Loudness, Tag);
 }
 
+void AStalkerCharacter::NotifyNoticedLight(FVector Location)
+{
+	BP_OnNoticedLight(Location);
+}
+
 void AStalkerCharacter::SetPresent(bool bPresent)
 {
 	SetActorHiddenInGame(!bPresent);

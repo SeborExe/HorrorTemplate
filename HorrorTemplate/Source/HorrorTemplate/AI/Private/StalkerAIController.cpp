@@ -4,6 +4,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -18,8 +19,10 @@
 #include "FearComponent.h"
 #include "HidingComponent.h"
 #include "HidingSpot.h"
+#include "LightItem.h"
 #include "HorrorCameraLibrary.h"
 #include "HorrorGameFlow.h"
+#include "HorrorLightLevel.h"
 #include "HorrorNoise.h"
 #include "SceneControlComponent.h"
 #include "StalkerCharacter.h"
@@ -1238,8 +1241,15 @@ void AStalkerAIController::UpdateSenses(float DeltaSeconds)
 	UHidingComponent* Hiding = PlayerPawn->FindComponentByClass<UHidingComponent>();
 	const bool bPlayerHidden = Hiding && Hiding->IsHidden();
 
+	// how well the player can be seen: lamps around them, their own flashlight, its beam in its face
+	UpdatePlayerLight(PlayerPawn);
+
 	float Distance = 0.0f;
 	bCanSeePlayer = !bPlayerHidden && CheckSight(PlayerPawn, Distance);
+
+	// not the player, but their flashlight's spot (it has to be looked at for a moment, a quick sweep is fine)
+	bSeesLightSpot = StalkerPawn->bNoticesLightSpots && !bCanSeePlayer && !bPlayerHidden && CheckLightSpot(PlayerPawn, LightSpotLocation);
+	LightSpotTimer = bSeesLightSpot ? LightSpotTimer + DeltaSeconds : FMath::Max(LightSpotTimer - DeltaSeconds, 0.0f);
 
 	if (bCanSeePlayer)
 	{
@@ -1248,9 +1258,11 @@ void AStalkerAIController::UpdateSenses(float DeltaSeconds)
 
 		const ACharacter* PlayerCharacter = Cast<ACharacter>(PlayerPawn);
 		const bool bCrouched = PlayerCharacter && PlayerCharacter->bIsCrouched;
-		const float Range = FMath::Max(StalkerPawn->SightRange * (bCrouched ? StalkerPawn->CrouchSightScale : 1.0f), 1.0f);
+		const float Range = FMath::Max(GetSightRange(bCrouched), 1.0f);
 
-		if (!bCrouched && Distance <= StalkerPawn->InstantNoticeDistance)
+		// one look is enough up close - if the player isn't crouching in the dark
+		const float InstantDistance = StalkerPawn->InstantNoticeDistance * (bInPlayerBeam ? 1.5f : PlayerVisibility);
+		if (!bCrouched && Distance <= InstantDistance)
 		{
 			Awareness = 1.0f;
 		}
@@ -1261,7 +1273,18 @@ void AStalkerAIController::UpdateSenses(float DeltaSeconds)
 			{
 				NoticeTime /= FMath::Max(StalkerPawn->CrouchSightScale, 0.05f);
 			}
+			NoticeTime /= FMath::Max(PlayerVisibility, 0.05f);
+			if (bInPlayerBeam)
+			{
+				NoticeTime *= StalkerPawn->BeamNoticeScale;
+			}
 			Awareness = FMath::Min(Awareness + DeltaSeconds / FMath::Max(NoticeTime, 0.05f), 1.0f);
+		}
+
+		// lit by the flashlight: at once "what's that?" - it turns and comes over
+		if (bInPlayerBeam)
+		{
+			Awareness = FMath::Max(Awareness, StalkerPawn->InvestigateAwareness);
 		}
 	}
 	else if (State != EStalkerState::Chase)
@@ -1291,6 +1314,15 @@ void AStalkerAIController::UpdateSenses(float DeltaSeconds)
 		return;
 	}
 
+	// a flashlight's spot on a wall it can see (the next room, through a doorway): it comes to check
+	if (bSeesLightSpot && LightSpotTimer >= StalkerPawn->LightSpotNoticeTime && CanReactToLightSpot())
+	{
+		LightSpotTimer = 0.0f;
+		StalkerPawn->NotifyNoticedLight(LightSpotLocation);
+		Investigate(LightSpotLocation, 0.6f, nullptr);
+		return;
+	}
+
 	// half-seen: come over to look (not while it is pulling someone out of a spot it knows about)
 	const bool bBusyWithKnownSpot = State == EStalkerState::CheckHidingSpot && bKnowsPlayerInSpot;
 	const bool bAlreadyComing = State == EStalkerState::Investigate && bInvestigatingSight;
@@ -1317,15 +1349,16 @@ bool AStalkerAIController::CheckSight(APawn* PlayerPawn, float& OutDistance) con
 
 	const ACharacter* PlayerCharacter = Cast<ACharacter>(PlayerPawn);
 	const bool bCrouched = PlayerCharacter && PlayerCharacter->bIsCrouched;
-	const float Range = StalkerPawn->SightRange * (bCrouched ? StalkerPawn->CrouchSightScale : 1.0f);
+	const float Range = GetSightRange(bCrouched);
 
 	if (OutDistance > Range)
 	{
 		return false;
 	}
 
-	// the cone (the body's facing), except right behind its back
-	if (OutDistance > StalkerPawn->CloseSenseRadius)
+	// the cone (the body's facing), except right behind its back - or with a flashlight shining at it:
+	// it notices being lit whichever way it faces
+	if (OutDistance > StalkerPawn->CloseSenseRadius && !bInPlayerBeam)
 	{
 		const FVector ToPlayer = (Chest - Eyes).GetSafeNormal();
 		const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(StalkerPawn->SightHalfAngle));
@@ -1349,6 +1382,176 @@ bool AStalkerAIController::CheckSight(APawn* PlayerPawn, float& OutDistance) con
 	}
 
 	return !World->LineTraceSingleByChannel(Hit, Eyes, Chest, ECC_Visibility, Params);
+}
+
+float AStalkerAIController::GetSightRange(bool bPlayerCrouched) const
+{
+	const AStalkerCharacter* StalkerPawn = Stalker.Get();
+	if (!StalkerPawn)
+	{
+		return 0.0f;
+	}
+
+	float Range = StalkerPawn->SightRange * (bPlayerCrouched ? StalkerPawn->CrouchSightScale : 1.0f) * PlayerVisibility;
+
+	// a flashlight in its face: it sees the holder as far as the beam reaches
+	if (bInPlayerBeam)
+	{
+		Range = FMath::Max(Range, StalkerPawn->BeamSightRange);
+	}
+
+	return FMath::Max(Range, StalkerPawn->CloseSenseRadius);
+}
+
+void AStalkerAIController::UpdatePlayerLight(APawn* PlayerPawn)
+{
+	const AStalkerCharacter* StalkerPawn = Stalker.Get();
+	bInPlayerBeam = false;
+
+	if (!StalkerPawn || !StalkerPawn->bUseLightLevel)
+	{
+		PlayerLightLevel = 1.0f;
+		PlayerVisibility = 1.0f;
+		return;
+	}
+
+	PlayerLightLevel = UHorrorLightLibrary::GetPlayerLightLevel(this);
+
+	// a light in the hand gives the holder away, its beam in the stalker's eyes even more
+	if (const ALightItem* Carried = UHorrorLightLibrary::GetCarriedLight(PlayerPawn))
+	{
+		PlayerLightLevel = FMath::Max(PlayerLightLevel, StalkerPawn->CarriedLightLevel);
+		bInPlayerBeam = IsInBeam(Carried, PlayerPawn);
+	}
+
+	PlayerVisibility = FMath::Lerp(StalkerPawn->DarkVisibility, 1.0f, FMath::Clamp(PlayerLightLevel, 0.0f, 1.0f));
+}
+
+bool AStalkerAIController::IsInBeam(const ALightItem* Carried, const APawn* PlayerPawn) const
+{
+	const AStalkerCharacter* StalkerPawn = Stalker.Get();
+	const UWorld* World = GetWorld();
+	const USpotLightComponent* Beam = Carried ? Cast<USpotLightComponent>(Carried->GetLightComponent()) : nullptr;
+	if (!StalkerPawn || !World || !Beam || !Beam->IsVisible())
+	{
+		return false;
+	}
+
+	// a flashlight pointed at you is seen far beyond the reach of its light: only BeamSightRange limits it
+	const FVector BeamStart = Beam->GetComponentLocation();
+	const FVector BeamDirection = Beam->GetDirection();
+	const float CosOuter = FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(Beam->OuterConeAngle, 1.0f, 89.0f)));
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(StalkerBeam), false, StalkerPawn);
+	Params.AddIgnoredActor(PlayerPawn);
+	TArray<AActor*> Attached;
+	PlayerPawn->GetAttachedActors(Attached, true, true);
+	Params.AddIgnoredActors(Attached);
+
+	// the face or the body in the cone, nothing in between
+	const FVector Targets[] = { StalkerPawn->GetPawnViewLocation(), StalkerPawn->GetActorLocation() };
+	for (const FVector& Target : Targets)
+	{
+		if (FVector::Dist(BeamStart, Target) > StalkerPawn->BeamSightRange)
+		{
+			continue;
+		}
+
+		if (FVector::DotProduct(BeamDirection, (Target - BeamStart).GetSafeNormal()) < CosOuter)
+		{
+			continue;
+		}
+
+		if (!World->LineTraceTestByChannel(BeamStart, Target, ECC_Visibility, Params))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+bool AStalkerAIController::CheckLightSpot(APawn* PlayerPawn, FVector& OutSpot) const
+{
+	const AStalkerCharacter* StalkerPawn = Stalker.Get();
+	const UWorld* World = GetWorld();
+	const ALightItem* Carried = UHorrorLightLibrary::GetCarriedLight(PlayerPawn);
+	const USpotLightComponent* Beam = Carried ? Cast<USpotLightComponent>(Carried->GetLightComponent()) : nullptr;
+	if (!StalkerPawn || !World || !Beam || !Beam->IsVisible())
+	{
+		return false;
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(StalkerLightSpot), false);
+	Params.AddIgnoredActor(PlayerPawn);
+	TArray<AActor*> Attached;
+	PlayerPawn->GetAttachedActors(Attached, true, true);
+	Params.AddIgnoredActors(Attached);
+
+	// where the beam lands (within the reach of its light)
+	const FVector BeamStart = Beam->GetComponentLocation();
+	FHitResult BeamHit;
+	if (!World->LineTraceSingleByChannel(BeamHit, BeamStart, BeamStart + Beam->GetDirection() * Beam->AttenuationRadius, ECC_Visibility, Params))
+	{
+		return false;
+	}
+
+	// the beam on itself is the "in beam" case
+	if (BeamHit.GetActor() == StalkerPawn)
+	{
+		return false;
+	}
+
+	const FVector Spot = BeamHit.ImpactPoint + BeamHit.ImpactNormal * 5.0f;
+	const FVector Eyes = StalkerPawn->GetPawnViewLocation();
+
+	// in front of it and close enough
+	if (FVector::Dist(Eyes, Spot) > StalkerPawn->LightSpotSightRange)
+	{
+		return false;
+	}
+
+	const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(StalkerPawn->SightHalfAngle));
+	if (FVector::DotProduct(StalkerPawn->GetActorForwardVector(), (Spot - Eyes).GetSafeNormal()) < CosHalfAngle)
+	{
+		return false;
+	}
+
+	// nothing between its eyes and the spot
+	Params.AddIgnoredActor(StalkerPawn);
+	if (World->LineTraceTestByChannel(Eyes, Spot, ECC_Visibility, Params))
+	{
+		return false;
+	}
+
+	// in a lit room a flashlight spot doesn't stand out
+	if (UHorrorLightLibrary::GetLightLevelAt(this, Spot, PlayerPawn) > StalkerPawn->LightSpotMaxLightLevel)
+	{
+		return false;
+	}
+
+	OutSpot = BeamHit.ImpactPoint;
+	return true;
+}
+
+bool AStalkerAIController::CanReactToLightSpot() const
+{
+	switch (State)
+	{
+	case EStalkerState::Idle:
+	case EStalkerState::Patrol:
+	case EStalkerState::Search:
+	case EStalkerState::ScriptedMove:
+		return true;
+
+	case EStalkerState::Investigate:
+		// already going to look at something: only a fresh lead after a while
+		return !bInvestigatingSight && GetWorld()->GetTimeSeconds() - InvestigateStartTime > 3.0f
+			&& FVector::DistSquared(InvestigateLocation, LightSpotLocation) > FMath::Square(300.0f);
+
+	default:
+		return false;
+	}
 }
 
 void AStalkerAIController::OnPlayerHidInSight(AHidingSpot* Spot)
@@ -1575,13 +1778,14 @@ void AStalkerAIController::DrawDebug() const
 	const FColor Color = State == EStalkerState::Chase ? FColor::Red
 		: (Awareness > 0.0f ? FColor::MakeRedToGreenColorFromScalar(1.0f - Awareness) : FColor::Green);
 
-	DrawDebugCone(World, Eyes, StalkerPawn->GetActorForwardVector(), StalkerPawn->SightRange,
+	DrawDebugCone(World, Eyes, StalkerPawn->GetActorForwardVector(), GetSightRange(false),
 		FMath::DegreesToRadians(StalkerPawn->SightHalfAngle), FMath::DegreesToRadians(20.0f), 12, Color, false, -1.0f, 0, 0.5f);
 	DrawDebugSphere(World, StalkerPawn->GetActorLocation(), StalkerPawn->CloseSenseRadius, 12, FColor(80, 80, 80));
 
-	const FString Text = FString::Printf(TEXT("%s  aware %.2f%s"),
+	const FString Text = FString::Printf(TEXT("%s  aware %.2f%s\nplayer light %.2f  vis %.2f%s"),
 		*StaticEnum<EStalkerState>()->GetNameStringByValue(static_cast<int64>(State)),
-		Awareness, bCanSeePlayer ? TEXT("  SEES") : TEXT(""));
+		Awareness, bCanSeePlayer ? TEXT("  SEES") : TEXT(""),
+		PlayerLightLevel, PlayerVisibility, bInPlayerBeam ? TEXT("  IN BEAM") : TEXT(""));
 	DrawDebugString(World, Eyes + FVector(0.0f, 0.0f, 40.0f), Text, nullptr, Color, 0.0f, true);
 
 	if (MoveResult == EMoveResult::Moving)
@@ -1592,6 +1796,14 @@ void AStalkerAIController::DrawDebug() const
 	if (State == EStalkerState::Search || State == EStalkerState::Chase)
 	{
 		DrawDebugSphere(World, LastKnownLocation, 20.0f, 8, FColor::Red);
+	}
+
+	// the flashlight spot it is looking at (yellow -> orange as it notices)
+	if (bSeesLightSpot)
+	{
+		const float Notice = FMath::Clamp(LightSpotTimer / FMath::Max(StalkerPawn->LightSpotNoticeTime, 0.01f), 0.0f, 1.0f);
+		DrawDebugSphere(World, LightSpotLocation, 25.0f, 8, FColor(255, static_cast<uint8>(255 - 120 * Notice), 0));
+		DrawDebugLine(World, Eyes, LightSpotLocation, FColor(255, 200, 0));
 	}
 
 	if (State == EStalkerState::Search)

@@ -27,6 +27,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FStalkerSpotCheckedSignature, AHidi
  *   - Sight: a cone (SightRange, SightHalfAngle) plus a small all-round radius (CloseSenseRadius), blocked
  *     by walls and closed doors. Seeing fills Awareness - faster up close, slower far away and when the
  *     player crouches. Half aware = it comes to look; full = Chase. A hidden player is never seen.
+ *     Light: in the dark the range shrinks and noticing slows (DarkVisibility); a switched-on flashlight
+ *     lights its holder (CarriedLightLevel), and its beam on the stalker is seen from far away whichever way
+ *     it faces: it turns and comes at once, and notices fast (BeamSightRange, BeamNoticeScale).
+ *     bNoticesLightSpots: it also sees where the beam lands (a lit patch on a wall in the next room) and
+ *     comes to check it.
  *   - Hearing: every UHorrorNoiseSubsystem noise (footsteps, doors, dropped items, hiding, gasps).
  *     Heard when closer than HearingRange × loudness (× WallHearingScale through walls). It goes to
  *     check the noise, then searches the area.
@@ -197,6 +202,45 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0.05, ClampMax = 1))
 	float CrouchSightScale = 0.6f;
 
+	/** Darkness hides the player (light level from the level's lamps, UHorrorLightSubsystem). Off = always as if lit */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight")
+	bool bUseLightLevel = true;
+
+	/** Player in pitch dark: sight range × this, noticing ÷ this. Lit = full range */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0.05, ClampMax = 1, EditCondition = "bUseLightLevel"))
+	float DarkVisibility = 0.3f;
+
+	/** A switched-on flashlight / lamp in the player's hand lights them at least this much (0..1) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0, ClampMax = 1, EditCondition = "bUseLightLevel"))
+	float CarriedLightLevel = 0.75f;
+
+	/** Flashlight shone at it (face or body, any facing): it sees the holder up to this far - beyond the reach of the light itself */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0, Units = "cm", EditCondition = "bUseLightLevel"))
+	float BeamSightRange = 2500.0f;
+
+	/** Flashlight shone into its face: noticing takes this much of the time */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0.05, ClampMax = 1, EditCondition = "bUseLightLevel"))
+	float BeamNoticeScale = 0.35f;
+
+	/**
+	 *  Smart stalker: notices the spot of the player's flashlight on a wall / floor it can see (the next room,
+	 *  through a doorway) and comes to check. Off = only a beam shone at the stalker itself counts
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (EditCondition = "bUseLightLevel"))
+	bool bNoticesLightSpots = true;
+
+	/** Sees a flashlight spot up to this far */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0, Units = "cm", EditCondition = "bUseLightLevel && bNoticesLightSpots"))
+	float LightSpotSightRange = 2000.0f;
+
+	/** Seconds the spot has to be in its view before it goes to check (a quick sweep gets away) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0, Units = "s", EditCondition = "bUseLightLevel && bNoticesLightSpots"))
+	float LightSpotNoticeTime = 0.8f;
+
+	/** A spot in a place lit above this (0..1) doesn't stand out */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0, ClampMax = 1, EditCondition = "bUseLightLevel && bNoticesLightSpots"))
+	float LightSpotMaxLightLevel = 0.5f;
+
 	/** Awareness at which it comes over to look (below a chase) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sight", meta = (ClampMin = 0, ClampMax = 1))
 	float InvestigateAwareness = 0.4f;
@@ -312,6 +356,7 @@ public:
 	void NotifyCaughtPlayer(bool bPlayerWasHidden);
 	void NotifyDoorBlocked(ADoorActor* Door);
 	void NotifyNoiseHeard(FVector Location, float Loudness, FName Tag);
+	void NotifyNoticedLight(FVector Location);
 
 	/** Shows / hides the body (Deactivate(true), Appear At) */
 	void SetPresent(bool bPresent);
@@ -333,6 +378,10 @@ protected:
 	/** A bolted door is in the way (it has just rattled it) */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Stalker", meta = (DisplayName = "Door Blocked"))
 	void BP_OnDoorBlocked(ADoorActor* Door);
+
+	/** Noticed the player's flashlight spot and goes to check it (a head turn, a grunt) */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Stalker", meta = (DisplayName = "Noticed Light"))
+	void BP_OnNoticedLight(FVector Location);
 
 	/** Heard a noise it reacts to (a head turn, a grunt) */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Stalker", meta = (DisplayName = "Heard Noise"))
