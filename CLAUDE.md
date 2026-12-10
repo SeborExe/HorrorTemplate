@@ -587,7 +587,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Root`, `SpotMesh`, optional `DoorA` / `DoorB` (swing `DoorAOpenAngle` / `DoorBOpenAngle` around their
   own Z, smoothstep, closed = editor rotation cached in `PostInitializeComponents`), `HideCamera` (rest pose
   = editor transform), `EntryPoint` (optional waypoint, location only; at the origin = none), `PeekPoint`
-  (location only), `ExitPoint` (arrow on the floor). Peek / lean (written Dec 10 2026, not built yet): look
+  (location only), `ExitPoint` (arrow on the floor). Peek / lean (Dec 10 2026, tested after the Blueprint tuning): look
   limits blend to `PeekYawLimit` 80 / `PeekPitchLimit` 40 with PeekAlpha (`GetYawLimit` / `GetPitchLimit`
   return the blended value, so `UHidingComponent` clamps to it); `GetLeanSide` = LookYaw / max limit (-1..1);
   the peek target = PeekPoint + rest-view right × lean × `PeekSideShift` 12 cm (the reach sweep goes to it);
@@ -801,6 +801,39 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `UHorrorSaveLibrary` — `QuickSave` (session's slot) / `QuickLoad` (session's slot, else
   newest save; `OpenSavedMap`). Console (non-Shipping): `Horror.Save [Slot]`,
   `Horror.Load [Slot]`.
+- Monologue (written Dec 10 2026, not built yet; editor spec `Docs/Monologue_Setup.md`) —
+  `MonologueTypes.h`: `FMonologueLine` (Text, Voice, Speaker - empty = the player character, Duration 0 =
+  auto, PauseAfter 0.35), `UMonologueData` (`DA_Monologue_*`: Lines, bOnlyOnce), `FMonologueComment` (a slot:
+  Monologue asset wins, else one inline Line; bOnlyOnce default true), `EMonologuePlayMode` Queue / Interrupt
+  (current line cut, its id finishes interrupted, the new one goes first, queue kept) / IfSilent (skipped while
+  anything plays or waits; not marked said). `UMonologueComponent` (on the controller as `Monologue`,
+  `ISaveKitSaveable`, `SaidOnce` TArray<FName> SaveGame - keys: asset path, or `Line_<hash>` of the voice
+  path / text): `PlayMonologue`, `Say`, `PlayComment`, `PlayLines` return an id (0 = skipped), queue of
+  entries, per line: `SpawnSound2D` voice, HUD `ShowSubtitle(Speaker, Text, Duration)` (if `bShowSubtitles`),
+  `OnLineStarted`, timer = Duration, else voice length + `VoiceTail` 0.3 (not looping, < 60 s), else
+  chars / `ReadingSpeed` 14 + 0.6 clamped `MinLineTime` 1.8 .. `MaxLineTime` 8; then hide + PauseAfter;
+  `OnMonologueFinished(Id, bInterrupted)`; `StopMonologue` (all finish interrupted), `IsSpeaking`,
+  `WasSaid`, `SetSubtitlesEnabled`. `UHorrorMonologueLibrary` (Say, Play Monologue, Play Comment - default
+  IfSilent, Stop, Is Speaking, Get Monologue Component); `UAsyncPlayMonologue` (Say And Wait / Play Monologue
+  And Wait, Finished also when skipped). Hooks: `AHorrorEventTrigger::Monologue` + `MonologueMode` (Queue) in
+  RunReactions; `AItemBase::InspectComment` (InteractionComponent BeginInspect, IfSilent) / `PickupComment`
+  (after a successful pickup, Queue); `AInteractiveObject::UseComment` (after PerformInteract, IfSilent) /
+  `DeniedComment` (HandleInteractionDenied, IfSilent); `UHorrorQuestManagerComponent::QuestMonologues`
+  (`FQuestMonologue`: QuestTag, Moment QuestStarted / StepEntered (StepTag) / QuestCompleted / QuestFailed,
+  Monologue, Mode; muted while a save loads - until the next tick after SerializeCustomData - and while
+  waiting for the restore); dialogue action `UDialogueAction_PlayMonologue`; Game Over stops it.
+  Editor setup (Dec 10 2026, the C++ is compiled into the editor; not tested in PIE yet): `WBP_HUD` `BottomStack`
+  (VerticalBox, bottom centre 40 px up, alignment (0.5, 1), auto size, ZOrder 50 - under `GameOverPanel` 100; per
+  `Docs/Subtitle_Layout_Fix.md`): `SubtitlePanel`, `BottomStackSpacer` 12 px, `WBP_PickupItemInfo` (interaction
+  prompt + inspection hints), `HidingHints` - all Collapsed when unused, so the subtitle drops to the bottom;
+  `BreathBar` moved below the stack (20 px up). `SubtitlePanel` (SizeBox, max width 1100, Collapsed) →
+  `SubtitleBox` → `SubtitleSpeaker` (15 pt grey, Collapsed when empty) + `SubtitleText` (22 pt off-white,
+  centred, auto wrap, shadow 1,1 black 70%); functions `ShowSubtitleLine(InSpeaker, InText)` / `HideSubtitlePanel`
+  called from Event Subtitle / Hide Subtitle. No `SubtitleFadeIn` animation yet (MCP can't create widget
+  animations - to be added by hand). `/Game/Data/Monologues/DA_Monologue_Test` (3 lines, the last one Speaker
+  "Radio", bOnlyOnce off). `Lvl_StalkerTest`: `MonologueTrigger_Test` (`AHorrorEventTrigger` at (600, 500, 150),
+  box 25 × 490 × 150 across room S, DA_Monologue_Test, Queue, not once, cooldown 10), comments on
+  `Flashlight_Test` (inspect / pickup), `Door_BC` (use "Creaky...") and `Wardrobe_B` (use, repeatable).
 - `HorrorGameFlow.h` — `UHorrorGameFlowSubsystem` (world, once per world): `GameOver(Message, FadeTime,
   ReloadDelay)` → `LockControls`, `FadeOut` (with audio), HUD `ShowGameOver`, `OnGameOver`, after
   `ReloadDelay` (< 0 = never) `ReloadLastSave` = SaveKit `GetNewestSlot(autosaves too)` + `LoadGame(OpenSavedMap)`,
@@ -824,7 +857,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `OnQuestDataChanged` → `Quests Changed (ActiveQuests: TArray<FQuestView>)`.
   `ShowSceneText` / `HideSceneText` (called by `USceneControlComponent`) → BP
   `Show Scene Text (Text)` / `Hide Scene Text` — a line over the screen, drawn above fades.
-  `ShowGameOver` (`UHorrorGameFlowSubsystem`) → BP `Game Over (Message)`.
+  `ShowGameOver` (`UHorrorGameFlowSubsystem`) → BP `Game Over (Message)`. `ShowSubtitle(Speaker, Text,
+  Duration)` / `HideSubtitle` (`UMonologueComponent`) → BP `Subtitle` / `Hide Subtitle`.
   The current state is pushed on setup.
 
 **Post process (assets only, no C++)** — in `/Game/Blueprints/Materials/`:

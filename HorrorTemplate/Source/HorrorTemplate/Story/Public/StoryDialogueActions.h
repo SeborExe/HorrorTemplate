@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Dialogue/DialogueAction.h"
+#include "MonologueTypes.h"
 #include "Templates/SubclassOf.h"
 #include "StoryDialogueActions.generated.h"
 
@@ -75,6 +76,27 @@ public:
 	/** Start even if the quest's RequiredTags are not granted yet */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Story")
 	bool bIgnoreRequirements = false;
+
+	virtual FText GetDescription_Implementation() const override;
+
+protected:
+
+	virtual void Execute_Implementation(APlayerController* PlayerController, AActor* Speaker) override;
+};
+
+/** The player character says something after this option (a thought after a call). Asset or one line */
+UCLASS(meta = (DisplayName = "Play Monologue"))
+class HORRORTEMPLATE_API UDialogueAction_PlayMonologue : public UDialogueAction
+{
+	GENERATED_BODY()
+
+public:
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Monologue")
+	FMonologueComment Monologue;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Monologue")
+	EMonologuePlayMode Mode = EMonologuePlayMode::Queue;
 
 	virtual FText GetDescription_Implementation() const override;
 

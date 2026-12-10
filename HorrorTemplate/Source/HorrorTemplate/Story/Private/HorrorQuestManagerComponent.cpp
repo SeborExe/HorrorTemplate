@@ -6,6 +6,7 @@
 #include "TimerManager.h"
 #include "SaveKitSubsystem.h"
 #include "HorrorTemplate.h"
+#include "MonologueComponent.h"
 
 namespace HorrorQuestSavePrivate
 {
@@ -33,6 +34,14 @@ void UHorrorQuestManagerComponent::BeginPlay()
 		OnSaveRequested.AddDynamic(this, &UHorrorQuestManagerComponent::HandleSaveRequested);
 	}
 
+	if (!QuestMonologues.IsEmpty())
+	{
+		OnQuestStarted.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestStartedForMonologue);
+		OnQuestStepChanged.AddDynamic(this, &UHorrorQuestManagerComponent::HandleStepChangedForMonologue);
+		OnQuestCompleted.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestCompletedForMonologue);
+		OnQuestFailed.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestFailedForMonologue);
+	}
+
 	Super::BeginPlay();
 }
 
@@ -50,12 +59,72 @@ void UHorrorQuestManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayRea
 
 void UHorrorQuestManagerComponent::SerializeCustomData(FArchive& Ar, int32 DataVersion)
 {
+	// the load's re-evaluation isn't a story moment: no quest monologues until the next tick
+	if (Ar.IsLoading())
+	{
+		bMuteMonologues = true;
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]() { bMuteMonologues = false; }));
+		}
+	}
+
 	// writes on save; on load replaces the whole state and re-evaluates the quests
 	SerializeQuestState(Ar);
 
 	if (Ar.IsLoading() && !Ar.IsError())
 	{
 		bLoadedFromSave = true;
+	}
+}
+
+void UHorrorQuestManagerComponent::HandleQuestStartedForMonologue(FGameplayTag QuestTag)
+{
+	PlayQuestMonologues(EQuestMonologueMoment::QuestStarted, QuestTag, FGameplayTag());
+}
+
+void UHorrorQuestManagerComponent::HandleStepChangedForMonologue(FGameplayTag QuestTag, FGameplayTag StepTag)
+{
+	PlayQuestMonologues(EQuestMonologueMoment::StepEntered, QuestTag, StepTag);
+}
+
+void UHorrorQuestManagerComponent::HandleQuestCompletedForMonologue(FGameplayTag QuestTag)
+{
+	PlayQuestMonologues(EQuestMonologueMoment::QuestCompleted, QuestTag, FGameplayTag());
+}
+
+void UHorrorQuestManagerComponent::HandleQuestFailedForMonologue(FGameplayTag QuestTag)
+{
+	PlayQuestMonologues(EQuestMonologueMoment::QuestFailed, QuestTag, FGameplayTag());
+}
+
+void UHorrorQuestManagerComponent::PlayQuestMonologues(EQuestMonologueMoment Moment, const FGameplayTag& QuestTag, const FGameplayTag& StepTag)
+{
+	if (bMuteMonologues || bWaitingForRestore)
+	{
+		return;
+	}
+
+	const AActor* OwnerActor = GetOwner();
+	UMonologueComponent* Monologue = OwnerActor ? OwnerActor->FindComponentByClass<UMonologueComponent>() : nullptr;
+	if (!Monologue)
+	{
+		return;
+	}
+
+	for (const FQuestMonologue& Entry : QuestMonologues)
+	{
+		if (Entry.Moment != Moment || !Entry.Monologue.IsSet() || !QuestTag.MatchesTagExact(Entry.QuestTag))
+		{
+			continue;
+		}
+
+		if (Moment == EQuestMonologueMoment::StepEntered && !StepTag.MatchesTagExact(Entry.StepTag))
+		{
+			continue;
+		}
+
+		Monologue->PlayComment(Entry.Monologue, Entry.Mode);
 	}
 }
 

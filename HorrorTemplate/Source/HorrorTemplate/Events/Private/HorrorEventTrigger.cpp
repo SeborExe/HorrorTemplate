@@ -11,6 +11,7 @@
 #include "HorrorCameraLibrary.h"
 #include "HorrorGameplayTags.h"
 #include "HorrorVisionLibrary.h"
+#include "MonologueComponent.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
 
@@ -243,6 +244,11 @@ void AHorrorEventTrigger::RunReactions()
 	if (bForceLook)
 	{
 		UHorrorCameraLibrary::ForceLookAtComponent(this, FocusPoint, NAME_None, LookTurnTime, LookHoldTime, bLockMovement);
+	}
+
+	if (Monologue.IsSet())
+	{
+		UHorrorMonologueLibrary::PlayComment(this, Monologue, MonologueMode);
 	}
 
 	for (AJumpscareActor* Jumpscare : Jumpscares)

@@ -7,6 +7,7 @@
 #include "GameplayTagContainer.h"
 #include "InteractableInterface.h"
 #include "SaveKitSaveable.h"
+#include "MonologueTypes.h"
 #include "InteractiveObject.generated.h"
 
 class AItemBase;
@@ -27,6 +28,8 @@ class UPrimitiveComponent;
  *   - a "Interaction Denied" event when the player tries a locked object without the item
  *     (rattle the handle, play a sound, show a line of text);
  *   - quest events Event.Interact.Used / .Unlocked / .Denied with InteractableTag as context;
+ *   - comments: UseComment (used) / DeniedComment (locked, "It's locked...") - the player character
+ *     says an asset or one line typed here, never over another monologue (If Silent);
  *   - saving (SaveKit): bUnlocked and every Blueprint variable marked SaveGame are saved
  *     with the level; "State Restored" fires after loading, to snap the object into its
  *     saved state (e.g. a door that was left open).
@@ -78,6 +81,14 @@ protected:
 	/** True once the lock has been opened for good. Saved */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category="Interaction|Lock")
 	bool bUnlocked = false;
+
+	/** Said when the object is used (after it did its thing). By default once per playthrough */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Comments")
+	FMonologueComment UseComment;
+
+	/** Said when the player tries it and it won't budge (locked, bolted). Untick Only Once to hear it every time */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction|Comments")
+	FMonologueComment DeniedComment;
 
 	/** Stencil value written to the Custom Depth buffer while focused. Read by the outline post process material */
 	UPROPERTY(EditAnywhere, Category="Interaction|Highlight", meta = (ClampMin = 0, ClampMax = 255))

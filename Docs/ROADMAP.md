@@ -164,7 +164,7 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   w pokoju obok) i idzie sprawdzić (`bNoticesLightSpots`).
 - ✅ Poziomy inteligencji (test 2026-12-10): `Intelligence` — None (ręczne ustawienia) / Super Stupid /
   Stupid / Normal / Smart / Genius; preset ustawia wzrok, słuch, przeszukiwanie i kryjówki.
-- 🔨 Wychylanie z kryjówki (napisane 2026-12-10): przy wyglądaniu (LPM) szersze rozglądanie; patrząc w bok
+- ✅ Wychylanie z kryjówki (test 2026-12-10, strojenie `Docs/Peek_Tuning.md`): przy wyglądaniu (LPM) szersze rozglądanie; patrząc w bok
   gracz się wychyla — kamera przesuwa się w tę stronę, drzwi z tej strony uchylają się bardziej. Ryzyko:
   stalker może zobaczyć twarz w szparze (im mocniej wychylony, tym łatwiej) → idzie sprawdzić tę kryjówkę,
   a gdy jest pewien — wyciąga gracza.
@@ -175,8 +175,12 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 - ✅ Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: autosave fabularny =
   zaznaczone `bAutoSave` na kroku questa (graf questa → szczegóły kroku). ❌ Do zrobienia: menu zapisu / wczytania.
 - 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
-- ❌ Monolog / napisy w trakcie gry, bez zatrzymywania sterowania (widget dialogu przejmuje input —
-  do sprawdzenia, czy wystarczy `bManageInputMode = false` i osobny widget).
+- 🔨 Monolog / napisy w trakcie gry (napisane 2026-12-10, czeka na build i test; instrukcja edytora
+  `Docs/Monologue_Setup.md`): `UMonologueComponent` na kontrolerze — kwestie bohatera jako napisy (HUD Subtitle),
+  opcjonalny głos, kolejka / przerwanie / tylko gdy cisza, „tylko raz” (zapisywane), sterowanie zostaje u gracza.
+  Treść: `DA_Monologue_*` albo pojedyncze zdanie wpisane w polu. Odpalanie: węzły Say / Play Monologue
+  (+ wersje z czekaniem), reakcja triggera zdarzeń, komentarze przedmiotów (obejrzenie, podniesienie)
+  i obiektów (użycie, zamknięte), momenty questów (start, krok, koniec, porażka), akcja dialogu.
 - ✅ Śmierć / game over (test 2026-12-10): `UHorrorGameFlowLibrary::GameOver` — blokada, wyciemnienie,
   HUD „Game Over”, wczytanie najnowszego zapisu (także autosave), bez zapisu restart levelu.
 - ❌ Menu główne, pauza, ustawienia (czułość, FOV, napisy), lista slotów zapisu.

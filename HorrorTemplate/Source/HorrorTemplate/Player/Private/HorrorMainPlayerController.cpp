@@ -7,6 +7,7 @@
 #include "InputMappingContext.h"
 #include "InventoryComponent.h"
 #include "JournalComponent.h"
+#include "MonologueComponent.h"
 #include "ItemBase.h"
 #include "HorrorQuestManagerComponent.h"
 #include "ForcedLookComponent.h"
@@ -24,6 +25,7 @@ AHorrorMainPlayerController::AHorrorMainPlayerController()
 	ForcedLook = CreateDefaultSubobject<UForcedLookComponent>(TEXT("ForcedLook"));
 	SceneControl = CreateDefaultSubobject<USceneControlComponent>(TEXT("SceneControl"));
 	Journal = CreateDefaultSubobject<UJournalComponent>(TEXT("Journal"));
+	Monologue = CreateDefaultSubobject<UMonologueComponent>(TEXT("Monologue"));
 }
 
 void AHorrorMainPlayerController::BeginPlay()

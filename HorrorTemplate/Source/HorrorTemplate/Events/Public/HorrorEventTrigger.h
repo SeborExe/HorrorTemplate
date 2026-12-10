@@ -7,6 +7,7 @@
 #include "GameplayTagContainer.h"
 #include "SaveKitSaveable.h"
 #include "JumpscareActor.h"
+#include "MonologueTypes.h"
 #include "Engine/TimerHandle.h"
 #include "HorrorEventTrigger.generated.h"
 
@@ -26,7 +27,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEventTriggeredSignature, AActor*, I
  *  or repeatable with a cooldown.
  *
  *  Built-in reactions, all optional: grant / remove story flags, a sound (2D or 3D at FocusPoint),
- *  a camera shake, a fear spike, a forced look at FocusPoint, trigger listed jumpscares.
+ *  a camera shake, a fear spike, a forced look at FocusPoint, trigger listed jumpscares, a monologue
+ *  (the player character says something - an asset or one line typed here).
  *  Anything else: the "Event Triggered" Blueprint event in a subclass, or bind On Triggered from
  *  the Level Blueprint (select the placed trigger, right click in the Level Blueprint).
  *  Also reports the quest event Event.Trigger.Fired with TriggerTag as context.
@@ -171,6 +173,14 @@ protected:
 	/** Jumpscares to trigger (each still checks its own conditions) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
 	TArray<TObjectPtr<AJumpscareActor>> Jumpscares;
+
+	/** The player character says something (an asset, or one line typed here). Empty = nothing */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
+	FMonologueComment Monologue;
+
+	/** Queue: after whatever is being said; Interrupt: at once; If Silent: only when nothing is said */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
+	EMonologuePlayMode MonologueMode = EMonologuePlayMode::Queue;
 
 	// --- state
 

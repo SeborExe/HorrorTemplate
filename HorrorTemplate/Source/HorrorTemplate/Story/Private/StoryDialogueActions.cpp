@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Camera/CameraShakeBase.h"
 #include "HorrorCameraLibrary.h"
+#include "MonologueComponent.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
 #include "HorrorTemplate.h"
@@ -78,6 +79,23 @@ void UDialogueAction_StartQuest::Execute_Implementation(APlayerController* Playe
 FText UDialogueAction_StartQuest::GetDescription_Implementation() const
 {
 	return FText::Format(LOCTEXT("StartDesc", "Start quest {0}"), FText::FromString(QuestTag.ToString()));
+}
+
+// ---------------------------------------------------------------- Play Monologue
+
+void UDialogueAction_PlayMonologue::Execute_Implementation(APlayerController* PlayerController, AActor* Speaker)
+{
+	UHorrorMonologueLibrary::PlayComment(PlayerController ? static_cast<const UObject*>(PlayerController) : this, Monologue, Mode);
+}
+
+FText UDialogueAction_PlayMonologue::GetDescription_Implementation() const
+{
+	if (Monologue.Monologue)
+	{
+		return FText::Format(LOCTEXT("MonologueDesc", "Monologue {0}"), FText::FromString(GetNameSafe(Monologue.Monologue)));
+	}
+
+	return FText::Format(LOCTEXT("MonologueLineDesc", "Say \"{0}\""), Monologue.Line.Text);
 }
 
 // ---------------------------------------------------------------- Play Camera Shake

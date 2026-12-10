@@ -28,6 +28,7 @@ class UQuestManagerComponent;
  *   - Equipped Changed            - update hand slot icons
  *   - Quests Changed              - rebuild the task list from the quest log
  *   - Show / Hide Scene Text      - a line over the screen during scenes ("3:00 AM"), drawn above fades
+ *   - Subtitle / Hide Subtitle    - the player character's monologue lines (UMonologueComponent)
  *   - Note Reading Changed        - show / hide a note's text while reading, page turns
  *   - Journal Toggled             - open / close the journal panel with all read notes
  *   - Journal Entry Added         - a new note went into the journal ("Journal updated")
@@ -87,6 +88,12 @@ public:
 
 	/** Hides the scene text */
 	void HideSceneText() { BP_HideSceneText(); }
+
+	/** Shows a monologue line (UMonologueComponent). Speaker empty = the player character */
+	void ShowSubtitle(const FText& Speaker, const FText& Text, float Duration) { BP_ShowSubtitle(Speaker, Text, Duration); }
+
+	/** Hides the monologue line */
+	void HideSubtitle() { BP_HideSubtitle(); }
 
 	/** Shows the game over screen (UHorrorGameFlowSubsystem) */
 	void ShowGameOver(const FText& Message) { BP_ShowGameOver(Message); }
@@ -166,6 +173,17 @@ protected:
 	/** Hide the scene text */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Hide Scene Text"))
 	void BP_HideSceneText();
+
+	/**
+	 *  A monologue line: show Text at the bottom (Speaker: a name in front, empty = the player character).
+	 *  Duration = how long it stays (Hide Subtitle comes by itself), e.g. for a typewriter / fade
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Subtitle"))
+	void BP_ShowSubtitle(const FText& Speaker, const FText& Text, float Duration);
+
+	/** The monologue line ended */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Hide Subtitle"))
+	void BP_HideSubtitle();
 
 	/** The player died (caught). Show Message over the black screen; the game reloads the last save by itself */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Game Over"))

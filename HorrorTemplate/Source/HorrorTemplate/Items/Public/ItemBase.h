@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "GameplayTagContainer.h"
 #include "ItemTypes.h"
+#include "MonologueTypes.h"
 #include "SaveKitSaveable.h"
 #include "ItemBase.generated.h"
 
@@ -23,6 +24,9 @@ class USoundBase;
  *   - AItemEquippable  inspect + pick up + equip   (e.g. flashlight)
  *   - AItemUsable      inspect + pick up           (e.g. key)
  *   - AItemInspectable inspect only                (view-only prop)
+ *
+ *  Comments: InspectComment / PickupComment - the player character says something the first time the
+ *  item is looked at (If Silent: never over a story monologue) / taken (queued after it).
  *
  *  Saving (SaveKit): every UPROPERTY(SaveGame) is saved. An item lying in the world is
  *  saved by SaveKit with its level (transform included; runtime spawned items are
@@ -74,6 +78,14 @@ protected:
 	/** Noise loudness (0..1, AI hearing) of a hit at FullImpactSpeed; slower hits are quieter (tag "Impact"). 0 = silent for AI */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Drop", meta = (ClampMin = 0, ClampMax = 1))
 	float ImpactNoiseLoudness = 0.8f;
+
+	/** Said when the item is inspected (E). By default once per playthrough */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Comments")
+	FMonologueComment InspectComment;
+
+	/** Said when the item is taken (picked up into the inventory). By default once per playthrough */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Comments")
+	FMonologueComment PickupComment;
 
 	/** The item's scale in the world, recorded when picked up and restored when dropped (hands use their own). Saved */
 	UPROPERTY(SaveGame)
@@ -157,6 +169,9 @@ public:
 	/** Returns whether the item is currently highlighted */
 	UFUNCTION(BlueprintPure, Category="Item")
 	bool IsHighlighted() const { return bIsHighlighted; }
+
+	const FMonologueComment& GetInspectComment() const { return InspectComment; }
+	const FMonologueComment& GetPickupComment() const { return PickupComment; }
 
 	/** Returns the mesh component */
 	UFUNCTION(BlueprintPure, Category="Item")

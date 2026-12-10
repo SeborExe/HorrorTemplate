@@ -11,6 +11,7 @@
 class UInputMappingContext;
 class UInventoryComponent;
 class UJournalComponent;
+class UMonologueComponent;
 class UQuestManagerComponent;
 class UForcedLookComponent;
 class USceneControlComponent;
@@ -70,6 +71,10 @@ protected:
 	/** Notes the player has read. Saved with the controller */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Journal", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UJournalComponent> Journal;
+
+	/** The player character's monologue / subtitles. Remembers once-lines (saved) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Monologue", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UMonologueComponent> Monologue;
 
 	/**
 	 *  Start a SaveKit session in DefaultSaveSlot on BeginPlay when none is active, e.g. when the level
@@ -131,6 +136,9 @@ public:
 	/** Returns the journal */
 	UFUNCTION(BlueprintPure, Category="Journal")
 	UJournalComponent* GetJournal() const { return Journal; }
+
+	UFUNCTION(BlueprintPure, Category="Monologue")
+	UMonologueComponent* GetMonologue() const { return Monologue; }
 
 	// IDialogueStateProvider
 	virtual void GetDialogueTags_Implementation(FGameplayTagContainer& OutTags) const override;

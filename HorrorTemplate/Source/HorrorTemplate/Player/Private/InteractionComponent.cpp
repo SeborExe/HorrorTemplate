@@ -18,6 +18,7 @@
 #include "HorrorTemplate.h"
 #include "HorrorGameplayTags.h"
 #include "QuestFunctionLibrary.h"
+#include "MonologueComponent.h"
 
 UInteractionComponent::UInteractionComponent()
 {
@@ -314,6 +315,12 @@ void UInteractionComponent::BeginInspect()
 		Inventory->NotifyInspectionStarted(Item);
 	}
 
+	// "a photo... of us?" - the character's comment, never over a story monologue
+	if (Item->GetInspectComment().IsSet())
+	{
+		UHorrorMonologueLibrary::PlayComment(this, Item->GetInspectComment(), EMonologuePlayMode::IfSilent);
+	}
+
 	// a note may skip straight to reading
 	if (const ANoteItem* Note = Cast<ANoteItem>(Item); Note && Note->ShouldReadOnInspect())
 	{
@@ -402,6 +409,12 @@ void UInteractionComponent::ConfirmPickup()
 		}
 		PickupEvent.Instigator = GetOwner();
 		UQuestFunctionLibrary::ReportEvent(this, PickupEvent);
+
+		if (HeldItem->GetPickupComment().IsSet())
+		{
+			// queued: taking an item usually follows looking at it, and its comment may still be running
+			UHorrorMonologueLibrary::PlayComment(this, HeldItem->GetPickupComment(), EMonologuePlayMode::Queue);
+		}
 	}
 	else
 	{

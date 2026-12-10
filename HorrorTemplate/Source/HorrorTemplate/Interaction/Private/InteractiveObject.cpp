@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HorrorGameplayTags.h"
 #include "QuestFunctionLibrary.h"
+#include "MonologueComponent.h"
 
 AInteractiveObject::AInteractiveObject()
 {
@@ -71,6 +72,11 @@ void AInteractiveObject::OnInteract_Implementation(APlayerController* Interactin
 
 	// reported after the behaviour ran, so the quest sees e.g. an already opened door
 	ReportQuestEvent(HorrorTags::Event_Interact_Used, InteractingController);
+
+	if (UseComment.IsSet())
+	{
+		UHorrorMonologueLibrary::PlayComment(this, UseComment, EMonologuePlayMode::IfSilent);
+	}
 }
 
 void AInteractiveObject::PerformInteract(APlayerController* InteractingController)
@@ -82,6 +88,11 @@ void AInteractiveObject::HandleInteractionDenied(APlayerController* InteractingC
 {
 	BP_OnInteractDenied(InteractingController);
 	ReportQuestEvent(HorrorTags::Event_Interact_Denied, InteractingController);
+
+	if (DeniedComment.IsSet())
+	{
+		UHorrorMonologueLibrary::PlayComment(this, DeniedComment, EMonologuePlayMode::IfSilent);
+	}
 }
 
 AItemBase* AInteractiveObject::FindRequiredItem(const APlayerController* PlayerController) const

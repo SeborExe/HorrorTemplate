@@ -11,6 +11,7 @@
 #include "HorrorHUDWidget.h"
 #include "HorrorMainPlayerController.h"
 #include "HorrorTemplate.h"
+#include "MonologueComponent.h"
 #include "SceneControlComponent.h"
 
 void UHorrorGameFlowSubsystem::GameOver(const FText& Message, float FadeTime, float ReloadDelay)
@@ -21,6 +22,12 @@ void UHorrorGameFlowSubsystem::GameOver(const FText& Message, float FadeTime, fl
 	}
 
 	bGameOver = true;
+
+	// the character has nothing more to say
+	if (UMonologueComponent* Monologue = UMonologueComponent::GetMonologue(this))
+	{
+		Monologue->StopMonologue();
+	}
 
 	if (USceneControlComponent* SceneControl = USceneControlComponent::GetSceneControl(this))
 	{
