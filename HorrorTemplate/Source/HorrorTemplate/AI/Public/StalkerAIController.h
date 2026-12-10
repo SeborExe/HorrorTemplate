@@ -131,6 +131,9 @@ private:
 	/** It sees where the player's flashlight beam lands (in its cone, in range, in a dark place) */
 	bool CheckLightSpot(APawn* PlayerPawn, FVector& OutSpot) const;
 
+	/** The player peeks out of Spot and the stalker can see the face (exposure, range, cones, line of sight) */
+	bool CheckPeekSight(AHidingSpot* Spot, float& OutDistance) const;
+
 	/** The current state lets it go and check a light spot */
 	bool CanReactToLightSpot() const;
 
@@ -210,6 +213,7 @@ private:
 	float PlayerVisibility = 1.0f;
 	bool bInPlayerBeam = false;
 	bool bSeesLightSpot = false;
+	bool bSeesPeekingPlayer = false;
 	float LightSpotTimer = 0.0f;
 	FVector LightSpotLocation = FVector::ZeroVector;
 

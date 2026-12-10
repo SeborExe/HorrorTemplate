@@ -1247,6 +1247,10 @@ void AStalkerAIController::UpdateSenses(float DeltaSeconds)
 	float Distance = 0.0f;
 	bCanSeePlayer = !bPlayerHidden && CheckSight(PlayerPawn, Distance);
 
+	// peeking out of a hiding spot: the face shows, the more the player leans out the more
+	AHidingSpot* PeekSpot = bPlayerHidden ? Hiding->GetSpot() : nullptr;
+	bSeesPeekingPlayer = PeekSpot && CheckPeekSight(PeekSpot, Distance);
+
 	// not the player, but their flashlight's spot (it has to be looked at for a moment, a quick sweep is fine)
 	bSeesLightSpot = StalkerPawn->bNoticesLightSpots && !bCanSeePlayer && !bPlayerHidden && CheckLightSpot(PlayerPawn, LightSpotLocation);
 	LightSpotTimer = bSeesLightSpot ? LightSpotTimer + DeltaSeconds : FMath::Max(LightSpotTimer - DeltaSeconds, 0.0f);
@@ -1287,6 +1291,14 @@ void AStalkerAIController::UpdateSenses(float DeltaSeconds)
 			Awareness = FMath::Max(Awareness, StalkerPawn->InvestigateAwareness);
 		}
 	}
+	else if (bSeesPeekingPlayer)
+	{
+		// a face in a crack is harder to make out than a person: slower with less of it showing
+		const float Range = FMath::Max(StalkerPawn->SightRange * PlayerVisibility * PeekSpot->GetPeekExposure(), 1.0f);
+		const float NoticeTime = FMath::Lerp(StalkerPawn->MinNoticeTime, StalkerPawn->MaxNoticeTime, FMath::Clamp(Distance / Range, 0.0f, 1.0f))
+			/ FMath::Max(PlayerVisibility * PeekSpot->GetPeekExposure(), 0.05f);
+		Awareness = FMath::Min(Awareness + DeltaSeconds / FMath::Max(NoticeTime, 0.05f), 1.0f);
+	}
 	else if (State != EStalkerState::Chase)
 	{
 		Awareness = FMath::Max(Awareness - StalkerPawn->AwarenessDecay * DeltaSeconds, 0.0f);
@@ -1303,12 +1315,30 @@ void AStalkerAIController::UpdateSenses(float DeltaSeconds)
 	bPlayerWasHidden = bPlayerHidden;
 
 	// reactions
-	if (State == EStalkerState::Chase || State == EStalkerState::Catching)
+	if (State == EStalkerState::Catching)
 	{
 		return;
 	}
 
-	if (Awareness >= 1.0f)
+	// seen peeking out of a hiding spot: it comes to look into that one - and pulls them out once it is sure
+	if (bSeesPeekingPlayer && Awareness >= StalkerPawn->InvestigateAwareness)
+	{
+		const bool bSure = Awareness >= 1.0f;
+		const bool bAlreadyOnIt = State == EStalkerState::CheckHidingSpot && CheckSpot.Get() == PeekSpot && (bKnowsPlayerInSpot || !bSure);
+		if (!bAlreadyOnIt)
+		{
+			CheckHidingSpot(PeekSpot, bSure);
+		}
+		return;
+	}
+
+	if (State == EStalkerState::Chase)
+	{
+		return;
+	}
+
+	// going for a spot it knows the player is in: no chase on top of that
+	if (Awareness >= 1.0f && !(State == EStalkerState::CheckHidingSpot && bKnowsPlayerInSpot))
 	{
 		BeginChase();
 		return;
@@ -1532,6 +1562,54 @@ bool AStalkerAIController::CheckLightSpot(APawn* PlayerPawn, FVector& OutSpot) c
 
 	OutSpot = BeamHit.ImpactPoint;
 	return true;
+}
+
+bool AStalkerAIController::CheckPeekSight(AHidingSpot* Spot, float& OutDistance) const
+{
+	const AStalkerCharacter* StalkerPawn = Stalker.Get();
+	const UWorld* World = GetWorld();
+	const float Exposure = Spot ? Spot->GetPeekExposure() : 0.0f;
+	if (!StalkerPawn || !World || Exposure <= 0.0f)
+	{
+		return false;
+	}
+
+	const FVector Face = Spot->GetHideCamera()->GetComponentLocation();
+	const FVector Eyes = StalkerPawn->GetPawnViewLocation();
+	OutDistance = FVector::Dist(Eyes, Face);
+
+	// the less shows, the closer it has to be
+	if (OutDistance > StalkerPawn->SightRange * PlayerVisibility * Exposure)
+	{
+		return false;
+	}
+
+	// in its view cone (or right next to it)
+	const FVector ToFace = (Face - Eyes).GetSafeNormal();
+	if (OutDistance > StalkerPawn->CloseSenseRadius
+		&& FVector::DotProduct(StalkerPawn->GetActorForwardVector(), ToFace) < FMath::Cos(FMath::DegreesToRadians(StalkerPawn->SightHalfAngle)))
+	{
+		return false;
+	}
+
+	// if you can see it, it can see you: the peeking face has to look out its way
+	if (FVector::DotProduct(Spot->GetHideCamera()->GetForwardVector(), -ToFace) < FMath::Cos(FMath::DegreesToRadians(75.0f)))
+	{
+		return false;
+	}
+
+	// nothing else in between (the furniture itself is the hiding place, not a wall)
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(StalkerPeekSight), false, StalkerPawn);
+	Params.AddIgnoredActor(Spot);
+	if (APawn* PlayerPawn = GetPlayerPawn())
+	{
+		Params.AddIgnoredActor(PlayerPawn);
+		TArray<AActor*> Attached;
+		PlayerPawn->GetAttachedActors(Attached, true, true);
+		Params.AddIgnoredActors(Attached);
+	}
+
+	return !World->LineTraceTestByChannel(Eyes, Face, ECC_Visibility, Params);
 }
 
 bool AStalkerAIController::CanReactToLightSpot() const
@@ -1786,7 +1864,7 @@ void AStalkerAIController::DrawDebug() const
 		*StaticEnum<EStalkerState>()->GetNameStringByValue(static_cast<int64>(State)),
 		*StaticEnum<EStalkerIntelligence>()->GetNameStringByValue(static_cast<int64>(StalkerPawn->Intelligence)),
 		Awareness, bCanSeePlayer ? TEXT("  SEES") : TEXT(""),
-		PlayerLightLevel, PlayerVisibility, bInPlayerBeam ? TEXT("  IN BEAM") : TEXT(""));
+		PlayerLightLevel, PlayerVisibility, bInPlayerBeam ? TEXT("  IN BEAM") : (bSeesPeekingPlayer ? TEXT("  SEES PEEK") : TEXT("")));
 	DrawDebugString(World, Eyes + FVector(0.0f, 0.0f, 40.0f), Text, nullptr, Color, 0.0f, true);
 
 	if (MoveResult == EMoveResult::Moving)

@@ -23,6 +23,9 @@ class UStaticMeshComponent;
  *  looks around within YawLimit / PitchLimit, holds LMB to move the camera to PeekPoint (the gap between the
  *  wardrobe doors, the edge of the bed), holds Space to hold their breath, Q zooms. Leaving puts the player
  *  at ExitPoint, facing its arrow.
+ *  Peeking widens the look limits (PeekYawLimit / PeekPitchLimit); looking to a side while peeking leans out:
+ *  the camera shifts that way (PeekSideShift) and the door on that side opens further (PeekLookDoorAngle).
+ *  The more the player leans, the more AI can see them (GetPeekExposure: PeekExposure .. LeanExposure).
  *
  *  AI (AStalkerCharacter) looks in from ExitPoint: Begin Inspect opens the doors a bit, End Inspect shuts them;
  *  Open Wide throws them open when it pulls the player out.
@@ -89,8 +92,16 @@ public:
 	/** World rotation of the camera's rest view (look offsets are relative to it) */
 	FRotator GetRestViewRotation() const;
 
-	float GetYawLimit() const { return YawLimit; }
-	float GetPitchLimit() const { return PitchLimit; }
+	/** Look limits now: widen towards PeekYawLimit / PeekPitchLimit while peeking */
+	float GetYawLimit() const { return FMath::Lerp(YawLimit, FMath::Max(YawLimit, PeekYawLimit), PeekAlpha); }
+	float GetPitchLimit() const { return FMath::Lerp(PitchLimit, FMath::Max(PitchLimit, PeekPitchLimit), PeekAlpha); }
+
+	/**
+	 *  How much of the player shows (0..1): nothing when not peeking, PeekExposure peeking straight ahead,
+	 *  up to LeanExposure leaning out to look to the side. AI can see the peeking face this much
+	 */
+	UFUNCTION(BlueprintPure, Category = "Hiding")
+	float GetPeekExposure() const;
 
 	/** Moves the camera to PeekPoint (true) or back */
 	void SetPeeking(bool bPeek);
@@ -187,7 +198,33 @@ protected:
 
 	/** Peeking pushes the doors ajar by this much, so the gap actually shows something. 0 = doors stay shut */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Doors", meta = (ClampMin = 0, ClampMax = 45, Units = "deg"))
-	float PeekDoorAngle = 10.0f;
+	float PeekDoorAngle = 15.0f;
+
+	/**
+	 *  Leaning out: looking to a side while peeking pushes the door on that side further open, up to this much
+	 *  more at the full PeekYawLimit (the other door stays). 0 = no leaning
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Doors", meta = (ClampMin = 0, ClampMax = 60, Units = "deg"))
+	float PeekLookDoorAngle = 35.0f;
+
+	/** Look freedom while peeking (instead of YawLimit / PitchLimit), so you can look along the room */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Peek", meta = (ClampMin = 0, ClampMax = 180, Units = "deg"))
+	float PeekYawLimit = 80.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Peek", meta = (ClampMin = 0, ClampMax = 89, Units = "deg"))
+	float PeekPitchLimit = 40.0f;
+
+	/** Leaning out: the camera also moves this far sideways towards where you look (at the full PeekYawLimit) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Peek", meta = (ClampMin = 0, Units = "cm"))
+	float PeekSideShift = 12.0f;
+
+	/** How visible the player is to AI while peeking straight ahead (0..1, scales its sight) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Peek", meta = (ClampMin = 0, ClampMax = 1))
+	float PeekExposure = 0.35f;
+
+	/** ... and while leaning out to look fully to a side */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Peek", meta = (ClampMin = 0, ClampMax = 1))
+	float LeanExposure = 0.8f;
 
 	/** Doors' open angle (around their own Z; negative = the other way) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hiding|Doors", meta = (Units = "deg"))
@@ -283,8 +320,15 @@ private:
 	/** How far the camera may go towards PeekPoint before something is in the way (0..1) */
 	float PeekReach = 1.0f;
 
-	/** Camera reach towards PeekPoint, limited by PeekClearance */
-	float ComputePeekReach() const;
+	/** Camera reach from the rest pose towards Target (world), limited by PeekClearance */
+	float ComputePeekReach(const FVector& Target) const;
+
+	/** -1 (looking fully left while peeking) .. 1 (fully right) */
+	float GetLeanSide() const;
+
+	/** Which side of the camera each door is on (-1 left, 1 right, 0 no door), from the editor poses */
+	float DoorASide = 0.0f;
+	float DoorBSide = 0.0f;
 	float DoorAlpha = 0.0f;
 	float DoorTarget = 0.0f;
 

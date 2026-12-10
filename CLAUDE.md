@@ -587,7 +587,17 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Root`, `SpotMesh`, optional `DoorA` / `DoorB` (swing `DoorAOpenAngle` / `DoorBOpenAngle` around their
   own Z, smoothstep, closed = editor rotation cached in `PostInitializeComponents`), `HideCamera` (rest pose
   = editor transform), `EntryPoint` (optional waypoint, location only; at the origin = none), `PeekPoint`
-  (location only), `ExitPoint` (arrow on the floor). AI API: `BeginInspect(DoorAlpha)` (doors to alpha at
+  (location only), `ExitPoint` (arrow on the floor). Peek / lean (written Dec 10 2026, not built yet): look
+  limits blend to `PeekYawLimit` 80 / `PeekPitchLimit` 40 with PeekAlpha (`GetYawLimit` / `GetPitchLimit`
+  return the blended value, so `UHidingComponent` clamps to it); `GetLeanSide` = LookYaw / max limit (-1..1);
+  the peek target = PeekPoint + rest-view right × lean × `PeekSideShift` 12 cm (the reach sweep goes to it);
+  the door on the lean side (`DoorASide` / `DoorBSide` from the doors' bounds vs the rest camera, cached in
+  `PostInitializeComponents`) opens `PeekLookDoorAngle` 35° more, on top of `PeekDoorAngle` (now 15);
+  `GetPeekExposure` = min(PeekAlpha, PeekReach) × lerp(`PeekExposure` 0.35, `LeanExposure` 0.8, |lean|).
+  The stalker sees a peeking face (`CheckPeekSight`): range SightRange × visibility × exposure, its cone, the
+  hide camera facing it (75°), Visibility line ignoring the spot actor; awareness builds slower by exposure;
+  ≥ InvestigateAwareness → `CheckHidingSpot(spot, false)`, 1 → `CheckHidingSpot(spot, true)` (no chase while
+  it goes for a known spot). Debug text `SEES PEEK`. AI API: `BeginInspect(DoorAlpha)` (doors to alpha at
   1.5 /s and held), `EndInspect` (shut at 2 /s), `OpenWide` (8 /s; `Opened Wide` BP event), `Inspected(bStarted)`
   BP event, `IsPlayerInside` (Entering / Inside), `GetOccupant`, `GetInspectLocation` (= ExitPoint); the
   door swing speed is `DoorSwingSpeed` (3 /s for enter / exit). Camera flights instead of view-target blends (a blend
@@ -642,7 +652,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `FindChanceHoldingBreath` 0.2, `InspectDoorAlpha` 0.35, `InspectTime` 1.8; `CatchRange` 120, `HeadSocket`
   `head`, jumpscare sound (2D) / shake (Impact) / `CatchFear` 1, `bGameOverOnCatch`, `GameOverDelay` 1.2,
   `GameOverText`, `ChaseStartSound`. Not saved (scripts re-trigger it).
-  Intelligence (written Dec 10 2026, not built yet): `Intelligence` (`EStalkerIntelligence`: None (default) /
+  Intelligence (Dec 10 2026, tested): `Intelligence` (`EStalkerIntelligence`: None (default) /
   SuperStupid / Stupid / Normal / Smart / Genius) — a preset table in `StalkerCharacter.cpp`
   (`IntelligencePresets`) writes the sight (range, half angle, notice times, crouch scale,
   InvestigateAwareness, decay, DarkVisibility, BeamNoticeScale, bNoticesLightSpots, LightSpotNoticeTime),
@@ -661,7 +671,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   Senses every 0.1 s (not Dormant / Catching / Leaving / `GoTo` with bIgnorePlayer): sight = range + cone
   (actor forward) + Visibility line to the player's view location or actor location (player + attached
   actors ignored); a hidden player (`UHidingComponent::IsHidden`) is never seen. Light (written Dec 10
-  2026, not built yet; `bUseLightLevel`): `PlayerLightLevel` = `UHorrorLightLibrary::GetPlayerLightLevel`,
+  2026, tested in PIE the same day incl. the light-spot reaction; `bUseLightLevel`): `PlayerLightLevel` = `UHorrorLightLibrary::GetPlayerLightLevel`,
   raised to `CarriedLightLevel` 0.75 while the player holds a switched-on `ALightItem`; `PlayerVisibility`
   = lerp(`DarkVisibility` 0.3, 1, level) scales the sight range and InstantNoticeDistance and divides the
   notice time; the flashlight's spot cone reaching its eyes or body (within `BeamSightRange` 2500 - not
@@ -758,7 +768,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   (`ADoorActor::PlayDoorSound(Sound, Loudness)` × `DoorNoiseScale`: open 0.15, close 0.3, creak 0.1, locked
   0.4, bolt 0.2, slam 1, instigator = the door, `Door`; noise even without a sound asset), hiding spots
   (`Hiding` 0.25, instigator = the spot), the gasp (`Gasp` 0.5, instigator = the pawn).
-- `HorrorLightLevel.h` (written Dec 10 2026, not built yet) — `UHorrorLightSubsystem` (world): estimated light
+- `HorrorLightLevel.h` (Dec 10 2026, tested) — `UHorrorLightSubsystem` (world): estimated light
   level 0..1 at a place from the level's light components (re-collected each 1 s via
   `TObjectIterator<ULightComponent>`, this world only): local lights in range (`AttenuationRadius`) → intensity
   converted to candelas (`ULocalLightComponent::GetUnitsConversionFactor`, Nits taken as is) / metres² (min
@@ -899,8 +909,8 @@ plus a tunnel-vision vignette in `VHS_Post` (inputs `VigStrength` / `VigRadius` 
   `Breath Changed`) are in the editor and set up per `Docs/Hiding_Setup.md` (Dec 8 2026), not tested in PIE
   yet: `/Game/Blueprints/InteractablePlace/BP_Wardrobe` (DoorB at (100, 0, 0); front = +Y; `DoorAOpenAngle`
   +70 / `DoorBOpenAngle` -70, opposite to the C++ defaults; doors `IgnoreOnlyPawn` (QueryOnly), body
-  `BlockAllDynamic`; camera (50, -25, 160) yaw 90, peek (50, -4, 160), exit (50, 72, 0) yaw 90, entry (50, 35, 160)) and `BP_Bed`
-  (long side +Y; camera (0, 0, 14) yaw 90, peek (0, 30, 14), exit (0, 133.5, 0) yaw 90, entry (0, 75, 22);
+  `BlockAllDynamic`; camera (50, -25, 160) yaw 90, peek (50, -2, 160), exit (50, 72, 0) yaw 90, entry (50, 35, 160); peek tuning Dec 10 2026 (`Docs/Peek_Tuning.md`): PeekDoorAngle 20, PeekLookDoorAngle 40, PeekYaw/PitchLimit 80 / 35, PeekSideShift 15) and `BP_Bed`
+  (long side +Y; camera (0, 0, 14) yaw 90, peek (0, 38.5, 14), exit (0, 133.5, 0) yaw 90, entry (0, 75, 22); PeekYaw/PitchLimit 70 / 15, PeekSideShift 15, PeekExposure 0.25, LeanExposure 0.55;
   `BlockAllDynamic`).
   Both meshes have one convex hull over the whole piece, so the hide cameras sit inside the collision
   (fine for rendering). `WBP_HUD`: `HidingHints` text (bottom centre) and `BreathBar` (200 × 6, red tint

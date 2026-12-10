@@ -156,14 +156,18 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   zatrzymują — szarpie i odpuszcza).
 - ❌ Postacie oskryptowane (niewrogie): idź do punktu, stój, patrz na gracza (można oprzeć na komendach
   stalkera).
-- 🔨 Ciemność i latarka w wykrywaniu (napisane 2026-12-10, czeka na build i test): poziom światła przy graczu
+- ✅ Ciemność i latarka w wykrywaniu (test 2026-12-10, mapa `Lvl_StalkerTest` wg `Docs/Light_Test_Setup.md`): poziom światła przy graczu
   liczony z lamp levelu (zasięg, stożek, cienie; `UHorrorLightSubsystem`, podgląd `Horror.Light.Debug 1`);
   w ciemności stalker widzi bliżej i zauważa wolniej, włączona latarka zdradza gracza, a światło w twarz
   stalkera widać z daleka i zauważa je szybko.
-- 🔨 Plama światła latarki (napisane 2026-12-10): sprytny stalker widzi, gdzie ląduje snop latarki (np. ściana
+- ✅ Plama światła latarki (test 2026-12-10): sprytny stalker widzi, gdzie ląduje snop latarki (np. ściana
   w pokoju obok) i idzie sprawdzić (`bNoticesLightSpots`).
-- 🔨 Poziomy inteligencji (napisane 2026-12-10): `Intelligence` — None (ręczne ustawienia) / Super Stupid /
+- ✅ Poziomy inteligencji (test 2026-12-10): `Intelligence` — None (ręczne ustawienia) / Super Stupid /
   Stupid / Normal / Smart / Genius; preset ustawia wzrok, słuch, przeszukiwanie i kryjówki.
+- 🔨 Wychylanie z kryjówki (napisane 2026-12-10): przy wyglądaniu (LPM) szersze rozglądanie; patrząc w bok
+  gracz się wychyla — kamera przesuwa się w tę stronę, drzwi z tej strony uchylają się bardziej. Ryzyko:
+  stalker może zobaczyć twarz w szparze (im mocniej wychylony, tym łatwiej) → idzie sprawdzić tę kryjówkę,
+  a gdy jest pewien — wyciąga gracza.
 - ❌ Później: animacje (zaglądanie, atak), muzyka pościgu, zapis stanu stalkera.
 
 ## Faza 7: domknięcie gry

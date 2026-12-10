@@ -71,6 +71,31 @@ void AHidingSpot::PostInitializeComponents()
 	DoorBClosed = DoorB->GetRelativeRotation().Quaternion();
 	CameraRestLocation = HideCamera->GetRelativeLocation();
 	CameraRestRotation = HideCamera->GetRelativeRotation();
+
+	// which door is on the left / right of the view (leaning out pushes that one)
+	const FVector RestCamera = GetRestViewTransform().GetLocation();
+	FVector RestRight = FRotationMatrix(GetRestViewRotation()).GetScaledAxis(EAxis::Y);
+	RestRight.Z = 0.0f;
+	RestRight = RestRight.GetSafeNormal();
+
+	DoorASide = DoorA->GetStaticMesh() ? FMath::Sign(FVector::DotProduct(DoorA->Bounds.Origin - RestCamera, RestRight)) : 0.0f;
+	DoorBSide = DoorB->GetStaticMesh() ? FMath::Sign(FVector::DotProduct(DoorB->Bounds.Origin - RestCamera, RestRight)) : 0.0f;
+}
+
+float AHidingSpot::GetLeanSide() const
+{
+	return FMath::Clamp(LookYaw / FMath::Max(FMath::Max(YawLimit, PeekYawLimit), 1.0f), -1.0f, 1.0f);
+}
+
+float AHidingSpot::GetPeekExposure() const
+{
+	if (Phase != EPhase::Inside || PeekAlpha <= 0.05f)
+	{
+		return 0.0f;
+	}
+
+	const float Lean = FMath::Abs(GetLeanSide());
+	return FMath::Clamp(FMath::Min(PeekAlpha, PeekReach) * FMath::Lerp(PeekExposure, LeanExposure, Lean), 0.0f, 1.0f);
 }
 
 FText AHidingSpot::GetInteractionText_Implementation() const
@@ -337,8 +362,8 @@ bool AHidingSpot::UpdateFlight(float DeltaSeconds)
 
 void AHidingSpot::SetLook(float Yaw, float Pitch)
 {
-	LookYaw = FMath::Clamp(Yaw, -YawLimit, YawLimit);
-	LookPitch = FMath::Clamp(Pitch, -PitchLimit, PitchLimit);
+	LookYaw = FMath::Clamp(Yaw, -GetYawLimit(), GetYawLimit());
+	LookPitch = FMath::Clamp(Pitch, -GetPitchLimit(), GetPitchLimit());
 }
 
 FRotator AHidingSpot::GetRestViewRotation() const
@@ -416,11 +441,18 @@ void AHidingSpot::Tick(float DeltaSeconds)
 	{
 		PeekAlpha = FMath::FInterpTo(PeekAlpha, bPeeking ? 1.0f : 0.0f, DeltaSeconds, PeekSpeed);
 
-		// doors first (peeking pushes them ajar), then see how close the camera may get to them
+		// doors first (peeking pushes them ajar, leaning pushes one further), then see how close the camera
+		// may get to the peek point - shifted sideways towards where the player looks
 		ApplyDoors(DoorAlpha);
-		PeekReach = PeekAlpha > KINDA_SMALL_NUMBER ? ComputePeekReach() : 1.0f;
 
-		const FVector Location = FMath::Lerp(CameraRestLocation, GetPeekLocationInCameraSpace(), FMath::Min(PeekAlpha, PeekReach));
+		FVector LeanRight = FRotationMatrix(GetRestViewRotation()).GetScaledAxis(EAxis::Y);
+		LeanRight.Z = 0.0f;
+		const FVector PeekTarget = PeekPoint->GetComponentLocation() + LeanRight.GetSafeNormal() * GetLeanSide() * PeekSideShift;
+
+		PeekReach = PeekAlpha > KINDA_SMALL_NUMBER ? ComputePeekReach(PeekTarget) : 1.0f;
+
+		const FVector PeekLocation = GetCameraParentTransform().InverseTransformPosition(PeekTarget);
+		const FVector Location = FMath::Lerp(CameraRestLocation, PeekLocation, FMath::Min(PeekAlpha, PeekReach));
 		// yaw / pitch on top of the rest view, like a head turning (no roll)
 		const FRotator Rest = GetRestViewRotation();
 		const FRotator WorldView(FMath::ClampAngle(Rest.Pitch + LookPitch, -89.0f, 89.0f), Rest.Yaw + LookYaw, 0.0f);
@@ -442,7 +474,7 @@ void AHidingSpot::Tick(float DeltaSeconds)
 	}
 }
 
-float AHidingSpot::ComputePeekReach() const
+float AHidingSpot::ComputePeekReach(const FVector& Target) const
 {
 	const UWorld* World = GetWorld();
 	if (!World)
@@ -451,7 +483,7 @@ float AHidingSpot::ComputePeekReach() const
 	}
 
 	const FVector Start = GetRestViewTransform().GetLocation();
-	const FVector End = PeekPoint->GetComponentLocation();
+	const FVector End = Target;
 	const float Length = FVector::Dist(Start, End);
 	if (Length < 1.0f)
 	{
@@ -487,9 +519,12 @@ void AHidingSpot::ApplyDoors(float Alpha)
 {
 	const float Eased = FMath::SmoothStep(0.0f, 1.0f, Alpha);
 
-	// swing (enter / exit) + a crack while peeking, in the opening direction
-	const float AngleA = DoorAOpenAngle * Eased + FMath::Sign(DoorAOpenAngle) * PeekDoorAngle * PeekAlpha;
-	const float AngleB = DoorBOpenAngle * Eased + FMath::Sign(DoorBOpenAngle) * PeekDoorAngle * PeekAlpha;
+	// swing (enter / exit) + a crack while peeking + the door on the side the player leans to, pushed further
+	const float Lean = (Phase == EPhase::Inside) ? GetLeanSide() : 0.0f;
+	const float LeanA = FMath::Max(Lean * DoorASide, 0.0f) * PeekLookDoorAngle;
+	const float LeanB = FMath::Max(Lean * DoorBSide, 0.0f) * PeekLookDoorAngle;
+	const float AngleA = DoorAOpenAngle * Eased + FMath::Sign(DoorAOpenAngle) * (PeekDoorAngle + LeanA) * PeekAlpha;
+	const float AngleB = DoorBOpenAngle * Eased + FMath::Sign(DoorBOpenAngle) * (PeekDoorAngle + LeanB) * PeekAlpha;
 
 	if (DoorA->GetStaticMesh())
 	{
