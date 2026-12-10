@@ -7,6 +7,7 @@
 #include "ItemTypes.h"
 #include "NoteTypes.h"
 #include "QuestSystemTypes.h"
+#include "HorrorSettings.h"
 #include "HorrorHUDWidget.generated.h"
 
 class AItemBase;
@@ -34,6 +35,7 @@ class UQuestManagerComponent;
  *   - Journal Entry Added         - a new note went into the journal ("Journal updated")
  *   - Hidden Changed / Breath Changed - in a hiding spot: hints ("E Leave", "LMB Peek", "Space Hold breath"), breath bar
  *   - Game Over                   - the death screen text (UHorrorGameFlowLibrary::GameOver), drawn above the fade
+ *   - Settings Changed            - the player's options changed (e.g. subtitle size); also once at the start
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -97,6 +99,9 @@ public:
 
 	/** Shows the game over screen (UHorrorGameFlowSubsystem) */
 	void ShowGameOver(const FText& Message) { BP_ShowGameOver(Message); }
+
+	/** The player's options (UHorrorSettingsSubsystem): at the start and after every change */
+	void ApplySettings(const FHorrorSettingsData& Settings) { BP_SettingsChanged(Settings); }
 
 protected:
 
@@ -188,6 +193,10 @@ protected:
 	/** The player died (caught). Show Message over the black screen; the game reloads the last save by itself */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Game Over"))
 	void BP_ShowGameOver(const FText& Message);
+
+	/** The player's options: e.g. Subtitle Scale for the subtitle font size. Comes at the start and after every change */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Settings Changed"))
+	void BP_SettingsChanged(const FHorrorSettingsData& Settings);
 
 	/**
 	 *  Reading a note started, stopped or turned a page. Show Content.Title and Content.Pages[Page]

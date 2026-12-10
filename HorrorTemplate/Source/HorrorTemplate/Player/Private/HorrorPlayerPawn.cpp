@@ -11,6 +11,7 @@
 #include "JournalComponent.h"
 #include "HorrorMainPlayerController.h"
 #include "HorrorPlayerAnimInstance.h"
+#include "HorrorSettings.h"
 #include "ItemBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -49,6 +50,41 @@ void AHorrorPlayerPawn::BeginPlay()
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->MaxWalkSpeed = WalkSpeed;
+	}
+
+	// the player's options (FOV, look speed, head bob...): at level start the pawn is possessed before its
+	// components' BeginPlay, which would take the camera's own FOV back, so they are applied again here
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		if (PlayerController->IsLocalController())
+		{
+			if (UHorrorSettingsSubsystem* SettingsSubsystem = UHorrorSettingsSubsystem::Get(this))
+			{
+				SettingsSubsystem->ApplyToPlayer(PlayerController);
+			}
+		}
+	}
+}
+
+void AHorrorPlayerPawn::SetLookSettings(float Sensitivity, bool bInvert)
+{
+	LookSensitivity = FMath::Max(Sensitivity, 0.05f);
+	bInvertLookY = bInvert;
+}
+
+void AHorrorPlayerPawn::SetToggleCrouch(bool bToggle)
+{
+	if (bToggleCrouch == bToggle)
+	{
+		return;
+	}
+
+	bToggleCrouch = bToggle;
+
+	// a held crouch has no key down any more after the switch
+	if (!bToggleCrouch && bIsCrouched)
+	{
+		SetCrouching(false);
 	}
 }
 
@@ -229,13 +265,14 @@ void AHorrorPlayerPawn::DoAim(float Yaw, float Pitch)
 	// while inspecting an item, look input spins the item instead of the player
 	if (Interaction && Interaction->IsInspecting())
 	{
-		Interaction->AddInspectRotation(Yaw, Pitch);
+		Interaction->AddInspectRotation(Yaw * LookSensitivity, Pitch * LookSensitivity);
 		return;
 	}
 
 	// zoomed in: slower look, so aiming feels the same
-	const float LookScale = FocusZoom ? FocusZoom->GetLookScale() : 1.0f;
-	Super::DoAim(Yaw * LookScale, Pitch * LookScale);
+	const float LookScale = (FocusZoom ? FocusZoom->GetLookScale() : 1.0f) * LookSensitivity;
+	const float PitchSign = bInvertLookY ? -1.0f : 1.0f;
+	Super::DoAim(Yaw * LookScale, Pitch * LookScale * PitchSign);
 }
 
 void AHorrorPlayerPawn::DoMove(float Right, float Forward)
@@ -374,7 +411,7 @@ void AHorrorPlayerPawn::DoUseRightHand()
 
 void AHorrorPlayerPawn::DoCancel()
 {
-	const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
+	AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
 	UJournalComponent* Journal = PlayerController ? PlayerController->GetJournal() : nullptr;
 
 	if (Journal && Journal->IsJournalOpen())
@@ -383,17 +420,17 @@ void AHorrorPlayerPawn::DoCancel()
 		return;
 	}
 
-	// hiding -> get out
-	if (Hiding && Hiding->IsBusy())
+	// reading -> back to inspecting; inspecting -> put the item back
+	if (Interaction && (Interaction->IsInspecting() || Interaction->IsReading()))
 	{
-		Hiding->ExitSpot();
+		Interaction->CancelInspect();
 		return;
 	}
 
-	// reading -> back to inspecting; inspecting -> put the item back
-	if (Interaction)
+	// otherwise the pause menu (also in a hiding spot: E gets out of it)
+	if (PlayerController)
 	{
-		Interaction->CancelInspect();
+		PlayerController->OpenPauseMenu();
 	}
 }
 

@@ -127,7 +127,7 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
 - ✅ Kryjówki (test 2026-12-09): `AHidingSpot` — E wchodzi (kamera leci łukiem przez punkt wejścia przed meblem,
   bez przenikania; drzwi szafy otwierają się i zamykają), w środku rozglądanie w granicach, LPM = wyglądanie
   (kamera trzyma dystans od drzwi, drzwi lekko się uchylają), spacja = wstrzymanie oddechu (6 s, potem głośne
-  złapanie powietrza = hałas), Q = zoom, E / Esc wychodzi przed mebel (postać pojawia się dopiero po powrocie
+  złapanie powietrza = hałas), Q = zoom, E wychodzi przed mebel (Esc od 2026-12-10 = pauza) (postać pojawia się dopiero po powrocie
   kamery); stan „ukryty” w `UHidingComponent` na pawnie (pod AI), HUD: podpowiedzi i pasek oddechu; `BP_Wardrobe`,
   `BP_Bed`, testowe meshe `SourceArt/Hiding/`.
 - ✅ Hałas (test 2026-12-10, przez słuch stalkera): `UHorrorNoiseLibrary::ReportNoise` → słuch AI
@@ -173,17 +173,24 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 ## Faza 7: domknięcie gry
 
 - ✅ Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: autosave fabularny =
-  zaznaczone `bAutoSave` na kroku questa (graf questa → szczegóły kroku). ❌ Do zrobienia: menu zapisu / wczytania.
+  zaznaczone `bAutoSave` na kroku questa (graf questa → szczegóły kroku). Wczytanie: „Kontynuuj” w menu głównym.
 - 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
-- 🔨 Monolog / napisy w trakcie gry (napisane 2026-12-10, czeka na build i test; instrukcja edytora
-  `Docs/Monologue_Setup.md`): `UMonologueComponent` na kontrolerze — kwestie bohatera jako napisy (HUD Subtitle),
+- ✅ Monolog / napisy w trakcie gry (test 2026-12-10; instrukcje edytora `Docs/Monologue_Setup.md`,
+  `Docs/Subtitle_Layout_Fix.md`): `UMonologueComponent` na kontrolerze — kwestie bohatera jako napisy (HUD Subtitle),
   opcjonalny głos, kolejka / przerwanie / tylko gdy cisza, „tylko raz” (zapisywane), sterowanie zostaje u gracza.
   Treść: `DA_Monologue_*` albo pojedyncze zdanie wpisane w polu. Odpalanie: węzły Say / Play Monologue
   (+ wersje z czekaniem), reakcja triggera zdarzeń, komentarze przedmiotów (obejrzenie, podniesienie)
   i obiektów (użycie, zamknięte), momenty questów (start, krok, koniec, porażka), akcja dialogu.
 - ✅ Śmierć / game over (test 2026-12-10): `UHorrorGameFlowLibrary::GameOver` — blokada, wyciemnienie,
   HUD „Game Over”, wczytanie najnowszego zapisu (także autosave), bez zapisu restart levelu.
-- ❌ Menu główne, pauza, ustawienia (czułość, FOV, napisy), lista slotów zapisu.
+- 🔨 Menu główne, pauza, ustawienia (C++ 2026-12-10, instrukcja edytora `Docs/Menu_Setup.md`, czeka na test):
+  model zapisu = autosave + „Kontynuuj” (bez ręcznego zapisu i listy slotów; „Nowa gra” kasuje stary zapis).
+  Menu główne na osobnej mapie `Lvl_MainMenu` (ciemny pokój, kamera `MenuCamera`, filtr VHS) — `AHorrorMenuGameMode`
+  / `AHorrorMenuPlayerController`; pauza pod Esc (`OpenPauseMenu` / `ClosePauseMenu` na kontrolerze); ustawienia
+  `UHorrorSettingsSubsystem` (GameUserSettings.ini): sterowanie i kamera (czułość, odwrócenie Y, kucanie
+  przełączane, FOV, wstrząsy, bujanie), dźwięk i napisy (4 głośności przez sound mix, napisy, rozmiar), obraz
+  (jasność, siła VHS + jakość / rozdzielczość / tryb okna / VSync / limit FPS z silnika). Mapy i assety:
+  Project Settings → Game → Horror Template.
 
 ## Kolejność
 

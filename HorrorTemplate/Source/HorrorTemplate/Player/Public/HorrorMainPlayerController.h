@@ -16,6 +16,7 @@ class UQuestManagerComponent;
 class UForcedLookComponent;
 class USceneControlComponent;
 class UHorrorHUDWidget;
+class UHorrorMenuWidget;
 
 /**
  *  First person Player Controller for the Horror game.
@@ -27,6 +28,8 @@ class UHorrorHUDWidget;
  *  Owns the forced look (UForcedLookComponent) used by scripted events and jumpscares, and the
  *  scene controls (USceneControlComponent: input lock, fades, scene text).
  *  Blueprint subclasses supply the actual UInputMappingContext assets and HUD class.
+ *  Pause menu: Esc (the pawn's Cancel) opens PauseMenuClass - the game pauses, the cursor shows; the menu's
+ *  Resume / Escape calls Close Pause Menu. Applies the player's settings (UHorrorSettingsSubsystem) on possess.
  *
  *  Saving (SaveKit): saved as the global record "Player", together with its saveable
  *  components (inventory, quest log) and the view rotation. Starts a SaveKit session on
@@ -103,6 +106,21 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UHorrorHUDWidget> HUDWidget;
 
+	/** Pause menu screen (WBP_Pause). Leave empty for no pause menu */
+	UPROPERTY(EditAnywhere, Category="UI")
+	TSubclassOf<UHorrorMenuWidget> PauseMenuClass;
+
+	/** Z order of the pause menu (above the HUD and its fades) */
+	UPROPERTY(EditAnywhere, Category="UI")
+	int32 PauseMenuZOrder = 50;
+
+	/** The pause menu, created on first use */
+	UPROPERTY(Transient)
+	TObjectPtr<UHorrorMenuWidget> PauseMenu;
+
+	/** The cursor was visible before pausing (a UI with the cursor was open): it stays after resuming */
+	bool bCursorBeforePause = false;
+
 	/** Starts a SaveKit session if needed */
 	virtual void BeginPlay() override;
 
@@ -151,4 +169,22 @@ public:
 	/** Returns the HUD widget, or null if none was spawned */
 	UFUNCTION(BlueprintPure, Category="UI")
 	UHorrorHUDWidget* GetHUDWidget() const { return HUDWidget; }
+
+	/** Pauses the game and shows the pause menu. Not during game over */
+	UFUNCTION(BlueprintCallable, Category="UI")
+	void OpenPauseMenu();
+
+	/** Hides the pause menu and resumes the game (the menu's Resume button and Escape) */
+	UFUNCTION(BlueprintCallable, Category="UI")
+	void ClosePauseMenu();
+
+	UFUNCTION(BlueprintCallable, Category="UI")
+	void TogglePauseMenu();
+
+	UFUNCTION(BlueprintPure, Category="UI")
+	bool IsPauseMenuOpen() const;
+
+	/** Returns the pause menu widget (null until it was opened once) */
+	UFUNCTION(BlueprintPure, Category="UI")
+	UHorrorMenuWidget* GetPauseMenu() const { return PauseMenu; }
 };

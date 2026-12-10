@@ -25,7 +25,7 @@ Repository root is one level above the Unreal project.
         │   ├── Items/            <- OWN: item hierarchy + inventory (Public/ + Private/)
         │   ├── Player/           <- OWN: horror player pawn, controller, interaction
         │   ├── Story/            <- OWN: glue to the Quest / Dialogue / Save plugins, native event tags
-        │   ├── UI/               <- OWN: HUD widget base class
+        │   ├── UI/               <- OWN: HUD widget base class, menu base classes (main menu, pause)
         │   ├── Variant_Horror/   <- template sample (reference only)
         │   └── Variant_Shooter/  <- template sample (reference only)
         ├── HorrorTemplate.Target.cs
@@ -62,7 +62,7 @@ plugins load by default) — see "Project plugins" below: **QuestSystem**,
 The primary module additionally links Enhanced Input, `AIModule` (AI perception, EQS,
 navigation) and `UMG`/`Slate` — see `Source/HorrorTemplate/HorrorTemplate.Build.cs`
 (`EnhancedInput`, `AIModule`, `StateTreeModule`, `GameplayStateTreeModule`,
-`GameplayTags`, `UMG`, `Slate`). `GameplayTags` is used for `AItemBase::ItemTag`. Every
+`GameplayTags`, `UMG`, `Slate`, `SlateCore` - `FReply` in the menu widgets). `GameplayTags` is used for `AItemBase::ItemTag`. Every
 source folder is listed in `PublicIncludePaths`, so includes are by bare file name
 (`#include "ItemBase.h"`). The `.uproject` also names `Engine`, `AIModule` and `UMG` as additional
 module dependencies. These are engine features rather than separately toggled plugins.
@@ -73,6 +73,7 @@ The game module also depends publicly on the project plugins `QuestSystem`,
 `EngineCameras` (engine plugin, enabled by default) for the camera shake patterns
 (`#include "Shakes/PerlinNoiseCameraShakePattern.h"`), `PhysicsCore` (footstep surfaces) and
 `NavigationSystem` (the stalker's NavMesh queries, `#include "NavigationSystem.h"`).
+Public dependency on `DeveloperSettings` (`UHorrorProjectSettings` in the public `HorrorSettings.h`).
 
 ## Hard rules
 
@@ -184,8 +185,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   (scale from the camera's distance), `StopCameraShake(Instance)`,
   `StopCameraShakesOfClass`, `StopAllCameraShakes` (blend out unless `bImmediately`).
   Every shake is multiplied by a global `CameraShakeIntensity` (0–2,
-  `Set/GetCameraShakeIntensity`; process-wide static, not saved yet — for the future
-  settings menu). Call shakes through this library, not `StartCameraShake` directly, so
+  `Set/GetCameraShakeIntensity`; process-wide static, set from the player's settings by
+  `UHorrorSettingsSubsystem` - Camera Shake option). Call shakes through this library, not `StartCameraShake` directly, so
   the intensity setting applies everywhere. Forced look: `ForceLookAtLocation` /
   `ForceLookAtComponent(Target, Socket, TurnTime, HoldTime, bLockMovement)` → return the
   `UForcedLookComponent` (bind `OnForcedLookFinished`), `StopForcedLook`,
@@ -211,9 +212,14 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   or move-ignored; jump or sprint while crouched stands up; standing waits for room - the engine retries).
   Constructor: Nav Agent `bCanCrouch`, `SetCrouchedHalfHeight(55)`, `MaxWalkSpeedCrouched` 90.
   `ZoomAction` (Q, optional, hold) → `FocusZoom->SetZooming` (refused while inspecting / journal open);
-  `DoAim` scales look input by `FocusZoom->GetLookScale()`. `CancelAction` →
-  `DoCancel`: closes the journal, else `Interaction->CancelInspect` (which only stops reading while
-  a note is read). While reading a note LMB / RMB turn pages (`TurnPage(-1/+1)`); while the journal
+  `DoAim` scales look input by `FocusZoom->GetLookScale()` × `LookSensitivity` (pitch negated with
+  `bInvertLookY`; inspect rotation scaled by the sensitivity too). `SetLookSettings(Sensitivity, bInvert)`,
+  `SetToggleCrouch(bToggle)` (off while crouched stands up) - set by `UHorrorSettingsSubsystem`; `BeginPlay`
+  re-applies the settings for a locally controlled pawn (at level start the pawn is possessed before its
+  components' BeginPlay, and `UFocusZoomComponent` would take the camera's own FOV back). `CancelAction` →
+  `DoCancel`: closes the journal, else while inspecting / reading `Interaction->CancelInspect` (reading →
+  inspecting, inspecting → put back), else the controller's `OpenPauseMenu` (also in a hiding spot - E exits
+  it; Esc no longer does, since Dec 10 2026). While reading a note LMB / RMB turn pages (`TurnPage(-1/+1)`); while the journal
   is open hand use is ignored. `DropAction` (G, optional): Started records the time, Completed /
   Canceled → `DropHeldItem(GetThrowCharge())`: tap (< `DropHoldThreshold` 0.2 s) drops forward at
   `DropSpeed` 120, hold throws at Lerp(`MinThrowSpeed` 500, `MaxThrowSpeed` 1400, charge over
@@ -274,7 +280,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `SetCaught(LookAt)` (by the stalker): `bCaught` blocks `ExitSpot`, peeking and breath holding; control
   rotation turned to LookAt from the spot camera (the tick clamps it to the limits).
   Pawn routing: Interact is bound to pawn `DoInteractPressed` / `Released` (busy → `ExitSpot`, else the
-  interaction component); Esc exits; Space = hold breath (`DoJumpEnd` releases); LMB = peek (Completed /
+  interaction component); Esc pauses (since Dec 10 2026; it used to exit); Space = hold breath (`DoJumpEnd` releases); LMB = peek (Completed /
   Canceled → `DoUseLeftReleased`); RMB ignored; look ignored while blending; crouch / drop / journal are
   refused through the move-ignore / interaction-block checks.
 - `UFocusZoomComponent` (on the pawn as `FocusZoom`, ticks only while easing) — caches the camera
@@ -327,7 +333,15 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `GetDialogueTags` returns the quest log's granted tags plus the `ItemTag` of every held
   item. `OnPossess`: creates the HUD (`HUDWidgetClass`, local players only) and binds it
   to the inventory, the quest log and the pawn's interaction component, *then* calls
-  `Inventory->HandlePawnChanged()`. `OnUnPossess`: hands items off and unbinds the HUD.
+  `Inventory->HandlePawnChanged()`, then `UHorrorSettingsSubsystem::ApplyToPlayer` (local players).
+  `OnUnPossess`: hands items off and unbinds the HUD. Pause menu (Dec 10 2026): `PauseMenuClass`
+  (`UHorrorMenuWidget`), `PauseMenuZOrder` 50; `OpenPauseMenu` (local, not during game over; creates the widget
+  once, `FlushPressedKeys`, `AddToPlayerScreen`, `SetPause(true)`, UI-only input focused on it, cursor on;
+  remembers whether the cursor was on before), `ClosePauseMenu` (RemoveFromParent, unpause, GameOnly - or
+  GameAndUI + cursor when the cursor was on before), `TogglePauseMenu`, `IsPauseMenuOpen` (IsInViewport),
+  `GetPauseMenu`. `BeginPlay` (local) sets `FInputModeGameOnly` + hides the cursor: the input mode lives on the
+  game viewport and survives `OpenLevel`, so after the main menu (UI-only, focus on the gone menu widget) the
+  game had no keys and no mouse look (fix Dec 10 2026).
 - `USceneControlComponent` (on the controller; `GetSceneControl(WorldContext)` finds it or
   adds one) — `LockControls(bMovement, bLook, bInteraction)` / `UnlockControls` (engine
   stacked ignore-input counters, each taken once; interaction via the pawn's
@@ -801,7 +815,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 - `UHorrorSaveLibrary` — `QuickSave` (session's slot) / `QuickLoad` (session's slot, else
   newest save; `OpenSavedMap`). Console (non-Shipping): `Horror.Save [Slot]`,
   `Horror.Load [Slot]`.
-- Monologue (written Dec 10 2026, not built yet; editor spec `Docs/Monologue_Setup.md`) —
+- Monologue (Dec 10 2026, tested; editor spec `Docs/Monologue_Setup.md`, HUD layout `Docs/Subtitle_Layout_Fix.md`: one `BottomStack`, subtitle above the hints) —
   `MonologueTypes.h`: `FMonologueLine` (Text, Voice, Speaker - empty = the player character, Duration 0 =
   auto, PauseAfter 0.35), `UMonologueData` (`DA_Monologue_*`: Lines, bOnlyOnce), `FMonologueComment` (a slot:
   Monologue asset wins, else one inline Line; bOnlyOnce default true), `EMonologuePlayMode` Queue / Interrupt
@@ -839,6 +853,34 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `ReloadDelay` (< 0 = never) `ReloadLastSave` = SaveKit `GetNewestSlot(autosaves too)` + `LoadGame(OpenSavedMap)`,
   else `OpenLevel(current)`. `UHorrorGameFlowLibrary::GameOver` (FadeTime 1.5, ReloadDelay 4),
   `IsGameOver`, `ReloadLastSave`, `GetGameFlow`. Console (non-Shipping): `Horror.GameOver`.
+  Menus (Dec 10 2026, category Game Flow|Menu; maps / slot from `UHorrorProjectSettings`): `StartNewGame`
+  (deletes every SaveKit slot incl. autosaves - one playthrough -, `StartNewGame(GameSlot, GameSlot, true)`,
+  `OpenLevelBySoftObjectPtr(NewGameMap)`; false without a map), `ContinueGame` (`GetNewestSlot(autosaves too)` +
+  `LoadGame(OpenSavedMap)`), `HasSavedGame` (pure, `HasAnySave`), `ReturnToMainMenu` (unpause, `EndSession`,
+  open MainMenuMap - progress since the last autosave is lost), `QuitGame` (`UKismetSystemLibrary::QuitGame`).
+  No manual save / slot list: the save model is autosave + Continue.
+- `HorrorSettings.h` (Dec 10 2026) — the player's options. `FHorrorSettingsData` (BP struct): MouseSensitivity
+  1 (0.1..3), bInvertY, bToggleCrouch, FieldOfView 90 (60..120), CameraShake 1, bHeadBob true, Master / Music /
+  Effects / VoiceVolume 1, bSubtitles true, SubtitleScale 1 (0.5..2), Brightness 1 (0.5..1.5), VhsStrength 1.
+  Graphics quality / resolution / window mode / VSync / frame limit are the engine's `UGameUserSettings`, not
+  here. `UHorrorProjectSettings` (`UDeveloperSettings`, Config=Game, DefaultConfig → `DefaultGame.ini`, Project
+  Settings → Game → **Horror Template**; `Get()`): MainMenuMap, NewGameMap (`TSoftObjectPtr<UWorld>`), GameSlot
+  "Slot_0" (= the controller's DefaultSaveSlot), SettingsSoundMix, Master / Music / Effects / VoiceSoundClass,
+  HorrorParameters (MPC), VhsStrengthParameter "VhsStrength". `UHorrorSettingsSubsystem` (Game Instance;
+  `Get(ctx)`): loaded in Initialize from `GGameUserSettingsIni` section `[HorrorTemplate.Settings]` key
+  `Settings` (struct `ExportText` delta vs defaults / `ImportText`; NOT a SaveKit slot - SaveKit owns
+  `Saved/<SaveDirectory>`), `GetSettings`, `SetSettings(Data, bSave)` (apply + broadcast `OnSettingsChanged`),
+  `GetDefaultSettings`, `SaveSettings` (SetString + Flush), `ApplyNow(ctx)` (player 0, else world only),
+  `ApplyToPlayer(PC)`: global (`UHorrorCameraLibrary::SetCameraShakeIntensity`, `GEngine->DisplayGamma` =
+  2.2 × Brightness), audio (`PushSoundMixModifier(SettingsSoundMix)` + `SetSoundMixClassOverride` per class,
+  fade 0, apply to children), picture (MPC scalar), pawn (`SetLookSettings`, `SetToggleCrouch`,
+  `HeadBob->SetBobEnabled`, `FocusZoom->SetBaseFieldOfView`), `Monologue->SetSubtitlesEnabled`, HUD
+  `ApplySettings`. Callers: menu controller BeginPlay, game controller OnPossess, pawn BeginPlay, SetSettings.
+  `FHorrorSettingsData::Sanitize()` clamps every float into its range (not finite → default; meta ClampMin/Max
+  don't apply to a struct built in a graph) - called by `SetSettings` (logs a warning when it clamped) and on load.
+  Key `Version` (= 2) next to `Settings`: another / missing version → defaults, written back (the first PIE test
+  saved FOV 0, all volumes / sizes 0 from `WBP_Settings`, Dec 10 2026 - black screen in game; widget fix spec
+  `Docs/Settings_Widget_Fix.md`).
 - `StoryDialogueActions.h` — `UDialogueAction` subclasses for dialogue options:
   **Grant Story Tags** (`TagsToGrant` / `TagsToRemove` on the quest log),
   **Report Quest Event** (`EventTag`, `ContextTags`, `Amount`), **Start Quest**
@@ -859,7 +901,63 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Show Scene Text (Text)` / `Hide Scene Text` — a line over the screen, drawn above fades.
   `ShowGameOver` (`UHorrorGameFlowSubsystem`) → BP `Game Over (Message)`. `ShowSubtitle(Speaker, Text,
   Duration)` / `HideSubtitle` (`UMonologueComponent`) → BP `Subtitle` / `Hide Subtitle`.
-  The current state is pushed on setup.
+  `ApplySettings(FHorrorSettingsData)` (`UHorrorSettingsSubsystem`) → BP `Settings Changed (Settings)`
+  (subtitle size). The current state is pushed on setup.
+- `HorrorMenus.h` (Dec 10 2026) — `UHorrorMenuWidget` (abstract; `SetIsFocusable(true)` in the constructor;
+  `NativeOnKeyDown` Escape / `Gamepad_FaceButton_Right` / `Gamepad_Special_Right` → BlueprintNativeEvent
+  `Back`, Handled - nested menus handle their own Back first because key events bubble up from the focus),
+  parent of every menu screen. `AHorrorMenuPlayerController` (main menu map; `MenuWidgetClass`,
+  `MenuCameraTag` "MenuCamera"): BeginPlay applies the settings, view target = Camera Actor with the tag (else
+  the first one), widget at Z 10, UI-only input focused on it, cursor. `AHorrorMenuGameMode`: that controller,
+  `DefaultPawnClass` null. Editor spec `Docs/Menu_Setup.md` (sound classes `SC_*` + `SCM_Settings`,
+  `MPC_Horror.VhsStrength` in `M_PP_VHS`, `Lvl_MainMenu`, `WBP_MenuButton` / `WBP_Confirm` / `WBP_Settings` /
+  `WBP_MainMenu` / `WBP_Pause`, `BP_MainHorrorPlayerController.PauseMenuClass`, HUD subtitle scale). PIE: Esc
+  stops play by default - rebind Editor Preferences → Play World → Stop to Shift+Esc to test the pause menu.
+  Editor setup done Dec 10 2026 (compiled + saved). The settings-saved-as-zeros bug is fixed per
+  `Docs/Settings_Widget_Fix.md` and tested in PIE the same day (defaults, change + reload, tabs / reopen, reset,
+  New Game FOV 90):
+  - Audio `/Game/Audio/Mix/`: `SC_Master` (children `SC_Music` / `SC_Effects` / `SC_Voice`), `SCM_Settings`. The only
+    sound asset in the project (`FirstPersonTemplateWeaponFire02`) has `SC_Effects`. No UI click sound exists.
+  - `MPC_Horror.VhsStrength` (default 1). `M_PP_VHS`: Emissive = Lerp(clean PostProcessInput0 RGB, VHS_Post, VhsStrength).
+  - Project Settings → Horror Template filled (MainMenuMap `Lvl_MainMenu`, NewGameMap `Lvl_StalkerTest`).
+  - `/Game/UI/Menu/`:
+    - `WBP_MenuButton`: `Label`, dispatcher `Clicked`, `FocusButton`; focusable, forwards focus to its Button.
+      Hover = brighter text + "> "; keyboard / gamepad focus has no highlight yet.
+    - `WBP_Confirm`: `Ask(Message)`, `Confirmed` / `Cancelled`.
+    - Row widgets with `FocusControl`:
+      - `WBP_SettingSlider`: Min / Max / Step / DisplayMultiplier / Decimals / Prefix / Suffix, `SetValue` / `GetValue`, `ValueChanged`.
+        The value lives in `CurrentValue`. `ApplyToSlider` (PreConstruct, Construct, SetValue) sets min / max / step
+        before the value, under the `bApplying` guard. **Gotcha:** `USlider::SetValue` broadcasts `OnValueChanged`
+        (engine `Slider.cpp`), so without the guard a programmatic set looks like a user change.
+        `UCheckBox::SetIsChecked` doesn't broadcast.
+      - `WBP_SettingToggle`: `SetChecked` / `GetChecked`, `Toggled`.
+      - `WBP_SettingChoice`: `Options`, `SetOptions` / `SetIndex` / `GetIndex`, `Changed`.
+    - `WBP_Settings`:
+      - `Working` is the only source of truth.
+        - `Open`: Working = Get Settings → `FillControls`.
+        - `FillControls` runs under `bFilling`; row handlers return while it is set.
+        - Each row → `SetField_<Field>(Value)`: Set Members in HorrorSettingsData on Working with only that field
+          (pin shown via the node's `ShowPinForProperties`), then Set Settings(bSave false).
+        - No Make HorrorSettingsData anywhere; `ApplyFromControls` was removed.
+        - `ResetToDefaults`: Working = Get Default Settings → Fill → Set Settings.
+        - Engine options: `ReadEngineOptions` / `ApplyEngineOptions` (Apply button).
+        - Other functions: `ShowTab`.
+      - `CloseSettings` = Save Settings + `Closed`.
+      - Three tabs.
+    - `WBP_MainMenu` and `WBP_Pause`, each with Settings / Confirm children.
+      - Pause: Desired Focus = ResumeButton; Back → Resume.
+  - `/Game/Blueprints/Menu/`: `BP_MenuPlayerController` (Menu Widget Class = `WBP_MainMenu`) and `GM_MainMenu`.
+  - `BP_MainHorrorPlayerController.PauseMenuClass = WBP_Pause`.
+  - `WBP_HUD`: `ApplySubtitleScale(Scale)` (22 / 15 × scale), called from Event Settings Changed.
+  - `/Game/Maps/Lvl_MainMenu`:
+    - Made as a copy of `Lvl_Horror` with its content removed, so it is a World Partition map; its actors are not spatially loaded.
+    - Room x 0..500 / y 0..400 / h 280 built from engine cubes, with a window in the far wall.
+    - Contents: `SM_Bed`, wardrobe, a desk with a note and the flashlight, `SM_Lamp_Pendant` + a 12 cd / 2600 K point light,
+      and a cold spot light outside as moonlight.
+    - `MenuCamera` (tag MenuCamera, FOV 75).
+    - Unbound PPV with the `Lvl_FirstPerson` VHS values plus `MI_PP_VHS`; exposure fixed at EV100 0.5.
+    - GameMode Override = `GM_MainMenu`.
+  - No widget animations yet (fades to be added by hand).
 
 **Post process (assets only, no C++)** — in `/Game/Blueprints/Materials/`:
 `M_PP_Outline` / `MI_PP_Outline` (item outline, `BL_SceneColorAfterDOF`) and
@@ -1031,8 +1129,9 @@ story flags), dialogue actions in `Story/`, HUD `Quests Changed`, and SaveKit:
 `ISaveKitSaveable` on items, the inventory, `AInteractiveObject`, the quest log
 (`UHorrorQuestManagerComponent`), the controller and the pawn (built and tested Dec 7
 2026). `WBP_QuestView` shows the tracked quest (title + step / objectives from
-`FQuestView`). Still to do — a main menu that starts or loads the session (story saves
-come from quest steps with `bAutoSave`).
+`FQuestView`). The main menu starts (New Game) or loads (Continue) the session through
+`UHorrorGameFlowLibrary` (C++ Dec 10 2026, editor setup `Docs/Menu_Setup.md`); story saves come from quest
+steps with `bAutoSave`.
 
 **Template sample — Horror variant (`Variant_Horror/`)** — reference only
 

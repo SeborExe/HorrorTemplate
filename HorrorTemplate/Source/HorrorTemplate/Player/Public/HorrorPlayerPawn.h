@@ -61,9 +61,17 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> CrouchAction;
 
-	/** Crouch is a toggle (press = down, press again = up) instead of hold */
+	/** Crouch is a toggle (press = down, press again = up) instead of hold. Set by the settings (Toggle Crouch) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Movement")
 	bool bToggleCrouch = false;
+
+	/** Look speed multiplier (settings: Mouse Sensitivity) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input", meta = (ClampMin = 0.05))
+	float LookSensitivity = 1.0f;
+
+	/** Inverted vertical look (settings: Invert Y) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
+	bool bInvertLookY = false;
 
 	/** Drop Input Action (G, no triggers). Tap = drop the held item (right hand, else left); hold = throw, harder the longer it's held */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
@@ -233,7 +241,7 @@ protected:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoUseRightHand();
 
-	/** Esc: closes the journal, else stops reading, else puts the inspected item back */
+	/** Esc: closes the journal, else stops reading / puts the inspected item back, else opens the pause menu */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoCancel();
 
@@ -256,6 +264,14 @@ protected:
 	virtual void DoDropReleased();
 
 public:
+
+	/** Look speed multiplier and inverted vertical look (from the settings) */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	void SetLookSettings(float Sensitivity, bool bInvert);
+
+	/** Crouch key toggles (true) or is held (false). Turning the toggle off while crouched stands up */
+	UFUNCTION(BlueprintCallable, Category="Movement")
+	void SetToggleCrouch(bool bToggle);
 
 	/** Crouches (bCrouch) or stands up. Standing waits until there is room above (the engine retries every frame) */
 	UFUNCTION(BlueprintCallable, Category="Movement")

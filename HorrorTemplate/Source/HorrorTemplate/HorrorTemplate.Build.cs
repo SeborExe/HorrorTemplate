@@ -20,6 +20,10 @@ public class HorrorTemplate : ModuleRules
 			"GameplayTags",
 			"UMG",
 			"Slate",
+			// FReply (menu widgets handle Escape in NativeOnKeyDown)
+			"SlateCore",
+			// UHorrorProjectSettings (Project Settings -> Game -> Horror Template), used in a public header
+			"DeveloperSettings",
 			// own project plugins (HorrorTemplate/Plugins)
 			"QuestSystem",
 			"DialogueSystem",

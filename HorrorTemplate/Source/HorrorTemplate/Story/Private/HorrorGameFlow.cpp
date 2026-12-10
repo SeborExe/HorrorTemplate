@@ -5,11 +5,13 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "TimerManager.h"
 #include "SaveKitSubsystem.h"
 #include "SaveKitTypes.h"
 #include "HorrorHUDWidget.h"
 #include "HorrorMainPlayerController.h"
+#include "HorrorSettings.h"
 #include "HorrorTemplate.h"
 #include "MonologueComponent.h"
 #include "SceneControlComponent.h"
@@ -96,6 +98,80 @@ UHorrorGameFlowSubsystem* UHorrorGameFlowLibrary::GetGameFlow(const UObject* Wor
 {
 	const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
 	return World ? World->GetSubsystem<UHorrorGameFlowSubsystem>() : nullptr;
+}
+
+// ---------------------------------------------------------------- menus
+
+bool UHorrorGameFlowLibrary::StartNewGame(const UObject* WorldContextObject)
+{
+	const UHorrorProjectSettings* Project = UHorrorProjectSettings::Get();
+	USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(WorldContextObject);
+	if (!Project || Project->NewGameMap.IsNull())
+	{
+		UE_LOG(LogHorrorTemplate, Error, TEXT("Start New Game: set the New Game Map in Project Settings -> Game -> Horror Template."));
+		return false;
+	}
+
+	if (SaveKit)
+	{
+		// one playthrough: the old one (and its autosaves) goes
+		for (const FSaveKitSlotInfo& Info : SaveKit->GetAllSlots(/*bIncludeAutosaves*/ true))
+		{
+			SaveKit->DeleteSlot(Info.SlotName, /*bAlsoDeleteAutosave*/ true);
+		}
+
+		SaveKit->StartNewGame(Project->GameSlot, Project->GameSlot, /*bDeleteExistingSlot*/ true);
+	}
+
+	UGameplayStatics::OpenLevelBySoftObjectPtr(WorldContextObject, Project->NewGameMap);
+	return true;
+}
+
+bool UHorrorGameFlowLibrary::ContinueGame(const UObject* WorldContextObject)
+{
+	USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(WorldContextObject);
+	FSaveKitSlotInfo Newest;
+	if (!SaveKit || !SaveKit->GetNewestSlot(Newest, /*bIncludeAutosaves*/ true))
+	{
+		return false;
+	}
+
+	return SaveKit->LoadGame(Newest.SlotName, ESaveKitLoadMode::OpenSavedMap);
+}
+
+bool UHorrorGameFlowLibrary::HasSavedGame(const UObject* WorldContextObject)
+{
+	const USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(WorldContextObject);
+	return SaveKit && SaveKit->HasAnySave();
+}
+
+bool UHorrorGameFlowLibrary::ReturnToMainMenu(const UObject* WorldContextObject)
+{
+	const UHorrorProjectSettings* Project = UHorrorProjectSettings::Get();
+	if (!Project || Project->MainMenuMap.IsNull())
+	{
+		UE_LOG(LogHorrorTemplate, Error, TEXT("Return To Main Menu: set the Main Menu Map in Project Settings -> Game -> Horror Template."));
+		return false;
+	}
+
+	if (APlayerController* PlayerController = UGameplayStatics::GetPlayerController(WorldContextObject, 0))
+	{
+		PlayerController->SetPause(false);
+	}
+
+	// the menu map is not part of the playthrough
+	if (USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(WorldContextObject))
+	{
+		SaveKit->EndSession();
+	}
+
+	UGameplayStatics::OpenLevelBySoftObjectPtr(WorldContextObject, Project->MainMenuMap);
+	return true;
+}
+
+void UHorrorGameFlowLibrary::QuitGame(const UObject* WorldContextObject)
+{
+	UKismetSystemLibrary::QuitGame(WorldContextObject, UGameplayStatics::GetPlayerController(WorldContextObject, 0), EQuitPreference::Quit, false);
 }
 
 #if !UE_BUILD_SHIPPING

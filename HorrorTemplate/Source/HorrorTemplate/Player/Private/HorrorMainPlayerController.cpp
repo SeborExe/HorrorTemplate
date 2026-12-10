@@ -15,6 +15,9 @@
 #include "SaveKitSubsystem.h"
 #include "HorrorPlayerPawn.h"
 #include "HorrorHUDWidget.h"
+#include "HorrorGameFlow.h"
+#include "HorrorMenus.h"
+#include "HorrorSettings.h"
 #include "Blueprint/UserWidget.h"
 #include "HorrorTemplate.h"
 
@@ -31,6 +34,14 @@ AHorrorMainPlayerController::AHorrorMainPlayerController()
 void AHorrorMainPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// the input mode lives on the game viewport and survives a level change: coming from the main menu it
+	// is still UI-only with the focus on the (gone) menu widget - no keys, no mouse look. Start in game mode
+	if (IsLocalPlayerController())
+	{
+		SetInputMode(FInputModeGameOnly());
+		SetShowMouseCursor(false);
+	}
 
 	// one session per game; the local player on the server starts it if nothing else did
 	if (!bStartSaveSessionIfNone || !HasAuthority() || !IsLocalPlayerController())
@@ -117,6 +128,86 @@ void AHorrorMainPlayerController::OnPossess(APawn* InPawn)
 	{
 		Inventory->HandlePawnChanged(InPawn);
 	}
+
+	// the player's options: look speed, FOV, head bob, subtitles, HUD, volumes
+	if (IsLocalPlayerController())
+	{
+		if (UHorrorSettingsSubsystem* SettingsSubsystem = UHorrorSettingsSubsystem::Get(this))
+		{
+			SettingsSubsystem->ApplyToPlayer(this);
+		}
+	}
+}
+
+void AHorrorMainPlayerController::OpenPauseMenu()
+{
+	if (!IsLocalPlayerController() || !PauseMenuClass || IsPauseMenuOpen() || UHorrorGameFlowLibrary::IsGameOver(this))
+	{
+		return;
+	}
+
+	if (!PauseMenu)
+	{
+		PauseMenu = CreateWidget<UHorrorMenuWidget>(this, PauseMenuClass);
+		if (!PauseMenu)
+		{
+			UE_LOG(LogHorrorTemplate, Error, TEXT("'%s' could not create the pause menu."), *GetNameSafe(this));
+			return;
+		}
+	}
+
+	bCursorBeforePause = bShowMouseCursor;
+
+	// held keys (sprint, zoom, crouch) get their release now - the game won't see them while paused
+	FlushPressedKeys();
+
+	PauseMenu->AddToPlayerScreen(PauseMenuZOrder);
+	SetPause(true);
+
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(PauseMenu->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	bShowMouseCursor = true;
+}
+
+void AHorrorMainPlayerController::ClosePauseMenu()
+{
+	if (!IsPauseMenuOpen())
+	{
+		return;
+	}
+
+	PauseMenu->RemoveFromParent();
+	SetPause(false);
+
+	// back to what was there before: the game, or a UI that had the cursor (e.g. the journal)
+	if (bCursorBeforePause)
+	{
+		SetInputMode(FInputModeGameAndUI());
+	}
+	else
+	{
+		SetInputMode(FInputModeGameOnly());
+	}
+	bShowMouseCursor = bCursorBeforePause;
+}
+
+void AHorrorMainPlayerController::TogglePauseMenu()
+{
+	if (IsPauseMenuOpen())
+	{
+		ClosePauseMenu();
+	}
+	else
+	{
+		OpenPauseMenu();
+	}
+}
+
+bool AHorrorMainPlayerController::IsPauseMenuOpen() const
+{
+	return PauseMenu && PauseMenu->IsInViewport();
 }
 
 void AHorrorMainPlayerController::OnUnPossess()
