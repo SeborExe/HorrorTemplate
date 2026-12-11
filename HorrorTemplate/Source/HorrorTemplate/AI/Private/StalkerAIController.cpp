@@ -1862,7 +1862,7 @@ void AStalkerAIController::DrawDebug() const
 
 	const FString Text = FString::Printf(TEXT("%s [%s]  aware %.2f%s\nplayer light %.2f  vis %.2f%s"),
 		*StaticEnum<EStalkerState>()->GetNameStringByValue(static_cast<int64>(State)),
-		*StaticEnum<EStalkerIntelligence>()->GetNameStringByValue(static_cast<int64>(StalkerPawn->Intelligence)),
+		*StaticEnum<EStalkerIntelligence>()->GetNameStringByValue(static_cast<int64>(StalkerPawn->GetEffectiveIntelligence())),
 		Awareness, bCanSeePlayer ? TEXT("  SEES") : TEXT(""),
 		PlayerLightLevel, PlayerVisibility, bInPlayerBeam ? TEXT("  IN BEAM") : (bSeesPeekingPlayer ? TEXT("  SEES PEEK") : TEXT("")));
 	DrawDebugString(World, Eyes + FVector(0.0f, 0.0f, 40.0f), Text, nullptr, Color, 0.0f, true);

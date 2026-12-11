@@ -164,6 +164,11 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   w pokoju obok) i idzie sprawdzić (`bNoticesLightSpots`).
 - ✅ Poziomy inteligencji (test 2026-12-10): `Intelligence` — None (ręczne ustawienia) / Super Stupid /
   Stupid / Normal / Smart / Genius; preset ustawia wzrok, słuch, przeszukiwanie i kryjówki.
+- 🔨 Poziom trudności (C++ 2026-12-11, instrukcja `Docs/Difficulty_Setup.md`): wybór Easy / Normal / Hard
+  po „Nowa gra”, zapisany w zapisie gry; Easy = preset inteligencji stalkera o jeden w dół, Hard = o jeden
+  w górę (Genius zostaje Genius), Normal = jak ustawiony; None (ręczne wartości) bez zmian.
+- 🔨 Spawnowanie stalkera ze skryptu (C++ 2026-12-11): `Spawn Stalker` / `Spawn Stalker At` (wybrany BP
+  stalkera, punkt na podłodze, trasa, aktywny od razu); taki stalker nie jest zapisywany.
 - ✅ Wychylanie z kryjówki (test 2026-12-10, strojenie `Docs/Peek_Tuning.md`): przy wyglądaniu (LPM) szersze rozglądanie; patrząc w bok
   gracz się wychyla — kamera przesuwa się w tę stronę, drzwi z tej strony uchylają się bardziej. Ryzyko:
   stalker może zobaczyć twarz w szparze (im mocniej wychylony, tym łatwiej) → idzie sprawdzić tę kryjówkę,
@@ -183,7 +188,7 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   i obiektów (użycie, zamknięte), momenty questów (start, krok, koniec, porażka), akcja dialogu.
 - ✅ Śmierć / game over (test 2026-12-10): `UHorrorGameFlowLibrary::GameOver` — blokada, wyciemnienie,
   HUD „Game Over”, wczytanie najnowszego zapisu (także autosave), bez zapisu restart levelu.
-- 🔨 Menu główne, pauza, ustawienia (C++ 2026-12-10, instrukcja edytora `Docs/Menu_Setup.md`, czeka na test):
+- ✅ Menu główne, pauza, ustawienia (test 2026-12-11; instrukcje edytora `Docs/Menu_Setup.md`, `Docs/Settings_Widget_Fix.md`):
   model zapisu = autosave + „Kontynuuj” (bez ręcznego zapisu i listy slotów; „Nowa gra” kasuje stary zapis).
   Menu główne na osobnej mapie `Lvl_MainMenu` (ciemny pokój, kamera `MenuCamera`, filtr VHS) — `AHorrorMenuGameMode`
   / `AHorrorMenuPlayerController`; pauza pod Esc (`OpenPauseMenu` / `ClosePauseMenu` na kontrolerze); ustawienia

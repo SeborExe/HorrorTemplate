@@ -102,7 +102,7 @@ UHorrorGameFlowSubsystem* UHorrorGameFlowLibrary::GetGameFlow(const UObject* Wor
 
 // ---------------------------------------------------------------- menus
 
-bool UHorrorGameFlowLibrary::StartNewGame(const UObject* WorldContextObject)
+bool UHorrorGameFlowLibrary::StartNewGame(const UObject* WorldContextObject, EHorrorDifficulty Difficulty)
 {
 	const UHorrorProjectSettings* Project = UHorrorProjectSettings::Get();
 	USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(WorldContextObject);
@@ -123,6 +123,12 @@ bool UHorrorGameFlowLibrary::StartNewGame(const UObject* WorldContextObject)
 		SaveKit->StartNewGame(Project->GameSlot, Project->GameSlot, /*bDeleteExistingSlot*/ true);
 	}
 
+	// after StartNewGame (it clears the session metadata the difficulty is written into)
+	if (UHorrorDifficultySubsystem* DifficultySubsystem = UHorrorDifficultySubsystem::Get(WorldContextObject))
+	{
+		DifficultySubsystem->SetDifficulty(Difficulty);
+	}
+
 	UGameplayStatics::OpenLevelBySoftObjectPtr(WorldContextObject, Project->NewGameMap);
 	return true;
 }
@@ -137,6 +143,25 @@ bool UHorrorGameFlowLibrary::ContinueGame(const UObject* WorldContextObject)
 	}
 
 	return SaveKit->LoadGame(Newest.SlotName, ESaveKitLoadMode::OpenSavedMap);
+}
+
+bool UHorrorGameFlowLibrary::GetSavedGameDifficulty(const UObject* WorldContextObject, EHorrorDifficulty& Difficulty)
+{
+	Difficulty = EHorrorDifficulty::Normal;
+
+	const USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(WorldContextObject);
+	FSaveKitSlotInfo Newest;
+	if (!SaveKit || !SaveKit->GetNewestSlot(Newest, /*bIncludeAutosaves*/ true))
+	{
+		return false;
+	}
+
+	// saves from before difficulty existed: Normal
+	if (const FString* Text = Newest.Metadata.Find(UHorrorDifficultySubsystem::MetadataKey))
+	{
+		UHorrorDifficultySubsystem::ParseDifficulty(*Text, Difficulty);
+	}
+	return true;
 }
 
 bool UHorrorGameFlowLibrary::HasSavedGame(const UObject* WorldContextObject)

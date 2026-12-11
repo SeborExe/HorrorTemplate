@@ -3,10 +3,14 @@
 #include "StalkerCharacter.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "NavigationSystem.h"
 #include "HorrorCameraShakes.h"
 #include "StalkerAIController.h"
+#include "HorrorTemplate.h"
 
 #define LOCTEXT_NAMESPACE "StalkerCharacter"
 
@@ -100,10 +104,86 @@ AStalkerCharacter::AStalkerCharacter()
 
 void AStalkerCharacter::BeginPlay()
 {
-	// the preset wins over values changed by hand while it was picked
+	// the preset (shifted by the difficulty) wins over values changed by hand while it was picked
 	ApplyIntelligencePreset();
 
+	if (UHorrorDifficultySubsystem* DifficultySubsystem = UHorrorDifficultySubsystem::Get(this))
+	{
+		DifficultySubsystem->OnDifficultyChanged.AddUniqueDynamic(this, &AStalkerCharacter::HandleDifficultyChanged);
+	}
+
 	Super::BeginPlay();
+}
+
+void AStalkerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UHorrorDifficultySubsystem* DifficultySubsystem = UHorrorDifficultySubsystem::Get(this))
+	{
+		DifficultySubsystem->OnDifficultyChanged.RemoveDynamic(this, &AStalkerCharacter::HandleDifficultyChanged);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AStalkerCharacter::HandleDifficultyChanged(EHorrorDifficulty NewDifficulty)
+{
+	ApplyIntelligencePreset();
+}
+
+// ---------- spawning
+
+AStalkerCharacter* AStalkerCharacter::SpawnStalker(const UObject* WorldContextObject, TSubclassOf<AStalkerCharacter> StalkerClass,
+	FVector Location, FRotator Rotation, AStalkerRoute* Route, bool bStartActive)
+{
+	UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull) : nullptr;
+	if (!World || !StalkerClass)
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Spawn Stalker: no world or no Stalker Class."));
+		return nullptr;
+	}
+
+	// Location is a floor point: on the NavMesh if one is close, then the capsule's centre above it
+	FVector Floor = Location;
+	if (UNavigationSystemV1* NavSystem = UNavigationSystemV1::GetCurrent(World))
+	{
+		FNavLocation NavLocation;
+		if (NavSystem->ProjectPointToNavigation(Location, NavLocation, FVector(100.0f, 100.0f, 250.0f)))
+		{
+			Floor = NavLocation.Location;
+		}
+	}
+
+	const AStalkerCharacter* Defaults = StalkerClass->GetDefaultObject<AStalkerCharacter>();
+	const UCapsuleComponent* DefaultCapsule = Defaults ? Defaults->GetCapsuleComponent() : nullptr;
+	const float HalfHeight = DefaultCapsule ? DefaultCapsule->GetScaledCapsuleHalfHeight() : 88.0f;
+
+	const FTransform SpawnTransform(FRotator(0.0f, Rotation.Yaw, 0.0f), Floor + FVector(0.0f, 0.0f, HalfHeight + 2.0f));
+
+	// deferred: the route and start state must be set before the controller possesses it (OnPossess reads them)
+	AStalkerCharacter* Stalker = World->SpawnActorDeferred<AStalkerCharacter>(StalkerClass, SpawnTransform, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	if (!Stalker)
+	{
+		return nullptr;
+	}
+
+	Stalker->StartRoute = Route;
+	Stalker->bStartActive = bStartActive;
+	Stalker->FinishSpawning(SpawnTransform);
+
+	return Stalker;
+}
+
+AStalkerCharacter* AStalkerCharacter::SpawnStalkerAt(const UObject* WorldContextObject, TSubclassOf<AStalkerCharacter> StalkerClass,
+	AActor* SpawnPoint, AStalkerRoute* Route, bool bStartActive)
+{
+	if (!SpawnPoint)
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Spawn Stalker At: no Spawn Point."));
+		return nullptr;
+	}
+
+	return SpawnStalker(WorldContextObject, StalkerClass, SpawnPoint->GetActorLocation(), SpawnPoint->GetActorRotation(), Route, bStartActive);
 }
 
 #if WITH_EDITOR
@@ -125,14 +205,41 @@ void AStalkerCharacter::SetIntelligence(EStalkerIntelligence NewIntelligence)
 	ApplyIntelligencePreset();
 }
 
+EStalkerIntelligence AStalkerCharacter::GetIntelligenceForDifficulty(EStalkerIntelligence BaseIntelligence, EHorrorDifficulty Difficulty)
+{
+	if (BaseIntelligence == EStalkerIntelligence::None)
+	{
+		return BaseIntelligence;
+	}
+
+	const int32 Shift = Difficulty == EHorrorDifficulty::Easy ? -1 : (Difficulty == EHorrorDifficulty::Hard ? 1 : 0);
+	const int32 Value = FMath::Clamp(static_cast<int32>(BaseIntelligence) + Shift,
+		static_cast<int32>(EStalkerIntelligence::SuperStupid), static_cast<int32>(EStalkerIntelligence::Genius));
+	return static_cast<EStalkerIntelligence>(Value);
+}
+
+EStalkerIntelligence AStalkerCharacter::GetEffectiveIntelligence() const
+{
+	if (!bAffectedByDifficulty)
+	{
+		return Intelligence;
+	}
+
+	// outside a game (editor Details panel) there is no subsystem: Normal
+	const UHorrorDifficultySubsystem* DifficultySubsystem = UHorrorDifficultySubsystem::Get(this);
+	const EHorrorDifficulty Difficulty = DifficultySubsystem ? DifficultySubsystem->GetDifficulty() : EHorrorDifficulty::Normal;
+	return GetIntelligenceForDifficulty(Intelligence, Difficulty);
+}
+
 void AStalkerCharacter::ApplyIntelligencePreset()
 {
-	if (Intelligence == EStalkerIntelligence::None)
+	const EStalkerIntelligence Effective = GetEffectiveIntelligence();
+	if (Effective == EStalkerIntelligence::None)
 	{
 		return;
 	}
 
-	const int32 Index = static_cast<int32>(Intelligence) - 1;
+	const int32 Index = static_cast<int32>(Effective) - 1;
 	if (Index < 0 || Index >= static_cast<int32>(UE_ARRAY_COUNT(StalkerCharacterPrivate::IntelligencePresets)))
 	{
 		return;

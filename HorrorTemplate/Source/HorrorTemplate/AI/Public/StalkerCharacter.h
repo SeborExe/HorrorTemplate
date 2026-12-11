@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "StalkerTypes.h"
+#include "HorrorDifficulty.h"
 #include "StalkerCharacter.generated.h"
 
 class ADoorActor;
@@ -42,6 +43,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FStalkerSpotCheckedSignature, AHidi
  *  Catch: within CatchRange (or found in a hiding spot): the player's view snaps to its face, jumpscare
  *  sound + shake + fear, then Game Over (UHorrorGameFlowLibrary) reloads the newest save.
  *
+ *  Difficulty (UHorrorDifficultySubsystem): Easy = the Intelligence preset one level lower, Hard = one higher
+ *  (clamped to Super Stupid .. Genius); None (hand-set values) and bAffectedByDifficulty off are not changed.
+ *  Spawning from a script: SpawnStalker / SpawnStalkerAt with a Blueprint subclass.
+ *
  *  Needs a NavMeshBoundsVolume over the level. Debug: console "Horror.Stalker.Debug 1".
  */
 UCLASS(Blueprintable)
@@ -52,6 +57,23 @@ class HORRORTEMPLATE_API AStalkerCharacter : public ACharacter
 public:
 
 	AStalkerCharacter();
+
+	// ---------- spawning
+
+	/**
+	 *  Spawns a stalker of StalkerClass (e.g. your BP_Stalker) standing on the floor at Location (snapped to the
+	 *  NavMesh when one is near; pass a point on the floor). Route: walked from the start (empty = it stands).
+	 *  bStartActive off = Dormant until Activate / a command. Returns null when it could not spawn.
+	 *  Not saved by SaveKit: spawn it again from the script after a load if needed
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Stalker", meta = (WorldContext = "WorldContextObject", DeterminesOutputType = "StalkerClass"))
+	static AStalkerCharacter* SpawnStalker(const UObject* WorldContextObject, TSubclassOf<AStalkerCharacter> StalkerClass,
+		FVector Location, FRotator Rotation, AStalkerRoute* Route = nullptr, bool bStartActive = true);
+
+	/** Spawn Stalker at an actor's location and yaw (e.g. a Target Point placed on the floor) */
+	UFUNCTION(BlueprintCallable, Category = "Stalker", meta = (WorldContext = "WorldContextObject", DeterminesOutputType = "StalkerClass"))
+	static AStalkerCharacter* SpawnStalkerAt(const UObject* WorldContextObject, TSubclassOf<AStalkerCharacter> StalkerClass,
+		AActor* SpawnPoint, AStalkerRoute* Route = nullptr, bool bStartActive = true);
 
 	// ---------- script commands
 
@@ -114,14 +136,26 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Stalker")
 	AStalkerAIController* GetStalkerController() const;
 
-	/** Switches the intelligence preset now (a script can make it smarter mid-game). None keeps the current values */
+	/**
+	 *  Switches the intelligence preset now (a script can make it smarter mid-game). None keeps the current
+	 *  values. The difficulty still shifts it (see Get Effective Intelligence)
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Stalker")
 	void SetIntelligence(EStalkerIntelligence NewIntelligence);
 
+	/** The intelligence as set (Normal difficulty) */
 	UFUNCTION(BlueprintPure, Category = "Stalker")
 	EStalkerIntelligence GetIntelligence() const { return Intelligence; }
 
-	/** Writes the preset's values into the settings (nothing for None) */
+	/** The intelligence in use: Intelligence shifted by the difficulty (Easy -1, Hard +1, clamped); None stays None */
+	UFUNCTION(BlueprintPure, Category = "Stalker")
+	EStalkerIntelligence GetEffectiveIntelligence() const;
+
+	/** Intelligence shifted by a difficulty: Easy -1, Hard +1, clamped to Super Stupid .. Genius; None stays None */
+	UFUNCTION(BlueprintPure, Category = "Stalker")
+	static EStalkerIntelligence GetIntelligenceForDifficulty(EStalkerIntelligence BaseIntelligence, EHorrorDifficulty Difficulty);
+
+	/** Writes the effective preset's values into the settings (nothing for None) */
 	void ApplyIntelligencePreset();
 
 	// ---------- events
@@ -163,6 +197,13 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stalker|Intelligence")
 	EStalkerIntelligence Intelligence = EStalkerIntelligence::None;
+
+	/**
+	 *  The game's difficulty shifts the preset: Easy = one level lower, Hard = one higher (Normal = as set).
+	 *  Off = always as set (e.g. a scripted scene that must play the same). No effect with None
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Intelligence")
+	bool bAffectedByDifficulty = true;
 
 	// ---------- start
 
@@ -385,6 +426,11 @@ public:
 protected:
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** The difficulty changed (New Game, a loaded save): the preset is applied again */
+	UFUNCTION()
+	void HandleDifficultyChanged(EHorrorDifficulty NewDifficulty);
 
 #if WITH_EDITOR
 	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;

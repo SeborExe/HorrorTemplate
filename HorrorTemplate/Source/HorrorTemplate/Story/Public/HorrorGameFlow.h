@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "HorrorDifficulty.h"
 #include "HorrorGameFlow.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FHorrorGameOverSignature);
@@ -69,11 +70,15 @@ public:
 	static UHorrorGameFlowSubsystem* GetGameFlow(const UObject* WorldContextObject);
 
 	/**
-	 *  New Game: deletes every save (one playthrough), starts a SaveKit session in the Game Slot and opens the
-	 *  New Game Map. Returns false when no New Game Map is set
+	 *  New Game: deletes every save (one playthrough), starts a SaveKit session in the Game Slot with the chosen
+	 *  difficulty (kept in the save) and opens the New Game Map. Returns false when no New Game Map is set
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Game Flow|Menu", meta = (WorldContext = "WorldContextObject"))
-	static bool StartNewGame(const UObject* WorldContextObject);
+	static bool StartNewGame(const UObject* WorldContextObject, EHorrorDifficulty Difficulty = EHorrorDifficulty::Normal);
+
+	/** The difficulty of the newest save (for a "Continue - Hard" label). False when there is no save */
+	UFUNCTION(BlueprintCallable, Category = "Game Flow|Menu", meta = (WorldContext = "WorldContextObject"))
+	static bool GetSavedGameDifficulty(const UObject* WorldContextObject, EHorrorDifficulty& Difficulty);
 
 	/** Continue: loads the newest save (autosaves included). Returns false when there is none */
 	UFUNCTION(BlueprintCallable, Category = "Game Flow|Menu", meta = (WorldContext = "WorldContextObject"))

@@ -673,7 +673,17 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   hearing (range, wall scale), search (radius, times, spot check chances) and hiding-spot (WitnessTime, find
   chances) settings in `BeginPlay` and in `PostEditChangeProperty` when picked (Details show the values);
   Normal = the C++ defaults; None changes nothing. `SetIntelligence` (BP, applies now), `GetIntelligence`.
-  Movement / catch / sound settings are never part of a preset. Debug text shows `[Intelligence]`.
+  Movement / catch / sound settings are never part of a preset. Debug text shows the effective intelligence.
+  Difficulty (Dec 11 2026): the presets are applied from `GetEffectiveIntelligence()` =
+  `GetIntelligenceForDifficulty(Intelligence, difficulty)` (static BP pure: Easy -1, Hard +1, clamped
+  SuperStupid..Genius, None stays None) unless `bAffectedByDifficulty` is off; outside a game (Details panel)
+  the difficulty is Normal. BeginPlay binds `UHorrorDifficultySubsystem::OnDifficultyChanged` →
+  `HandleDifficultyChanged` → re-apply (unbound in EndPlay). Spawning: static BP `SpawnStalker(ctx,
+  StalkerClass, Location (floor point, projected to NavMesh with extent 100/100/250), Rotation (yaw only), Route,
+  bStartActive)` / `SpawnStalkerAt(ctx, StalkerClass, SpawnPoint, Route, bStartActive)` (DeterminesOutputType):
+  `SpawnActorDeferred` (AdjustIfPossibleButAlwaysSpawn) at floor + CDO capsule half height + 2, sets
+  `StartRoute` / `bStartActive` before `FinishSpawning` (the controller's OnPossess reads them). Spawned stalkers
+  are not saved.
 - `AStalkerAIController` (`AAIController`) — C++ state machine (`EStalkerState`: Dormant, Idle, Patrol,
   ScriptedMove, Investigate, Chase, Search, CheckHidingSpot, Catching, Leaving), no StateTree / perception
   component. Moves with `MoveToLocation(..., bProjectDestinationToNavigation, bCanStrafe false)` /
@@ -858,7 +868,26 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `OpenLevelBySoftObjectPtr(NewGameMap)`; false without a map), `ContinueGame` (`GetNewestSlot(autosaves too)` +
   `LoadGame(OpenSavedMap)`), `HasSavedGame` (pure, `HasAnySave`), `ReturnToMainMenu` (unpause, `EndSession`,
   open MainMenuMap - progress since the last autosave is lost), `QuitGame` (`UKismetSystemLibrary::QuitGame`).
-  No manual save / slot list: the save model is autosave + Continue.
+  No manual save / slot list: the save model is autosave + Continue. `StartNewGame(ctx, Difficulty = Normal)`
+  sets the difficulty after SaveKit's StartNewGame (which clears the session metadata);
+  `GetSavedGameDifficulty(ctx, out Difficulty)` reads it from the newest slot's `Metadata`.
+- `HorrorDifficulty.h` (Dec 11 2026) — `EHorrorDifficulty` Easy / Normal / Hard. `UHorrorDifficultySubsystem`
+  (Game Instance; `Get(ctx)`; Initialize: `InitializeDependency<USaveKitSubsystem>`): `GetDifficulty`,
+  `SetDifficulty` (writes the SaveKit session metadata key `Difficulty` = enum name when a session is active,
+  broadcasts `OnDifficultyChanged` when changed), `GetDifficultyDisplayName`, `ParseDifficulty`, `MetadataKey`.
+  SaveKit `OnBeforeSave` → writes the metadata again (sessions started without New Game); `OnSlotDataLoaded`
+  (before the saved map opens) → reads it (missing = Normal). Editor spec `Docs/Difficulty_Setup.md`
+  (`WBP_Difficulty`, menu / pause wiring). Editor setup done Dec 11 2026 (compiled + saved, not tested in PIE yet):
+  `/Game/UI/Menu/WBP_Difficulty` (`HorrorMenuWidget`, Confirm style; Easy / Normal / Hard + grey descriptions, Back;
+  `Open` shows it and focuses Normal; dispatchers `Chosen(Difficulty)` and `Cancelled`; Back button / Event Back → Cancelled).
+  **`Chosen`'s parameter is a Byte (0 Easy, 1 Normal, 2 Hard)** - the MCP tools can't create enum-typed parameters;
+  `WBP_MainMenu` converts it with Byte to Enum EHorrorDifficulty. `WBP_MenuButton.SetLabel(NewLabel)`.
+  `WBP_MainMenu`: `DifficultyPanel` (Collapsed, ZOrder 15), function `ShowDifficulty` (hide MenuBox, Open); New Game
+  (no save) / Confirmed → ShowDifficulty; Chosen → Start New Game(Difficulty); Cancelled → MenuBox + focus New Game;
+  Construct sets the Continue label "Continue (<difficulty>)" when Get Saved Game Difficulty is true.
+  `WBP_Pause`: `DifficultyText` under the title (16 pt grey), `UpdateDifficultyText` called from Construct (runs on
+  every open - the widget is re-added to the screen). `BP_Stalker` and the stalker in `Lvl_StalkerTest` were switched
+  from Intelligence None to **Normal** (Dec 11 2026, user's decision), so the difficulty now affects them.
 - `HorrorSettings.h` (Dec 10 2026) — the player's options. `FHorrorSettingsData` (BP struct): MouseSensitivity
   1 (0.1..3), bInvertY, bToggleCrouch, FieldOfView 90 (60..120), CameraShake 1, bHeadBob true, Master / Music /
   Effects / VoiceVolume 1, bSubtitles true, SubtitleScale 1 (0.5..2), Brightness 1 (0.5..1.5), VhsStrength 1.
