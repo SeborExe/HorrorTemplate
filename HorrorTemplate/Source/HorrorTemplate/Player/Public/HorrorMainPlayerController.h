@@ -12,6 +12,8 @@ class UInputMappingContext;
 class UInventoryComponent;
 class UJournalComponent;
 class UMonologueComponent;
+class UHorrorConversationComponent;
+class UUserWidget;
 class UQuestManagerComponent;
 class UForcedLookComponent;
 class USceneControlComponent;
@@ -78,6 +80,13 @@ protected:
 	/** The player character's monologue / subtitles. Remembers once-lines (saved) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Monologue", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UMonologueComponent> Monologue;
+
+	/** Conversations (dialogues with choices) of the player */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Conversation", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UHorrorConversationComponent> Conversation;
+
+	/** A UI that holds the input (the dialogue): it gets the focus back when the pause menu closes */
+	TWeakObjectPtr<UUserWidget> ModalWidget;
 
 	/**
 	 *  Start a SaveKit session in DefaultSaveSlot on BeginPlay when none is active, e.g. when the level
@@ -157,6 +166,15 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Monologue")
 	UMonologueComponent* GetMonologue() const { return Monologue; }
+
+	UFUNCTION(BlueprintPure, Category="Conversation")
+	UHorrorConversationComponent* GetConversation() const { return Conversation; }
+
+	/**
+	 *  A widget that holds the input with UI-only mode (the dialogue). Closing the pause menu focuses it again
+	 *  instead of going back to the game. Null = none
+	 */
+	void SetModalWidget(UUserWidget* InWidget);
 
 	// IDialogueStateProvider
 	virtual void GetDialogueTags_Implementation(FGameplayTagContainer& OutTags) const override;

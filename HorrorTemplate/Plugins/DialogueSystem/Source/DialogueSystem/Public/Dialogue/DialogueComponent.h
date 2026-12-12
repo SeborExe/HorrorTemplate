@@ -10,6 +10,7 @@
 
 class UDialogueAsset;
 class APlayerController;
+class USoundBase;
 
 // To, co UI dostaje do wyswietlenia dla jednej opcji
 USTRUCT(BlueprintType)
@@ -43,6 +44,32 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue", meta = (Categories = "Dialog"))
 	TObjectPtr<UDialogueAsset> Dialogue;
+
+	// --- prezentacja (czyta ja widok / gra, logika dialogu jej nie uzywa)
+
+	// Imie rozmowcy pokazywane, gdy kwestia nie ma wlasnego SpeakerName
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Presentation")
+	FText SpeakerName;
+
+	// Krotki dzwiek "belkotu" odtwarzany co kilka liter, gdy kwestia nie ma nagranego glosu (pusty = cisza)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Presentation")
+	TObjectPtr<USoundBase> BabbleSound;
+
+	// Losowa wysokosc belkotu (min, max) - nizsza = grubszy glos
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Presentation")
+	FVector2D BabblePitchRange = FVector2D(0.9, 1.1);
+
+	// true = kamera gracza patrzy na rozmowce (osoba obok). false = rozmowa bez twarzy (telefon, radio)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Presentation")
+	bool bFaceSpeaker = true;
+
+	// Socket siatki szkieletowej, na ktory patrzy kamera i skad leci glos (brak = oczy / srodek aktora)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Presentation")
+	FName LookAtSocket = TEXT("head");
+
+	// Imie do pokazania dla kwestii: jej SpeakerName, a gdy puste - SpeakerName komponentu
+	UFUNCTION(BlueprintPure, Category = "Dialogue")
+	FText GetSpeakerNameFor(const FDialogueNode& Node) const;
 	
 	// Rozpoczyna rozmowe. Zwykle wolane przez UDialogueFunctionLibrary::BeginDialogue,
 	// ktore dodatkowo pokazuje widget. PlayerController moze byc null.

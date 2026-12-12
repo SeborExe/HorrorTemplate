@@ -207,6 +207,9 @@ void UHorrorThreatMusicSubsystem::StartLoop(TObjectPtr<UAudioComponent>& Compone
 		{
 			return;
 		}
+
+		// CreateSound2D makes a UI sound (plays on in the pause menu): the music pauses with the game
+		Component->bIsUISound = false;
 	}
 
 	// another stalker's own chase music

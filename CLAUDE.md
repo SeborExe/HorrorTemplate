@@ -72,7 +72,8 @@ The game module also depends publicly on the project plugins `QuestSystem`,
 `Dialogue/` subfolder (`#include "Dialogue/DialogueAction.h"`). Private dependency on
 `EngineCameras` (engine plugin, enabled by default) for the camera shake patterns
 (`#include "Shakes/PerlinNoiseCameraShakePattern.h"`), `PhysicsCore` (footstep surfaces) and
-`NavigationSystem` (the stalker's NavMesh queries, `#include "NavigationSystem.h"`).
+`NavigationSystem` (the stalker's NavMesh queries, `#include "NavigationSystem.h"`) and `CommonUI`
+(`UHorrorDialogueWidget` derives from the DialogueSystem's `UCommonActivatableWidget`).
 Public dependency on `DeveloperSettings` (`UHorrorProjectSettings` in the public `HorrorSettings.h`).
 
 ## Hard rules
@@ -339,9 +340,22 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   once, `FlushPressedKeys`, `AddToPlayerScreen`, `SetPause(true)`, UI-only input focused on it, cursor on;
   remembers whether the cursor was on before), `ClosePauseMenu` (RemoveFromParent, unpause, GameOnly - or
   GameAndUI + cursor when the cursor was on before), `TogglePauseMenu`, `IsPauseMenuOpen` (IsInViewport),
-  `GetPauseMenu`. `BeginPlay` (local) sets `FInputModeGameOnly` + hides the cursor: the input mode lives on the
+  `GetPauseMenu`. Default subobject `Conversation` (`UHorrorConversationComponent`, `GetConversation()`);
+  `SetModalWidget(UUserWidget*)` - `ClosePauseMenu` gives a modal widget still in the viewport the UI-only
+  focus + cursor back instead of game input (the dialogue). `BeginPlay` (local) sets `FInputModeGameOnly` + hides the cursor: the input mode lives on the
   game viewport and survives `OpenLevel`, so after the main menu (UI-only, focus on the gone menu widget) the
   game had no keys and no mouse look (fix Dec 10 2026).
+- `UHorrorConversationComponent` (Dec 12 2026; on the controller as `Conversation`) — `StartConversation(Speaker
+  UDialogueComponent*, WidgetClass = project's DialogueWidgetClass)`: false if talking / game over / no class /
+  no start node; cancels inspect / reading (up to 2 × CancelInspect), closes the journal, `StopMonologue`,
+  `FlushPressedKeys`, `UDialogueFunctionLibrary::BeginDialogue` (no stack: viewport; the plugin widget sets
+  UI-only input, cursor, ignore move / look), binds the speaker's `OnDialogueEnded`, blocks interaction
+  (`SetInteractionBlocked(true)`, undone at the end), `SetModalWidget`, tick on, `OnConversationStarted`.
+  Tick: no speaker → finish; game over → `EndConversation`; `bFaceSpeaker` → control rotation `RInterpTo`
+  (`TurnSpeed` 5) to the look point (skeletal mesh socket `LookAtSocket`, else `GetActorEyesViewPoint`) +
+  cursor offset (-1..1 of the viewport) × `LookAroundYaw` 8 / `LookAroundPitch` 5. `EndConversation`,
+  `IsInConversation`, `GetSpeaker`, `GetDialogueWidget`, static `Get(ctx)`, `StartConversationWith(ctx,
+  Speaker)`, `IsPlayerInConversation(ctx)`, `OnConversationEnded`.
 - `USceneControlComponent` (on the controller; `GetSceneControl(WorldContext)` finds it or
   adds one) — `LockControls(bMovement, bLook, bInteraction)` / `UnlockControls` (engine
   stacked ignore-input counters, each taken once; interaction via the pawn's
@@ -712,7 +726,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   (first chaser's `ChaseMusic` or the settings' `ChaseMusic`), kept `ChaseLingerTime` after the last chaser
   stops, then fades; any Catching → both fade in 0.3 s; `ChaseSting` (2D, not UI sound) on NotifyChaseStarted
   unless the chase music already plays. Loops: `CreateSound2D` (no auto destroy, kept) + FadeIn / FadeOut(t, 0)
-  (stops). `SetThreatMusicEnabled` (BP), `IsChaseMusicPlaying`, `IsTensionMusicPlaying`. Settings in
+  (stops; `bIsUISound` set false after CreateSound2D - it makes UI sounds that ignore the pause).
+  `SetThreatMusicEnabled` (BP), `IsChaseMusicPlaying`, `IsTensionMusicPlaying`. Settings in
   `UHorrorProjectSettings` category Threat Music: TensionMusic, ChaseMusic, ChaseSting (soft, loaded on use),
   TensionRange 2000, TensionFadeIn 2 / Out 3, ChaseFadeIn 0.3, ChaseLingerTime 4, ChaseFadeOut 3. Editor spec
   `Docs/Stalker_Audio_Setup.md` (ATT_Stalker with occlusion, asset roles, loops, classes).
@@ -903,6 +918,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   No manual save / slot list: the save model is autosave + Continue. `StartNewGame(ctx, Difficulty = Normal)`
   sets the difficulty after SaveKit's StartNewGame (which clears the session metadata);
   `GetSavedGameDifficulty(ctx, out Difficulty)` reads it from the newest slot's `Metadata`.
+- `UHorrorProjectSettings` category Dialogue (Dec 12 2026): `DialogueWidgetClass` (TSoftClassPtr<UHorrorDialogueWidget>).
 - `HorrorDifficulty.h` (Dec 11 2026) — `EHorrorDifficulty` Easy / Normal / Hard. `UHorrorDifficultySubsystem`
   (Game Instance; `Get(ctx)`; Initialize: `InitializeDependency<USaveKitSubsystem>`): `GetDifficulty`,
   `SetDifficulty` (writes the SaveKit session metadata key `Difficulty` = enum name when a session is active,
@@ -964,6 +980,45 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   Duration)` / `HideSubtitle` (`UMonologueComponent`) → BP `Subtitle` / `Hide Subtitle`.
   `ApplySettings(FHorrorSettingsData)` (`UHorrorSettingsSubsystem`) → BP `Settings Changed (Settings)`
   (subtitle size). The current state is pushed on setup.
+- `HorrorDialogueWidget.h` (Dec 12 2026) — `UHorrorDialogueWidget` (Abstract, parent of `WBP_Dialogue`, derives
+  `UDialogueMainWidget`; focusable). `NativeShowNode`: stops the voice, hides answers, speaker name via
+  `GetSpeakerNameFor`, voiced lines (`Node.Voice`, not looping) play `SpawnSoundAttached` at the speaker's
+  `LookAtSocket` (else root; `bFaceSpeaker` off / no owner → CreateSound2D with `bIsUISound = false`) and type at
+  `Len / (duration × VoicedTypingShare 0.85)` letters/s, else `CharactersPerSecond` 40 with `BabbleSound` (2D, not
+  UI, pitch in `BabblePitchRange`, × `BabbleVolume` 0.6) every `BabbleEveryLetters` 2 alphanumerics.
+  `NativeTick` (skipped while `IsGamePaused`): typing → `FinishTyping` (Choice with options → `ShowOptions`
+  (first selectable highlighted, timer = `ChoiceTimeLimit`), else Line Finished(true)); answer timer → at 0 the
+  visible option whose OptionIndex == `TimeoutOption` if selectable, else `EndDialogue`; voiced Continue lines
+  auto-advance `AutoAdvanceDelay` 0.6 s after the voice stops (`bAutoAdvanceVoicedLines`). Keys
+  (`NativeOnKeyDown`): Esc / pad Start → controller `OpenPauseMenu`; Space / Enter / E / pad A (not repeats) →
+  `AdvanceOrSkip` (typing → finish; answers → select highlighted; else stop voice + `RequestContinue`); Up / W /
+  DPad / stick ↑↓ → `MoveHighlight` (wraps, skips locked); 1-9 / NumPad 1-9 → `SelectVisibleOption` (while
+  typing: finishes it). Left click with no answers shown → `AdvanceOrSkip`. Optional `BindWidgetOptional`
+  `SpeakerText`, `LineText`. BP events Line Started / Line Text Updated / Line Finished / Show Options / Hide
+  Options / Option Highlighted / Choice Timer Updated; callable `AdvanceOrSkip`, `SelectVisibleOption`,
+  `HighlightVisibleOption`, `IsTyping`, `AreOptionsShown`. Editor spec `Docs/Dialogue_Setup.md`
+  (`WBP_Dialogue`, `WBP_DialogueOption`, `DLG_Test`, `BP_TestTalker`). Editor setup done Dec 12 2026 (compiled +
+  saved, not tested in PIE yet):
+  - `/Game/UI/Dialogue/WBP_DialogueOption`: non-focusable transparent Button `OptionButton` → `OptionText`
+    (DroidSansMono 22, colour (1, 0.97, 0.9)). Vars `VisibleIndex`, `Dialogue`, `Option`, `Label`.
+    `Setup(InDialogue, InOption, InVisibleIndex)`: Label = "N. text", button disabled when locked.
+    `SetHighlighted(bHighlight)` tints the whole widget (normal 0.9 / highlighted 1 + "> " / locked 0.5 grey at
+    alpha 0.5). Clicked / Hovered → Select / Highlight Visible Option.
+  - `/Game/UI/Dialogue/WBP_Dialogue` (parent HorrorDialogueWidget): `RootCanvas` (Visible) → `BottomPanel` (Border,
+    anchors y 0.72..1, black 55 %, padding 40 / 24) → `DialogueBox`: `SpeakerText` 18 (#E8C872), `LineText` 24
+    (auto wrap), `ChoiceTimer` (4 px, Collapsed), `BottomRow` [`OptionsBox`, Spacer (fill), `ContinueHint` ▼
+    (Roboto 16 grey)]. `OptionWidgets` array; events per the spec. No blink animation yet.
+  - Project Settings → Horror Template → Dialogue Widget Class = `WBP_Dialogue`.
+  - `/Game/Dialogue/DLG_Test`: graph built by pasting generated node text into the asset editor (the compiled
+    `Nodes` are VisibleAnywhere, MCP can't write them; generic graph tools only take Blueprints). Node ids came out
+    `Node_1..8`.
+  - `/Game/Blueprints/Test/BP_TestTalker`: parent **`AInteractiveObject`** (MCP can't add an interface to a BP), so
+    the prompt is `InteractionText` "Talk", the outline comes from the base class, and the `Interacted` event goes
+    Cast To HorrorMainPlayerController → Get Conversation → Start Conversation (Dialogue, no widget class).
+    Components: `Capsule` (root, 34 / 88, BlockAllDynamic), `Mesh` (`SKM_Manny_Simple`, single node `MM_Idle`
+    looping, z -88 / yaw -90, no collision), `Dialogue` (`DLG_Test`, "Stranger", `head`, no babble sound - none in
+    the project). Placed in `Lvl_StalkerTest` as `TestTalker` at (400, 800, 90) facing the PlayerStart; the
+    stalker stays active (its route is in rooms B / C).
 - `HorrorMenus.h` (Dec 10 2026) — `UHorrorMenuWidget` (abstract; `SetIsFocusable(true)` in the constructor;
   `NativeOnKeyDown` Escape / `Gamepad_FaceButton_Right` / `Gamepad_Special_Right` → BlueprintNativeEvent
   `Back`, Handled - nested menus handle their own Back first because key events bubble up from the focus),
@@ -1173,6 +1228,13 @@ code; the game depends on them (all three are linked in `Build.cs`).
   `UDialogueFunctionLibrary::BeginDialogue`. Tag conditions read an
   `IDialogueStateProvider` found on PlayerState → Controller → Pawn and their
   components — in this game that is `AHorrorMainPlayerController`.
+  Changed for this game (Dec 12 2026; plugin files are CRLF): `FDialogueNode` + `Voice` (USoundBase),
+  `ChoiceTimeLimit`, `TimeoutOption` (compiled index, INDEX_NONE = end); graph Line node `Voice`,
+  `ChoiceTimeLimit`; Option node `bTimeoutChoice` ("On Timeout", first one wins; the compiler and the
+  asset→graph import copy them). `UDialogueComponent` presentation fields `SpeakerName`, `BabbleSound`,
+  `BabblePitchRange`, `bFaceSpeaker`, `LookAtSocket` ("head"), `GetSpeakerNameFor(Node)`.
+  `UDialogueMainWidget`: `virtual NativeShowNode` (default → BP_ShowNode; SetDialogue / HandleNodeEntered call
+  it), `GetDialogueComponent()`. In-game view: `UHorrorDialogueWidget`; start: `UHorrorConversationComponent`.
 - **SaveKit** (`SaveKit` runtime, MK Studios) — save slots, async save/load, autosave,
   thumbnails, level / World Partition state, respawn of runtime actors.
   `USaveKitSubsystem` (session, `SaveGame`, autosave, load, slots, events such as

@@ -10,6 +10,7 @@
 
 class UDialogueAction;
 class UEdGraph;
+class USoundBase;
 
 UENUM(BlueprintType)
 enum class EDialogueFlow : uint8
@@ -103,9 +104,22 @@ struct FDialogueNode
  
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Node", meta = (MultiLine = true))
 	FText Text;
+
+	// Nagrany glos kwestii (opcjonalny). Jest = widok moze dopasowac tempo tekstu do nagrania
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Node")
+	TObjectPtr<USoundBase> Voice;
  
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flow")
 	EDialogueFlow Flow = EDialogueFlow::Continue;
+
+	// Choice: sekundy na wybor (0 = bez limitu). Po czasie wybierana jest TimeoutOption
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flow", meta = (EditCondition = "Flow == EDialogueFlow::Choice", EditConditionHides, ClampMin = 0))
+	float ChoiceTimeLimit = 0.f;
+
+	// Choice: indeks w Options wybierany po uplywie ChoiceTimeLimit (z grafu: opcja z "On Timeout").
+	// INDEX_NONE = koniec rozmowy (milczenie)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flow", meta = (EditCondition = "Flow == EDialogueFlow::Choice", EditConditionHides))
+	int32 TimeoutOption = INDEX_NONE;
  
 	// Kandydaci po Continue, w kolejnosci priorytetu. Wybierany jest pierwszy dostepny.
 	// Pusta lista / zaden dostepny = dialog sie konczy

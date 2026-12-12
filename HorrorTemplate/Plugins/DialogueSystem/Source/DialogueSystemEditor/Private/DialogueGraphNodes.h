@@ -8,6 +8,7 @@
 class SGraphNode;
 class UDialogueAction;
 class UDialogueGraphNode_Line;
+class USoundBase;
 
 struct FDialogueGraphPins
 {
@@ -121,6 +122,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Line", meta = (MultiLine = true))
 	FText Text;
 
+	/** Nagrany glos kwestii (opcjonalny). */
+	UPROPERTY(EditAnywhere, Category = "Line")
+	TObjectPtr<USoundBase> Voice;
+
+	/** Gdy kwestia prowadzi do opcji: sekundy na wybor (0 = bez limitu). Po czasie: opcja z "On Timeout", brak = koniec rozmowy. */
+	UPROPERTY(EditAnywhere, Category = "Line", meta = (ClampMin = 0, Units = "s"))
+	float ChoiceTimeLimit = 0.f;
+
 	/** Nadawane automatycznie. Mozesz wpisac czytelna nazwe (np. do debugowania / zapisu stanu). */
 	UPROPERTY(EditAnywhere, Category = "Line", AdvancedDisplay, meta = (DisplayName = "Node Id"))
 	FName DialogueNodeId;
@@ -178,6 +187,10 @@ public:
 	/** Niespelnione Requirements: true = pokaz jako zablokowana, false = ukryj. */
 	UPROPERTY(EditAnywhere, Category = "Option|Conditions")
 	bool bShowWhenLocked = false;
+
+	/** Wybierana sama, gdy minie czas na wybor kwestii nad nia (Choice Time Limit), np. "[milczenie]". Jedna na kwestie. */
+	UPROPERTY(EditAnywhere, Category = "Option", meta = (DisplayName = "On Timeout"))
+	bool bTimeoutChoice = false;
 
 	/** Wykonywane po wybraniu opcji, w kolejnosci z listy, przed przejsciem dalej. */
 	UPROPERTY(EditAnywhere, Instanced, Category = "Option|Actions")

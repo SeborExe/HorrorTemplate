@@ -17,6 +17,8 @@
 #include "HorrorHUDWidget.h"
 #include "HorrorGameFlow.h"
 #include "HorrorMenus.h"
+#include "HorrorConversationComponent.h"
+#include "Blueprint/UserWidget.h"
 #include "HorrorSettings.h"
 #include "Blueprint/UserWidget.h"
 #include "HorrorTemplate.h"
@@ -29,6 +31,7 @@ AHorrorMainPlayerController::AHorrorMainPlayerController()
 	SceneControl = CreateDefaultSubobject<USceneControlComponent>(TEXT("SceneControl"));
 	Journal = CreateDefaultSubobject<UJournalComponent>(TEXT("Journal"));
 	Monologue = CreateDefaultSubobject<UMonologueComponent>(TEXT("Monologue"));
+	Conversation = CreateDefaultSubobject<UHorrorConversationComponent>(TEXT("Conversation"));
 }
 
 void AHorrorMainPlayerController::BeginPlay()
@@ -181,6 +184,17 @@ void AHorrorMainPlayerController::ClosePauseMenu()
 	PauseMenu->RemoveFromParent();
 	SetPause(false);
 
+	// back into the dialogue (it keeps the UI-only input and the cursor)
+	if (UUserWidget* Modal = ModalWidget.Get(); Modal && Modal->IsInViewport())
+	{
+		FInputModeUIOnly InputMode;
+		InputMode.SetWidgetToFocus(Modal->TakeWidget());
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		SetInputMode(InputMode);
+		bShowMouseCursor = true;
+		return;
+	}
+
 	// back to what was there before: the game, or a UI that had the cursor (e.g. the journal)
 	if (bCursorBeforePause)
 	{
@@ -203,6 +217,11 @@ void AHorrorMainPlayerController::TogglePauseMenu()
 	{
 		OpenPauseMenu();
 	}
+}
+
+void AHorrorMainPlayerController::SetModalWidget(UUserWidget* InWidget)
+{
+	ModalWidget = InWidget;
 }
 
 bool AHorrorMainPlayerController::IsPauseMenuOpen() const

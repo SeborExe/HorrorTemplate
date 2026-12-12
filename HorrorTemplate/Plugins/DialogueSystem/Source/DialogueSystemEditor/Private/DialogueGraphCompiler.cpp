@@ -276,6 +276,7 @@ bool FDialogueGraphCompiler::Compile(UDialogueAsset* Asset)
 		Out.NodeId = Line->DialogueNodeId;
 		Out.SpeakerName = Line->SpeakerName;
 		Out.Text = Line->Text;
+		Out.Voice = Line->Voice;
 
 		if (Line->Text.IsEmpty())
 		{
@@ -298,8 +299,21 @@ bool FDialogueGraphCompiler::Compile(UDialogueAsset* Asset)
 			}
 
 			Out.Flow = EDialogueFlow::Choice;
+			Out.ChoiceTimeLimit = Line->ChoiceTimeLimit;
 			for (UDialogueGraphNode_Option* OptionNode : ChildOptions)
 			{
+				if (OptionNode->bTimeoutChoice)
+				{
+					if (Out.TimeoutOption == INDEX_NONE)
+					{
+						Out.TimeoutOption = Out.Options.Num();
+					}
+					else
+					{
+						AddMessage(OptionNode, EMessageSeverity::Warning, TEXT("Kilka opcji z On Timeout - uzyta zostanie pierwsza od gory."));
+					}
+				}
+
 				FDialogueOption& Option = Out.Options.AddDefaulted_GetRef();
 				Option.Text = OptionNode->Text;
 				Option.NextNodes = CompileCandidates(OptionNode, Asset);
@@ -545,6 +559,8 @@ void FDialogueGraphCompiler::BuildGraphFromRuntimeData(UDialogueAsset* Asset, UD
 		Line->DialogueNodeId = Source->NodeId;
 		Line->SpeakerName = Source->SpeakerName;
 		Line->Text = Source->Text;
+		Line->Voice = Source->Voice;
+		Line->ChoiceTimeLimit = Source->ChoiceTimeLimit;
 		Line->Requirements = CopyRequirements(Source->Requirements, Line);
 		Line->BlockingRequirements = CopyRequirements(Source->BlockingRequirements, Line);
 		LineById.Add(Id, Line);
@@ -563,6 +579,7 @@ void FDialogueGraphCompiler::BuildGraphFromRuntimeData(UDialogueAsset* Asset, UD
 				OptionNode->Requirements = CopyRequirements(SourceOption.Requirements, OptionNode);
 				OptionNode->BlockingRequirements = CopyRequirements(SourceOption.BlockingRequirements, OptionNode);
 				OptionNode->bShowWhenLocked = SourceOption.bShowWhenLocked;
+				OptionNode->bTimeoutChoice = Index == Source->TimeoutOption;
 				OptionNode->Actions = CopyActions(SourceOption.Actions, OptionNode, /*bKeepEmpty*/ true);
 
 				Line->GetOutputPin()->MakeLinkTo(OptionNode->GetInputPin());

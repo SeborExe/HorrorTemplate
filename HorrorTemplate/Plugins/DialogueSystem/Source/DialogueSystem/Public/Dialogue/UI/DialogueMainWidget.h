@@ -45,6 +45,13 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Dialogue")
 	void BP_ShowNode(const FDialogueNode& Node, const TArray<FDialogueOptionView>& Options);
 
+	// Nowa kwestia do pokazania. Domyslnie wola BP_ShowNode - klasy C++ moga dodac swoje (pisanie, glos...)
+	virtual void NativeShowNode(const FDialogueNode& Node, const TArray<FDialogueOptionView>& Options);
+
+	// Komponent prowadzonej rozmowy (null po jej koncu)
+	UFUNCTION(BlueprintPure, Category = "Dialogue")
+	UDialogueComponent* GetDialogueComponent() const { return Dialogue.Get(); }
+
 	// Wolane z przyciskow w Widgecie
 	UFUNCTION(BlueprintCallable, Category = "Dialogue")
 	void RequestContinue();

@@ -222,6 +222,11 @@ const FDialogueNode* UDialogueComponent::FindCurrentNode() const
 	return ActiveDialogue ? ActiveDialogue->FindNode(CurrentNodeId) : nullptr;
 }
 
+FText UDialogueComponent::GetSpeakerNameFor(const FDialogueNode& Node) const
+{
+	return Node.SpeakerName.IsEmpty() ? SpeakerName : Node.SpeakerName;
+}
+
 bool UDialogueComponent::HasSelectableOption() const
 {
 	return CurrentOptions.ContainsByPredicate([](const FDialogueOptionView& V) { return !V.bLocked; });

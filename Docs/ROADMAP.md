@@ -173,10 +173,10 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   gracz się wychyla — kamera przesuwa się w tę stronę, drzwi z tej strony uchylają się bardziej. Ryzyko:
   stalker może zobaczyć twarz w szparze (im mocniej wychylony, tym łatwiej) → idzie sprawdzić tę kryjówkę,
   a gdy jest pewien — wyciąga gracza.
-- 🔨 Zapis stanu stalkera (C++ 2026-12-12): pozycja, widoczny / ukryty, stan, trasa + punkt, cel „idź do” /
+- ✅ Zapis stanu stalkera (test 2026-12-12): pozycja, widoczny / ukryty, stan, trasa + punkt, cel „idź do” /
   „odejdź”, inteligencja; zespawnowane wracają po wczytaniu, usunięte zostają usunięte. Po wczytaniu stalker
   „ochłonie” (pościg / szukanie → trasa od zapisanego punktu) i przez 3 s nie widzi i nie słyszy gracza.
-- 🔨 Dźwięk stalkera i muzyka zagrożenia (C++ 2026-12-12, instrukcja `Docs/Stalker_Audio_Setup.md`): kroki,
+- 🔨 Dźwięk stalkera i muzyka zagrożenia (C++ 2026-12-12, sloty podpięte, czekają na dźwięki; instrukcja `Docs/Stalker_Audio_Setup.md`): kroki,
   oddech (głośniejszy przy szukaniu / pościgu), losowe odgłosy (spokój / szukanie / pościg), muzyka napięcia
   (stalker blisko szuka), muzyka pościgu (+ sting, wycisza się kilka s po zgubieniu), cięcie przy złapaniu,
   wyłączanie ze skryptu.
@@ -186,7 +186,13 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 
 - ✅ Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: autosave fabularny =
   zaznaczone `bAutoSave` na kroku questa (graf questa → szczegóły kroku). Wczytanie: „Kontynuuj” w menu głównym.
-- 🔌 Dialogi z wyborami (rozmowy, telefon) → DialogueSystem.
+- 🔨 Dialogi z wyborami (C++ 2026-12-12, instrukcja `Docs/Dialogue_Setup.md`): rozmowa przez E na postaci
+  (`Start Conversation`), kamera płynnie na twarz rozmówcy z lekkim rozglądaniem kursorem, ruch zablokowany;
+  tekst pisany literka po literce, opcjonalny głos na kwestię (z ust rozmówcy, tempo tekstu pod nagranie,
+  automatyczne przejście dalej) albo „bełkot” przy literach; odpowiedzi myszką, klawiszami 1–9, strzałkami /
+  padem; opcjonalny limit czasu na wybór (opcja „On Timeout”, np. milczenie); Esc = pauza. Telefon później
+  użyje tego samego (Face Speaker wyłączone). Edytor ustawiony 2026-12-12 (`WBP_Dialogue`, `WBP_DialogueOption`,
+  `DLG_Test`, `BP_TestTalker` w `Lvl_StalkerTest`) — czeka na test w PIE.
 - ✅ Monolog / napisy w trakcie gry (test 2026-12-10; instrukcje edytora `Docs/Monologue_Setup.md`,
   `Docs/Subtitle_Layout_Fix.md`): `UMonologueComponent` na kontrolerze — kwestie bohatera jako napisy (HUD Subtitle),
   opcjonalny głos, kolejka / przerwanie / tylko gdy cisza, „tylko raz” (zapisywane), sterowanie zostaje u gracza.

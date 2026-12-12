@@ -8,6 +8,7 @@
 #include "HorrorSettings.generated.h"
 
 class APlayerController;
+class UHorrorDialogueWidget;
 class UMaterialParameterCollection;
 class USoundBase;
 class USoundClass;
@@ -141,6 +142,12 @@ public:
 	/** Scalar parameter in HorrorParameters for the VHS strength (0..1) */
 	UPROPERTY(Config, EditAnywhere, Category = "Picture")
 	FName VhsStrengthParameter = TEXT("VhsStrength");
+
+	// ---------- dialogue
+
+	/** The dialogue view used by Start Conversation (WBP_Dialogue, parent HorrorDialogueWidget) */
+	UPROPERTY(Config, EditAnywhere, Category = "Dialogue")
+	TSoftClassPtr<UHorrorDialogueWidget> DialogueWidgetClass;
 
 	// ---------- threat music (UHorrorThreatMusicSubsystem). Looping sounds, Sound Class = Music
 

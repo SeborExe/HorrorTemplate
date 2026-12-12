@@ -18,11 +18,16 @@ void UDialogueMainWidget::SetDialogue(UDialogueComponent* InDialogue)
 	FDialogueNode Node;
 	if (InDialogue->GetCurrentNode(Node))
 	{
-		BP_ShowNode(Node, InDialogue->GetCurrentOptions());
+		NativeShowNode(Node, InDialogue->GetCurrentOptions());
 	}
 }
 
 void UDialogueMainWidget::HandleNodeEntered(const FDialogueNode& Node, const TArray<FDialogueOptionView>& Options)
+{
+	NativeShowNode(Node, Options);
+}
+
+void UDialogueMainWidget::NativeShowNode(const FDialogueNode& Node, const TArray<FDialogueOptionView>& Options)
 {
 	BP_ShowNode(Node, Options);
 }

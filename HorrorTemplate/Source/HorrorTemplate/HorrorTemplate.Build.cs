@@ -36,7 +36,9 @@ public class HorrorTemplate : ModuleRules
 			// physical surface types for footsteps (EPhysicalSurface)
 			"PhysicsCore",
 			// NavMesh queries for the stalker (random search points)
-			"NavigationSystem"
+			"NavigationSystem",
+			// UHorrorDialogueWidget derives from the DialogueSystem's CommonUI widget
+			"CommonUI"
 		});
 
 		PublicIncludePaths.AddRange(new string[] {
