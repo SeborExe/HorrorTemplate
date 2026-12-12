@@ -164,16 +164,23 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   w pokoju obok) i idzie sprawdzić (`bNoticesLightSpots`).
 - ✅ Poziomy inteligencji (test 2026-12-10): `Intelligence` — None (ręczne ustawienia) / Super Stupid /
   Stupid / Normal / Smart / Genius; preset ustawia wzrok, słuch, przeszukiwanie i kryjówki.
-- 🔨 Poziom trudności (C++ 2026-12-11, instrukcja `Docs/Difficulty_Setup.md`): wybór Easy / Normal / Hard
+- ✅ Poziom trudności (test 2026-12-12, instrukcja `Docs/Difficulty_Setup.md`): wybór Easy / Normal / Hard
   po „Nowa gra”, zapisany w zapisie gry; Easy = preset inteligencji stalkera o jeden w dół, Hard = o jeden
   w górę (Genius zostaje Genius), Normal = jak ustawiony; None (ręczne wartości) bez zmian.
-- 🔨 Spawnowanie stalkera ze skryptu (C++ 2026-12-11): `Spawn Stalker` / `Spawn Stalker At` (wybrany BP
-  stalkera, punkt na podłodze, trasa, aktywny od razu); taki stalker nie jest zapisywany.
+- ✅ Spawnowanie stalkera ze skryptu (test 2026-12-12): `Spawn Stalker` / `Spawn Stalker At` (wybrany BP
+  stalkera, punkt na podłodze, trasa, aktywny od razu); od 2026-12-12 zapisywany (patrz zapis stanu niżej).
 - ✅ Wychylanie z kryjówki (test 2026-12-10, strojenie `Docs/Peek_Tuning.md`): przy wyglądaniu (LPM) szersze rozglądanie; patrząc w bok
   gracz się wychyla — kamera przesuwa się w tę stronę, drzwi z tej strony uchylają się bardziej. Ryzyko:
   stalker może zobaczyć twarz w szparze (im mocniej wychylony, tym łatwiej) → idzie sprawdzić tę kryjówkę,
   a gdy jest pewien — wyciąga gracza.
-- ❌ Później: animacje (zaglądanie, atak), muzyka pościgu, zapis stanu stalkera.
+- 🔨 Zapis stanu stalkera (C++ 2026-12-12): pozycja, widoczny / ukryty, stan, trasa + punkt, cel „idź do” /
+  „odejdź”, inteligencja; zespawnowane wracają po wczytaniu, usunięte zostają usunięte. Po wczytaniu stalker
+  „ochłonie” (pościg / szukanie → trasa od zapisanego punktu) i przez 3 s nie widzi i nie słyszy gracza.
+- 🔨 Dźwięk stalkera i muzyka zagrożenia (C++ 2026-12-12, instrukcja `Docs/Stalker_Audio_Setup.md`): kroki,
+  oddech (głośniejszy przy szukaniu / pościgu), losowe odgłosy (spokój / szukanie / pościg), muzyka napięcia
+  (stalker blisko szuka), muzyka pościgu (+ sting, wycisza się kilka s po zgubieniu), cięcie przy złapaniu,
+  wyłączanie ze skryptu.
+- ❌ Później: animacje (zaglądanie, atak).
 
 ## Faza 7: domknięcie gry
 

@@ -9,6 +9,7 @@
 
 class APlayerController;
 class UMaterialParameterCollection;
+class USoundBase;
 class USoundClass;
 class USoundMix;
 class UWorld;
@@ -140,6 +141,40 @@ public:
 	/** Scalar parameter in HorrorParameters for the VHS strength (0..1) */
 	UPROPERTY(Config, EditAnywhere, Category = "Picture")
 	FName VhsStrengthParameter = TEXT("VhsStrength");
+
+	// ---------- threat music (UHorrorThreatMusicSubsystem). Looping sounds, Sound Class = Music
+
+	/** Low tension loop while a stalker near the player checks a noise, searches or looks into a hiding spot */
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music")
+	TSoftObjectPtr<USoundBase> TensionMusic;
+
+	/** Chase loop (a stalker can override it: Chase Music on the stalker) */
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music")
+	TSoftObjectPtr<USoundBase> ChaseMusic;
+
+	/** One-shot (2D) the moment a chase starts - not again while the chase music still plays */
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music")
+	TSoftObjectPtr<USoundBase> ChaseSting;
+
+	/** Tension plays only while the searching stalker is this close to the player */
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music", meta = (ClampMin = 0, Units = "cm"))
+	float TensionRange = 2000.0f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music", meta = (ClampMin = 0, Units = "s"))
+	float TensionFadeIn = 2.0f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music", meta = (ClampMin = 0, Units = "s"))
+	float TensionFadeOut = 3.0f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music", meta = (ClampMin = 0, Units = "s"))
+	float ChaseFadeIn = 0.3f;
+
+	/** The chase music keeps playing this long after the last stalker stopped chasing (lost the player) */
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music", meta = (ClampMin = 0, Units = "s"))
+	float ChaseLingerTime = 4.0f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Threat Music", meta = (ClampMin = 0, Units = "s"))
+	float ChaseFadeOut = 3.0f;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHorrorSettingsChangedSignature, const FHorrorSettingsData&, Settings);

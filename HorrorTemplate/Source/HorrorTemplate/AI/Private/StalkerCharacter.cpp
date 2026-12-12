@@ -10,6 +10,8 @@
 #include "NavigationSystem.h"
 #include "HorrorCameraShakes.h"
 #include "StalkerAIController.h"
+#include "StalkerSoundComponent.h"
+#include "HorrorThreatMusic.h"
 #include "HorrorTemplate.h"
 
 #define LOCTEXT_NAMESPACE "StalkerCharacter"
@@ -100,6 +102,8 @@ AStalkerCharacter::AStalkerCharacter()
 
 	JumpscareShake = UHorrorShake_Impact::StaticClass();
 	GameOverText = LOCTEXT("GameOver", "You were caught");
+
+	Sounds = CreateDefaultSubobject<UStalkerSoundComponent>(TEXT("Sounds"));
 }
 
 void AStalkerCharacter::BeginPlay()
@@ -112,6 +116,11 @@ void AStalkerCharacter::BeginPlay()
 		DifficultySubsystem->OnDifficultyChanged.AddUniqueDynamic(this, &AStalkerCharacter::HandleDifficultyChanged);
 	}
 
+	if (UHorrorThreatMusicSubsystem* ThreatMusic = UHorrorThreatMusicSubsystem::Get(this))
+	{
+		ThreatMusic->RegisterStalker(this);
+	}
+
 	Super::BeginPlay();
 }
 
@@ -122,7 +131,66 @@ void AStalkerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		DifficultySubsystem->OnDifficultyChanged.RemoveDynamic(this, &AStalkerCharacter::HandleDifficultyChanged);
 	}
 
+	if (UHorrorThreatMusicSubsystem* ThreatMusic = UHorrorThreatMusicSubsystem::Get(this))
+	{
+		ThreatMusic->UnregisterStalker(this);
+	}
+
 	Super::EndPlay(EndPlayReason);
+}
+
+// ---------- save
+
+FSaveKitPolicy AStalkerCharacter::GetSavePolicy_Implementation() const
+{
+	FSaveKitPolicy Policy;
+	Policy.bSaveTransform = true;
+	// only for stalkers spawned at runtime (Spawn Stalker): spawned again on load. Placed ones go by name
+	Policy.bRespawn = true;
+	return Policy;
+}
+
+void AStalkerCharacter::OnPreSave_Implementation()
+{
+	if (const AStalkerAIController* AI = GetStalkerController())
+	{
+		AI->CaptureSaveState(SaveState);
+	}
+	else
+	{
+		SaveState.State = EStalkerState::Dormant;
+	}
+
+	SaveState.bPresent = !IsHidden();
+	SaveState.bValid = true;
+}
+
+void AStalkerCharacter::OnPostRestore_Implementation()
+{
+	// a script may have changed the intelligence (Set Intelligence, saved)
+	ApplyIntelligencePreset();
+
+	if (!SaveState.bValid)
+	{
+		return;
+	}
+
+	if (AStalkerAIController* AI = GetStalkerController())
+	{
+		AI->RestoreSaveState(SaveState);
+	}
+	else
+	{
+		// restored before possession: the controller picks it up in OnPossess
+		bPendingRestore = true;
+	}
+}
+
+bool AStalkerCharacter::ConsumePendingRestore()
+{
+	const bool bWasPending = bPendingRestore;
+	bPendingRestore = false;
+	return bWasPending;
 }
 
 void AStalkerCharacter::HandleDifficultyChanged(EHorrorDifficulty NewDifficulty)
@@ -398,6 +466,19 @@ void AStalkerCharacter::NotifyStateChanged(EStalkerState NewState, EStalkerState
 	if (NewState == EStalkerState::Chase && ChaseStartSound)
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, ChaseStartSound, GetPawnViewLocation());
+	}
+
+	if (Sounds)
+	{
+		Sounds->HandleStateChanged(NewState);
+	}
+
+	if (NewState == EStalkerState::Chase)
+	{
+		if (UHorrorThreatMusicSubsystem* ThreatMusic = UHorrorThreatMusicSubsystem::Get(this))
+		{
+			ThreatMusic->NotifyChaseStarted(this);
+		}
 	}
 
 	BP_OnStateChanged(NewState, OldState);

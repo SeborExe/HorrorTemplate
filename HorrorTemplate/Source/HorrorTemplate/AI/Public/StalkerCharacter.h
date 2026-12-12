@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "StalkerTypes.h"
 #include "HorrorDifficulty.h"
+#include "SaveKitSaveable.h"
 #include "StalkerCharacter.generated.h"
 
 class ADoorActor;
@@ -14,10 +15,57 @@ class AStalkerAIController;
 class AStalkerRoute;
 class UCameraShakeBase;
 class USoundBase;
+class UStalkerSoundComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FStalkerStateChangedSignature, EStalkerState, NewState, EStalkerState, OldState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FStalkerEventSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FStalkerSpotCheckedSignature, AHidingSpot*, Spot, bool, bFoundPlayer);
+
+/**
+ *  What a save keeps of a stalker besides its transform (SaveKit, filled in OnPreSave).
+ *  On load a stalker calms down: chase / search / checks become its route again (from the saved point)
+ */
+USTRUCT()
+struct FStalkerSaveState
+{
+	GENERATED_BODY()
+
+	/** Filled by a save (false: nothing to restore) */
+	UPROPERTY(SaveGame)
+	bool bValid = false;
+
+	UPROPERTY(SaveGame)
+	bool bPresent = true;
+
+	UPROPERTY(SaveGame)
+	EStalkerState State = EStalkerState::Dormant;
+
+	/** A route placed in the level (saved as its path) */
+	UPROPERTY(SaveGame)
+	TObjectPtr<AStalkerRoute> Route;
+
+	UPROPERTY(SaveGame)
+	int32 RouteIndex = INDEX_NONE;
+
+	UPROPERTY(SaveGame)
+	int32 PreviousRouteIndex = INDEX_NONE;
+
+	UPROPERTY(SaveGame)
+	int32 RouteDirection = 1;
+
+	/** Go To / Leave To target */
+	UPROPERTY(SaveGame)
+	FVector MoveGoal = FVector::ZeroVector;
+
+	UPROPERTY(SaveGame)
+	EStalkerPace MovePace = EStalkerPace::Walk;
+
+	UPROPERTY(SaveGame)
+	bool bScriptIgnoresPlayer = false;
+
+	UPROPERTY(SaveGame)
+	bool bHideOnArrival = false;
+};
 
 /**
  *  The scripted stalker: an enemy that does what the story tells it (walk a route, go somewhere, check a
@@ -46,11 +94,15 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FStalkerSpotCheckedSignature, AHidi
  *  Difficulty (UHorrorDifficultySubsystem): Easy = the Intelligence preset one level lower, Hard = one higher
  *  (clamped to Super Stupid .. Genius); None (hand-set values) and bAffectedByDifficulty off are not changed.
  *  Spawning from a script: SpawnStalker / SpawnStalkerAt with a Blueprint subclass.
+ *  Saved (SaveKit): transform, shown / hidden, state, route + point, Go To / Leave To target, intelligence.
+ *  Placed stalkers are restored in place, spawned ones are spawned again, destroyed ones stay destroyed. After
+ *  a load it calms down (chase, search, checks -> back to its route) and is blind and deaf for PostLoadGraceTime.
+ *  Sounds: the "Sounds" component (footsteps, breathing, voice); chase / tension music: UHorrorThreatMusicSubsystem.
  *
  *  Needs a NavMeshBoundsVolume over the level. Debug: console "Horror.Stalker.Debug 1".
  */
 UCLASS(Blueprintable)
-class HORRORTEMPLATE_API AStalkerCharacter : public ACharacter
+class HORRORTEMPLATE_API AStalkerCharacter : public ACharacter, public ISaveKitSaveable
 {
 	GENERATED_BODY()
 
@@ -195,14 +247,14 @@ public:
 	 *  None = the settings exactly as set by hand. To tune a preset: pick it, then switch to None and change
 	 *  the values. Movement, catch and sound settings are never touched
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stalker|Intelligence")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, SaveGame, Category = "Stalker|Intelligence")
 	EStalkerIntelligence Intelligence = EStalkerIntelligence::None;
 
 	/**
 	 *  The game's difficulty shifts the preset: Easy = one level lower, Hard = one higher (Normal = as set).
 	 *  Off = always as set (e.g. a scripted scene that must play the same). No effect with None
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Intelligence")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Stalker|Intelligence")
 	bool bAffectedByDifficulty = true;
 
 	// ---------- start
@@ -406,9 +458,33 @@ public:
 
 	// ---------- sounds
 
-	/** Played at the stalker when a chase starts (a scream, a sting). Chase music: bind On State Changed */
+	/** Played at the stalker when a chase starts (a scream). The 2D sting and the music: Threat Music settings */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sound")
 	TObjectPtr<USoundBase> ChaseStartSound;
+
+	/** This stalker's own chase loop instead of Project Settings -> Horror Template -> Chase Music (empty = that) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Sound")
+	TObjectPtr<USoundBase> ChaseMusic;
+
+	/** Footsteps, breathing, voice */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stalker|Sound")
+	TObjectPtr<UStalkerSoundComponent> Sounds;
+
+	// ---------- save
+
+	/** After a save is loaded it neither sees nor hears the player this long (no catch right after loading) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalker|Save", meta = (ClampMin = 0, Units = "s"))
+	float PostLoadGraceTime = 3.0f;
+
+	/** A restore waiting for the controller (the save was applied before possession) */
+	bool ConsumePendingRestore();
+
+	const FStalkerSaveState& GetSaveState() const { return SaveState; }
+
+	// ISaveKitSaveable
+	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;
+	virtual void OnPreSave_Implementation() override;
+	virtual void OnPostRestore_Implementation() override;
 
 	// ---------- called by the controller
 
@@ -427,6 +503,11 @@ protected:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	UPROPERTY(SaveGame)
+	FStalkerSaveState SaveState;
+
+	bool bPendingRestore = false;
 
 	/** The difficulty changed (New Game, a loaded save): the preset is applied again */
 	UFUNCTION()

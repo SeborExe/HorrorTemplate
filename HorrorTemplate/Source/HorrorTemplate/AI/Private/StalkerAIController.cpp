@@ -83,6 +83,13 @@ void AStalkerAIController::OnPossess(APawn* InPawn)
 		Route = StalkerPawn->StartRoute;
 	}
 
+	// a save was applied before this controller existed
+	if (StalkerPawn->ConsumePendingRestore())
+	{
+		RestoreSaveState(StalkerPawn->GetSaveState());
+		return;
+	}
+
 	if (StalkerPawn->bStartActive)
 	{
 		ReturnToDefault();
@@ -187,6 +194,7 @@ void AStalkerAIController::FollowRoute(AStalkerRoute* NewRoute, bool bStartAtNea
 void AStalkerAIController::GoTo(const FVector& Location, EStalkerPace Pace, bool bIgnorePlayer)
 {
 	bScriptIgnoresPlayer = bIgnorePlayer;
+	ScriptPace = Pace;
 	SetState(EStalkerState::ScriptedMove);
 	StopLookingAround();
 
@@ -311,6 +319,87 @@ void AStalkerAIController::StandStill()
 	SetState(EStalkerState::Idle);
 }
 
+// ---------------------------------------------------------------- save
+
+void AStalkerAIController::CaptureSaveState(FStalkerSaveState& Out) const
+{
+	Out.State = State;
+	Out.Route = Route.Get();
+	Out.RouteIndex = RouteIndex;
+	Out.PreviousRouteIndex = PreviousRouteIndex;
+	Out.RouteDirection = RouteDirection;
+	Out.MoveGoal = MoveGoal;
+	Out.MovePace = ScriptPace;
+	Out.bScriptIgnoresPlayer = bScriptIgnoresPlayer;
+	Out.bHideOnArrival = bHideOnArrival;
+}
+
+void AStalkerAIController::RestoreSaveState(const FStalkerSaveState& In)
+{
+	AStalkerCharacter* StalkerPawn = Stalker.Get();
+	if (!StalkerPawn)
+	{
+		return;
+	}
+
+	// whatever it was doing in this world before the load (a restore can come into a running level)
+	StopMove();
+	StopLookingAround();
+	Awareness = 0.0f;
+	bCanSeePlayer = false;
+	bPlayerWasHidden = false;
+	bSearchAfterChase = false;
+	LightSpotTimer = 0.0f;
+
+	if (const UWorld* World = GetWorld())
+	{
+		SenseGraceEndTime = World->GetTimeSeconds() + StalkerPawn->PostLoadGraceTime;
+	}
+
+	StalkerPawn->SetPresent(In.bPresent);
+	Route = In.Route;
+
+	switch (In.State)
+	{
+	case EStalkerState::Dormant:
+		SetState(EStalkerState::Dormant);
+		return;
+
+	case EStalkerState::ScriptedMove:
+		GoTo(In.MoveGoal, In.MovePace, In.bScriptIgnoresPlayer);
+		return;
+
+	case EStalkerState::Leaving:
+		LeaveTo(In.MoveGoal, In.bHideOnArrival);
+		return;
+
+	case EStalkerState::Idle:
+		StandStill();
+		return;
+
+	default:
+		break;
+	}
+
+	// patrol, or calmed down from a check / search / chase: the route from the saved point
+	const AStalkerRoute* CurrentRoute = Route.Get();
+	if (!CurrentRoute || CurrentRoute->GetNumPoints() == 0)
+	{
+		StandStill();
+		return;
+	}
+
+	const int32 NumPoints = CurrentRoute->GetNumPoints();
+	RouteIndex = In.RouteIndex >= 0 && In.RouteIndex < NumPoints ? In.RouteIndex : CurrentRoute->FindNearestPoint(StalkerPawn->GetActorLocation());
+	PreviousRouteIndex = In.PreviousRouteIndex >= 0 && In.PreviousRouteIndex < NumPoints ? In.PreviousRouteIndex : INDEX_NONE;
+	RouteDirection = In.RouteDirection >= 0 ? 1 : -1;
+	RouteFailures = 0;
+
+	SetState(EStalkerState::Patrol);
+	bWaiting = false;
+	MoveToRoutePoint();
+}
+
 // ---------------------------------------------------------------- state
 
 void AStalkerAIController::SetState(EStalkerState NewState)
@@ -359,6 +448,12 @@ void AStalkerAIController::ReturnToDefault()
 
 bool AStalkerAIController::HasSenses() const
 {
+	// just loaded: give the player a moment
+	if (const UWorld* World = GetWorld(); World && World->GetTimeSeconds() < SenseGraceEndTime)
+	{
+		return false;
+	}
+
 	switch (State)
 	{
 	case EStalkerState::Dormant:

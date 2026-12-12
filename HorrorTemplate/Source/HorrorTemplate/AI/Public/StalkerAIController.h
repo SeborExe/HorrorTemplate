@@ -13,6 +13,7 @@ class ALightItem;
 class AStalkerCharacter;
 class AStalkerRoute;
 class UHidingComponent;
+struct FStalkerSaveState;
 
 /**
  *  The stalker's brain: a small state machine in C++ (EStalkerState). Possesses AStalkerCharacter
@@ -43,6 +44,15 @@ public:
 	void StartChase();
 	void LeaveTo(const FVector& Location, bool bInHideOnArrival);
 	void StandStill();
+
+	/** Writes what a save keeps (AStalkerCharacter::OnPreSave) */
+	void CaptureSaveState(FStalkerSaveState& Out) const;
+
+	/**
+	 *  Puts it back after a load, calmed down: Dormant stays Dormant, Go To / Leave To go on, everything else
+	 *  walks the route from the saved point (or stands). Blind and deaf for the stalker's PostLoadGraceTime
+	 */
+	void RestoreSaveState(const FStalkerSaveState& In);
 
 	EStalkerState GetStalkerState() const { return State; }
 	bool CanSeePlayer() const { return bCanSeePlayer; }
@@ -198,6 +208,10 @@ private:
 	// scripted move / leaving
 	bool bScriptIgnoresPlayer = false;
 	bool bHideOnArrival = false;
+	EStalkerPace ScriptPace = EStalkerPace::Walk;
+
+	/** Game time until which it has no senses (after a load) */
+	float SenseGraceEndTime = -1.0f;
 
 	// senses
 	TWeakObjectPtr<APawn> CachedPlayer;

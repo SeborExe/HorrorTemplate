@@ -665,7 +665,21 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `HidingSpotCheckChance` 0.35, `HeardHidingCheckChance` 0.75; `WitnessTime` 1 s, `FindChance` 0.7,
   `FindChanceHoldingBreath` 0.2, `InspectDoorAlpha` 0.35, `InspectTime` 1.8; `CatchRange` 120, `HeadSocket`
   `head`, jumpscare sound (2D) / shake (Impact) / `CatchFear` 1, `bGameOverOnCatch`, `GameOverDelay` 1.2,
-  `GameOverText`, `ChaseStartSound`. Not saved (scripts re-trigger it).
+  `GameOverText`, `ChaseStartSound`, `ChaseMusic` (own chase loop for the threat music), `PostLoadGraceTime` 3 s.
+  Saved (Dec 12 2026): implements `ISaveKitSaveable` - policy `bSaveTransform` + `bRespawn` (runtime-spawned
+  ones are spawned again; placed ones go by name; destroyed placed ones stay destroyed - SaveKit's own tracking).
+  `UPROPERTY(SaveGame) FStalkerSaveState SaveState` (struct in StalkerCharacter.h, every member SaveGame: bValid,
+  bPresent, State, Route (object path), RouteIndex / PreviousRouteIndex / RouteDirection, MoveGoal, MovePace,
+  bScriptIgnoresPlayer, bHideOnArrival) filled in `OnPreSave` (`AStalkerAIController::CaptureSaveState` + `!IsHidden()`);
+  `Intelligence` and `bAffectedByDifficulty` are SaveGame too. `OnPostRestore`: `ApplyIntelligencePreset`, then
+  `RestoreSaveState` - or `bPendingRestore` when there is no controller yet (`OnPossess` → `ConsumePendingRestore`
+  → restore instead of the start behaviour). Restore = calm down: Dormant stays, ScriptedMove → GoTo(goal, pace,
+  ignore), Leaving → LeaveTo(goal, hide), Idle → StandStill, everything else (patrol, investigate, chase, search,
+  check, catching) → the saved route from the saved point (else StandStill); awareness reset;
+  `SenseGraceEndTime` = now + PostLoadGraceTime (`HasSenses()` false until then - no sight, no hearing).
+  Sounds: default subobject `Sounds` (`UStalkerSoundComponent`); `NotifyStateChanged` → `Sounds->HandleStateChanged`
+  and, on Chase, `UHorrorThreatMusicSubsystem::NotifyChaseStarted`; BeginPlay / EndPlay (un)register with the
+  threat music.
   Intelligence (Dec 10 2026, tested): `Intelligence` (`EStalkerIntelligence`: None (default) /
   SuperStupid / Stupid / Normal / Smart / Genius) — a preset table in `StalkerCharacter.cpp`
   (`IntelligencePresets`) writes the sight (range, half angle, notice times, crouch scale,
@@ -683,7 +697,25 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   bStartActive)` / `SpawnStalkerAt(ctx, StalkerClass, SpawnPoint, Route, bStartActive)` (DeterminesOutputType):
   `SpawnActorDeferred` (AdjustIfPossibleButAlwaysSpawn) at floor + CDO capsule half height + 2, sets
   `StartRoute` / `bStartActive` before `FinishSpawning` (the controller's OnPossess reads them). Spawned stalkers
-  are not saved.
+  are saved since Dec 12 2026 (SaveKit respawn).
+- `StalkerSoundComponent.h` (Dec 12 2026) — `UStalkerSoundComponent` ("Sounds" on the stalker): mood from the state
+  (`EStalkerSoundMood` Silent = Dormant or actor hidden, Calm, Alert = Investigate / Search / CheckHidingSpot, Chase =
+  Chase / Catching). Footsteps: every `FootstepStride` 70 cm of 2D speed (< 20 cm/s = standing), at the capsule
+  bottom, × `ChaseFootstepVolumeScale` 1.4 in a chase, pitch ±5 %. Breathing: looping asset via
+  `SpawnSoundAttached` (no auto destroy, kept) at `HeadHeight` 70, volume blends (`BreathingBlendTime` 1 s) to
+  Calm 0.4 / Alert 0.7 / Chase 1.0, stopped at 0. Voices: `CalmVoices` / `AlertVoices` / `ChaseVoices`, random
+  (not the same twice) every `Calm/Alert/ChaseVoiceInterval` (10-25 / 4-9 / 2.5-5 s; getting worked up → next one
+  within 1 s), `PlayVoiceNow()` (BP). `Attenuation` overrides the assets' attenuation. Not AI noise.
+- `HorrorThreatMusic.h` (Dec 12 2026) — `UHorrorThreatMusicSubsystem` (world, Game / PIE; timer 0.2 s from
+  OnWorldBeginPlay): stalkers register; tension loop while a present stalker in Investigate / Search /
+  CheckHidingSpot is within `TensionRange` of the player and no chase music plays; chase loop while any chases
+  (first chaser's `ChaseMusic` or the settings' `ChaseMusic`), kept `ChaseLingerTime` after the last chaser
+  stops, then fades; any Catching → both fade in 0.3 s; `ChaseSting` (2D, not UI sound) on NotifyChaseStarted
+  unless the chase music already plays. Loops: `CreateSound2D` (no auto destroy, kept) + FadeIn / FadeOut(t, 0)
+  (stops). `SetThreatMusicEnabled` (BP), `IsChaseMusicPlaying`, `IsTensionMusicPlaying`. Settings in
+  `UHorrorProjectSettings` category Threat Music: TensionMusic, ChaseMusic, ChaseSting (soft, loaded on use),
+  TensionRange 2000, TensionFadeIn 2 / Out 3, ChaseFadeIn 0.3, ChaseLingerTime 4, ChaseFadeOut 3. Editor spec
+  `Docs/Stalker_Audio_Setup.md` (ATT_Stalker with occlusion, asset roles, loops, classes).
 - `AStalkerAIController` (`AAIController`) — C++ state machine (`EStalkerState`: Dormant, Idle, Patrol,
   ScriptedMove, Investigate, Chase, Search, CheckHidingSpot, Catching, Leaving), no StateTree / perception
   component. Moves with `MoveToLocation(..., bProjectDestinationToNavigation, bCanStrafe false)` /
