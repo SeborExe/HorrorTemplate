@@ -52,4 +52,7 @@ namespace HorrorTags
 
 	/** An ANoteItem was read for the first time. Context: its NoteTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Note_Read);
+
+	/** A conversation with an AHorrorNPC ended. Context: its NPCTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_NPC_Talked);
 }

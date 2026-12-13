@@ -1,6 +1,6 @@
 # Roadmapa mechanik — HorrorTemplate (styl Fears to Fathom)
 
-Stan na 2026-12-07. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
+Silnik: **UE 5.9** (projekt przeniesiony z 5.8 dnia 2026-12-13). Stan na 2026-12-13. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
 
 Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako kopia w Projekcie
 „Horrt Template UE5”. Po skończeniu punktu odhacz go w obu miejscach.
@@ -154,8 +154,15 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 - ✅ Gracz w kryjówce jest niewidoczny dla stalkera (sprawdza `UHidingComponent::IsHidden`).
 - ✅ NavMesh + otwieranie drzwi przez AI (skrzydło drzwi nie wycina NavMesha; zaryglowane drzwi go
   zatrzymują — szarpie i odpuszcza).
-- ❌ Postacie oskryptowane (niewrogie): idź do punktu, stój, patrz na gracza (można oprzeć na komendach
-  stalkera).
+- 🔨 Postacie niewrogie, NPC (C++ 2026-12-13; edytor wg `Docs/NPC_Setup.md` zrobiony 2026-12-13: `ABP_NPC` z Look At, `DLG_NPC_Again`, `BP_NPC_Test`, `NPCRoute` w `Lvl_StalkerTest`; czeka na test w PIE):
+  `AHorrorNPC` + `AHorrorNPCController` (`AI/`). Komendy: idź do, trasa (`AStalkerRoute`, postoje, rozglądanie,
+  losowość), stój, odejdź (i zniknij), pojaw się, pokaż / ukryj, obróć się do / tyłem do gracza, patrz na punkt.
+  Reakcja (Attention): Normal = gdy gracz blisko, zerka na niego głową (losowo), przy dużym kącie obraca się całym
+  ciałem; Stare = gapi się cały czas; Ignore = brak reakcji. Krótkie kwestie (barki) jako napis z imieniem i głos 3D:
+  przy zauważeniu gracza i gdy gracz się gapi. Rozmowa E „Talk” przez dialogi: warianty wg flag fabuły / tylko
+  pierwsza rozmowa, licznik rozmów, `Event.NPC.Talked` do questów, potem wraca do tego, co robił. Dziwne zachowania:
+  zniknij / pojaw się, gdy gracz nie patrzy. Głowa: `UHorrorNPCAnimInstance` + węzeł Look At w `ABP_NPC`.
+  Zapis stanu (pozycja, stan, trasa, cel, tryb, rozmowy).
 - ✅ Ciemność i latarka w wykrywaniu (test 2026-12-10, mapa `Lvl_StalkerTest` wg `Docs/Light_Test_Setup.md`): poziom światła przy graczu
   liczony z lamp levelu (zasięg, stożek, cienie; `UHorrorLightSubsystem`, podgląd `Horror.Light.Debug 1`);
   w ciemności stalker widzi bliżej i zauważa wolniej, włączona latarka zdradza gracza, a światło w twarz
@@ -186,13 +193,13 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 
 - ✅ Zapis / wczytanie → SaveKit podpięty (faza 0). Checkpointów nie będzie: autosave fabularny =
   zaznaczone `bAutoSave` na kroku questa (graf questa → szczegóły kroku). Wczytanie: „Kontynuuj” w menu głównym.
-- 🔨 Dialogi z wyborami (C++ 2026-12-12, instrukcja `Docs/Dialogue_Setup.md`): rozmowa przez E na postaci
+- ✅ Dialogi z wyborami (test 2026-12-13, instrukcja `Docs/Dialogue_Setup.md`): rozmowa przez E na postaci
   (`Start Conversation`), kamera płynnie na twarz rozmówcy z lekkim rozglądaniem kursorem, ruch zablokowany;
   tekst pisany literka po literce, opcjonalny głos na kwestię (z ust rozmówcy, tempo tekstu pod nagranie,
   automatyczne przejście dalej) albo „bełkot” przy literach; odpowiedzi myszką, klawiszami 1–9, strzałkami /
   padem; opcjonalny limit czasu na wybór (opcja „On Timeout”, np. milczenie); Esc = pauza. Telefon później
   użyje tego samego (Face Speaker wyłączone). Edytor ustawiony 2026-12-12 (`WBP_Dialogue`, `WBP_DialogueOption`,
-  `DLG_Test`, `BP_TestTalker` w `Lvl_StalkerTest`) — czeka na test w PIE.
+  `DLG_Test`, `BP_TestTalker` w `Lvl_StalkerTest`).
 - ✅ Monolog / napisy w trakcie gry (test 2026-12-10; instrukcje edytora `Docs/Monologue_Setup.md`,
   `Docs/Subtitle_Layout_Fix.md`): `UMonologueComponent` na kontrolerze — kwestie bohatera jako napisy (HUD Subtitle),
   opcjonalny głos, kolejka / przerwanie / tylko gdy cisza, „tylko raz” (zapisywane), sterowanie zostaje u gracza.
@@ -223,4 +230,4 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 | 6 | AI stalker | 4, 5, śmierć | L |
 | 7 | Śmierć, checkpointy, menu, monolog | 0 | M |
 
-Przy wdrażaniu każdego punktu: sygnatury API sprawdzać w źródłach UE 5.8 (zasada z CLAUDE.md).
+Przy wdrażaniu każdego punktu: sygnatury API sprawdzać w źródłach UE 5.9 (zasada z CLAUDE.md).

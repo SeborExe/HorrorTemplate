@@ -3,6 +3,7 @@
 
 #include "InteractionComponent.h"
 #include "InteractiveObject.h"
+#include "HorrorNPC.h"
 #include "ItemBase.h"
 #include "NoteItem.h"
 #include "InventoryComponent.h"
@@ -219,6 +220,11 @@ void UInteractionComponent::UpdateFocus()
 		if (const AInteractiveObject* HitObject = Cast<AInteractiveObject>(HitActor))
 		{
 			bHitInteractable = HitObject->IsInteractionAvailable();
+		}
+		else if (const AHorrorNPC* HitNPC = Cast<AHorrorNPC>(HitActor))
+		{
+			// an NPC that can't talk now (talk disabled, hidden) is just a person standing there
+			bHitInteractable = HitNPC->CanTalkNow();
 		}
 	}
 

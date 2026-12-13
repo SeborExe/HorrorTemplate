@@ -1,4 +1,4 @@
-# HorrorTemplate — Unreal Engine 5.8 project
+# HorrorTemplate — Unreal Engine 5.9 project
 
 ## Layout
 
@@ -18,7 +18,7 @@ Repository root is one level above the Unreal project.
     └── Source/
         ├── HorrorTemplate/       <- primary game module
         │   ├── *.h/.cpp          <- shared FP framework (template)
-        │   ├── AI/               <- OWN: scripted stalker enemy (character, controller, routes)
+        │   ├── AI/               <- OWN: scripted stalker enemy (character, controller, routes), non-hostile NPCs
         │   ├── Camera/           <- OWN: camera shakes, forced look, on-demand camera effects library
         │   ├── Events/           <- OWN: scripted world events (event trigger, jumpscare), player gaze (watchable)
         │   ├── Interaction/      <- OWN: world interactables, doors (Public/ + Private/)
@@ -41,9 +41,9 @@ Absolute paths on this machine:
 
 - Repo root: `C:\Users\harad\Documents\GitHub\HorrorTemplate`
 - Project file: `C:\Users\harad\Documents\GitHub\HorrorTemplate\HorrorTemplate\HorrorTemplate.uproject`
-- Engine: `C:\Program Files\Epic Games\UE_5.8\Engine`
+- Engine: `C:\Program Files\Epic Games\UE_5.9\Engine`
 
-Environment: Unreal Engine 5.8, Windows Win64, JetBrains Rider 2026.
+Environment: Unreal Engine 5.9 (project migrated from 5.8 on 2026-12-13; all work continues on 5.9), Windows Win64, JetBrains Rider 2026.
 
 Plugins in use (from `HorrorTemplate/HorrorTemplate.uproject`):
 
@@ -79,8 +79,8 @@ Public dependency on `DeveloperSettings` (`UHorrorProjectSettings` in the public
 ## Hard rules
 
 1. **Never guess engine API.** Before using any UE type, function or macro, grep
-   `C:\Program Files\Epic Games\UE_5.8\Engine\Source` and confirm the exact signature.
-   My training data predates UE 5.8 — anything I "remember" about 5.8 APIs may be wrong.
+   `C:\Program Files\Epic Games\UE_5.9\Engine\Source` and confirm the exact signature.
+   My training data predates UE 5.9 — anything I "remember" about 5.9 APIs may be wrong.
 2. **Never edit `.uasset` / `.umap` files directly** (no text tools, no scripts writing
    their bytes) — they are binary. **Changing assets through the running editor is
    allowed and preferred:** use the unreal-mcp tools to spawn / move / duplicate actors,
@@ -105,19 +105,19 @@ Public dependency on `DeveloperSettings` (`UHorrorProjectSettings` in the public
 Build the editor target (run from anywhere):
 
 ```
-"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" HorrorTemplateEditor Win64 Development -Project="C:\Users\harad\Documents\GitHub\HorrorTemplate\HorrorTemplate\HorrorTemplate.uproject" -WaitMutex
+"C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" HorrorTemplateEditor Win64 Development -Project="C:\Users\harad\Documents\GitHub\HorrorTemplate\HorrorTemplate\HorrorTemplate.uproject" -WaitMutex
 ```
 
 Regenerate project files after adding or removing source files:
 
 ```
-"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" -projectfiles -project="C:\Users\harad\Documents\GitHub\HorrorTemplate\HorrorTemplate\HorrorTemplate.uproject" -game -rocket -progress
+"C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" -projectfiles -project="C:\Users\harad\Documents\GitHub\HorrorTemplate\HorrorTemplate\HorrorTemplate.uproject" -game -rocket -progress
 ```
 
 Run automation tests headless:
 
 ```
-"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "C:\Users\harad\Documents\GitHub\HorrorTemplate\HorrorTemplate\HorrorTemplate.uproject" -ExecCmds="Automation RunTests HorrorTemplate" -unattended -nopause -nosplash -testexit="Automation Test Queue Empty" -log
+"C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "C:\Users\harad\Documents\GitHub\HorrorTemplate\HorrorTemplate\HorrorTemplate.uproject" -ExecCmds="Automation RunTests HorrorTemplate" -unattended -nopause -nosplash -testexit="Automation Test Queue Empty" -log
 ```
 
 Always build after C++ changes. Do not report a task as done if the build fails.
@@ -776,6 +776,62 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `PreviousRouteIndex`. Editor billboard. Editor spec
   `Docs/Stalker_Setup.md`.
 
+**Game core — NPCs (`AI/`, Dec 13 2026, editor setup done the same day per `Docs/NPC_Setup.md`, not tested in PIE yet)**
+
+- `HorrorNPCTypes.h` — `EHorrorNPCState` (Idle, Route, GoTo, Leaving, Talking), `EHorrorNPCAttention` (Normal,
+  Stare, Ignore), `EHorrorNPCUnseenAction` (None, Vanish, Appear), `FHorrorNPCLine` (Text, Voice 3D, Duration),
+  `FHorrorNPCDialogue` (Dialogue, RequiredStoryTags, BlockedByStoryTags, bFirstTalkOnly), `FHorrorNPCSaveState`.
+  Pace reuses `EStalkerPace`, routes reuse `AStalkerRoute`.
+- `AHorrorNPC` (`ACharacter`, Blueprintable, `IInteractableInterface` + `ISaveKitSaveable` in C++) — mesh -88 / yaw -90,
+  eye height 72, capsule blocks Visibility, `bUseControllerDesiredRotation` (rate 220). Components `Dialogue`
+  (`UDialogueComponent`; `SpeakerName` filled from `NPCName` when empty) and `Watchable` (`UWatchableComponent`).
+  Script API: GoTo, FollowRoute, StandStill, LeaveTo (+hide), AppearAt, SetPresent (hidden = no collision, movement
+  off), SetAttention, TurnToward, TurnAwayFromPlayer, LookAt (head), ClearScriptLook (move commands clear it),
+  SayLine, StartTalk, SetTalkEnabled, VanishWhenUnseen, AppearWhenUnseen (also needs the target point out of view,
+  `UHorrorVisionLibrary::GetLocationWatchState`), CancelUnseenAction (after `UnseenDelay` 0.3 s out of view).
+  Tick every 0.1 s (`UpdateUnseenAction`, `UpdateAttention`): `bPlayerNear` = within `NoticeDistance` 450 + Visibility
+  line of sight; Normal = glances (`LookAtPlayerTime` 2..5 / `LookAwayTime` 1.5..4 s), body turns to the player
+  during a glance when standing and the player is beyond `BodyTurnAngle` 60; Stare = head always, body when
+  standing (`bStareTurnsBody`); Ignore = nothing. Facing goes to the controller (`SetFacing`); script facing wins.
+  `GetHeadLookTarget` (script head point > talk / glance → player view location; false beyond `HeadLookMaxAngle` 75).
+  Barks: `NoticeBarks` (chance `NoticeBarkChance`) on noticing, `StareBarks` after `StareBarkTime` of the
+  Watchable's look time within NoticeDistance; `BarkCooldown` 20, never the same text twice in a row, not while
+  talking / in any conversation. `SayLine` → `UMonologueComponent::PlayLines` IfSilent with `Speaker` = NPCName
+  (subtitle; duration from the voice) + `SpawnSoundAttached` at `Dialogue->LookAtSocket`. Talk: interface
+  OnInteract → `StartTalk` (`CanTalkNow` = talk enabled, not talking, present) → `PickDialogue` (first fitting
+  `Dialogues` entry, else the component's asset cached in BeginPlay) → controller `BeginTalk` →
+  `UHorrorConversationComponent::StartConversation`, bound to `OnConversationEnded` → `TalkCount`++, controller
+  `EndTalk`, quest `Event.NPC.Talked` (context `NPCTag`), `Talk Ended`. Outline: mesh custom depth
+  (`HighlightStencilValue` 1). Save: policy transform + respawn; `SaveState` (controller state, Talking saved as the
+  state before it), `TalkCount`, `Attention`, `bTalkEnabled`, unseen action + target; restore before possession →
+  `bPendingRestore`. BP events Arrived, Route Finished, Player Noticed, Talk Started / Ended, Barked (SaidLine),
+  Vanished, Appeared, Door Blocked; dispatchers OnArrived, OnRouteFinished, OnTalkEnded, OnVanished.
+- `AHorrorNPCController` (`AAIController`) — movement copied from the stalker (MoveToLocation, stuck 2.5 s, door
+  sweep every 0.15 s: opens closed doors with `OpenTo`, locked / bolted / `bOpensDoors` off → rattle, move fails,
+  `Door Blocked`), routes like the stalker (waits, random pauses, glances ±80°). Facing only while standing (Idle,
+  Talking, route wait): talk partner > `SetFacing` actor > point > glance; walking clears the Gameplay focus.
+  `BeginTalk` remembers the state (route wait keeps running), `EndTalk` resumes it.
+- `UHorrorNPCAnimInstance` — `LookAtLocation` (world, VInterpTo `LookFollowSpeed` 6), `LookAtAlpha`
+  (FInterpConstantTo `LookBlendSpeed` 3), `Speed`. ABP: copy of `ABP_Unarmed` reparented, Look At node on `head`.
+- `UInteractionComponent` focuses an `AHorrorNPC` only when `CanTalkNow()`.
+- Editor setup (Dec 13 2026, compiled + saved, not tested in PIE):
+  - `/Game/Blueprints/AI/ABP_NPC`: copy of `ABP_Unarmed` reparented to `HorrorNPCAnimInstance`. AnimGraph:
+    foot IK ControlRig → Local To Component → Look At (`head`, location ← `LookAtLocation`, alpha ← `LookAtAlpha`,
+    axis (0, 1, 0) local, look-up axis off, clamp 75, Sinusoidal 0.2) → Component To Local → Output. Added with the
+    AnimBlueprint DSL tool. With no target bone, Look At Location is world space (engine `FBoneSocketTarget`).
+  - `/Game/Dialogue/DLG_NPC_Again`: "Oh. You again." → "It's getting late. You should go home." (end). Built by
+    putting generated graph node text on the clipboard (`unreal.SystemLibrary.clipboard_copy`), opening the asset
+    editor and sending Ctrl+A / Delete / Ctrl+V to its graph panel (WidgetExecutor); the editor compiles it.
+    The compiled `Nodes` / `StartingNodes` are read-only for Python and ObjectToolset.
+  - `/Game/Blueprints/AI/BP_NPC_Test` (parent `HorrorNPC`): `SKM_Manny_Simple` + `ABP_NPC`, no material override,
+    C++ transform / capsule; NPC Name "Neighbour"; notice barks "Evening." / "Oh... hi." (0.7), stare barks
+    "Can I help you?" / "Why are you staring at me?" (2.5 s), cooldown 10; Talk Text "Talk", Dialogues = [`DLG_Test`,
+    First Talk Only]; Dialogue component `DLG_NPC_Again`, socket `head`. Talk Ended: talk count 2 → Stare; 3 → Ignore,
+    Turn Away From Player, Set Talk Enabled false, Vanish When Unseen.
+  - `Lvl_StalkerTest` room S: `NPCRoute` (`AStalkerRoute` at (120, 150, 0), PingPong, points (0, 0) / (400, 0) wait 4
+    + look around / (400, 230), all on the NavMesh) and `NPC_Test` (`BP_NPC_Test` at (120, 150, 90), yaw 0, Start Route
+    = NPCRoute). Room S has no lamp (`Lamp_S_Corner` from the light test is not in the level), only the night ambient.
+
 **Game core — events (`Events/`)**
 
 - `AJumpscareActor` (Blueprintable, tick off, `ISaveKitSaveable`) — components `Root`,
@@ -857,7 +913,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 
 - `HorrorGameplayTags.h` — native tags in namespace `HorrorTags` (defined in C++, no ini
   entry needed): `Event_Item_PickedUp`, `Event_Interact_Used`, `Event_Interact_Unlocked`,
-  `Event_Interact_Denied`, `Event_Scare_Triggered`, `Event_Watch_Seen`, `Event_Watch_LookedAt`, `Event_Trigger_Fired`, `Event_Door_Opened`, `Event_Door_Closed`, `Event_Power_Lost`, `Event_Power_Restored`, `Event_Note_Read`. Add new event tags the game reports here.
+  `Event_Interact_Denied`, `Event_Scare_Triggered`, `Event_Watch_Seen`, `Event_Watch_LookedAt`, `Event_Trigger_Fired`, `Event_Door_Opened`, `Event_Door_Closed`, `Event_Power_Lost`, `Event_Power_Restored`, `Event_Note_Read`, `Event_NPC_Talked`. Add new event tags the game reports here.
 - `UHorrorQuestManagerComponent` (`: UQuestManagerComponent, ISaveKitSaveable`) — the quest
   log the controller creates. `SerializeCustomData` → `SerializeQuestState(Ar)` (whole
   state: quests, steps, objective progress, granted tags, tracked quest; import re-evaluates).
@@ -997,8 +1053,8 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `SpeakerText`, `LineText`. BP events Line Started / Line Text Updated / Line Finished / Show Options / Hide
   Options / Option Highlighted / Choice Timer Updated; callable `AdvanceOrSkip`, `SelectVisibleOption`,
   `HighlightVisibleOption`, `IsTyping`, `AreOptionsShown`. Editor spec `Docs/Dialogue_Setup.md`
-  (`WBP_Dialogue`, `WBP_DialogueOption`, `DLG_Test`, `BP_TestTalker`). Editor setup done Dec 12 2026 (compiled +
-  saved, not tested in PIE yet):
+  (`WBP_Dialogue`, `WBP_DialogueOption`, `DLG_Test`, `BP_TestTalker`). Editor setup done Dec 12 2026, tested in PIE
+  Dec 13 2026 (works):
   - `/Game/UI/Dialogue/WBP_DialogueOption`: non-focusable transparent Button `OptionButton` → `OptionText`
     (DroidSansMono 22, colour (1, 0.97, 0.9)). Vars `VisibleIndex`, `Dialogue`, `Option`, `Label`.
     `Setup(InDialogue, InOption, InVisibleIndex)`: Label = "N. text", button disabled when locked.
