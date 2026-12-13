@@ -834,7 +834,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
     + look around / (400, 230), all on the NavMesh) and `NPC_Test` (`BP_NPC_Test` at (120, 150, 90), yaw 0, Start Route
     = NPCRoute). Room S has no lamp (`Lamp_S_Corner` from the light test is not in the level), only the night ambient.
 
-**Game core — phone (`Phone/`, written Dec 13 2026; editor setup per `Docs/Phone_Setup.md` done the same day, logic checked in PIE; Grip and screen brightness not tuned yet)**
+**Game core — phone (`Phone/`, written Dec 13 2026; editor setup per `Docs/Phone_Setup.md` + `Phone_Fix_1`..`5` the same day; step 1 tested by the user Dec 13 2026)**
 
 Step 1 of the phone: model, TAB raise / lower, home screen with apps, Flashlight app. Later steps (user's plan):
 journal as an app, scripted SMS, calls through the dialogue system.
@@ -849,11 +849,12 @@ journal as an app, scripted SMS, calls through the dialogue system.
   stalker's carried-light detection (`GetCarriedLight` scans actors attached to the pawn) come for free). Not an
   inventory item: spawned by the phone component, root `Mesh` (NoCollision, no shadow), `Screen` (`UWidgetComponent`,
   world space, 540 × 960, scale 0.01174, at (-0.43, 0, 0.15), yaw 180 because a widget faces +X), `Grip` (scene
-  component = the world target of `hand_r`, default (3, 1.5, -9)), LED (the inherited spot) at (0.6, 0, 4.35).
+  component = where `hand_r` goes when the arms have no hand socket, default (3, 4, -5)), LED (the inherited spot) at (0.6, 0, 4.35).
   BeginPlay sets Mesh and Screen to `EFirstPersonPrimitiveType::FirstPerson` (UWidgetComponent's proxy honours it:
   `FDynamicMeshBuilderSettings::bIsFirstPerson`). `TurnOn` refuses an empty battery; `TurnOff` re-exposed as public
   (AFlashlightItem declares it protected); `SetBatteryLevel`; `GetScreenWidget`; save policy `bExcludeFromSave`.
-  `BatteryLifeSeconds` 600.
+  `BatteryLifeSeconds` 600. `ScreenBrightness` 1 (`SetScreenBrightness` = the Screen's tint). `HandFingerDirection`
+  (0, -0.7, 0.7) / `HandPalmDirection` (-1, 0, 0) in the Grip's space (only used without the hand socket).
 - `UHorrorPhoneComponent` on `AHorrorMainPlayerController` (**`Phone`**, `GetPhone()`), ticks:
   - `EnsurePhone`: spawns `PhoneClass` (component override, else `UHorrorProjectSettings::PhoneClass`, soft class)
     once, owner = pawn, attached to the pawn's first person camera (`SnapToTargetNotIncludingScale`), re-attached
@@ -865,8 +866,22 @@ journal as an app, scripted SMS, calls through the dialogue system.
     (app's `HandleBack`, else `CloseApp`, at home = leave like TAB).
   - Procedural motion: `RaiseAlpha` / `TorchAlpha` move linearly (`RaiseTime` 0.35, `PoseChangeTime` 0.3), eased with
     `InterpEaseInOut` exp 2; relative transform = Blend(`StowedPose`, Blend(`UsePose`, `TorchPose`, torch), raise)
-    + `IdleSway` (0.15 cm sine). Defaults: Use (30, 0, -4) pitch -8; Torch (38, 14, -17) (-4, -6, 0);
-    Stowed (18, 14, -42) (40, 10, -25). `GetHandIKAlpha` = SmoothStep(0, 0.3, raise). Hidden when fully stowed.
+    + `IdleSway` (0.15 cm sine). Defaults: Use (34, 2, -8) pitch -8; Torch (32, 12, -15) (-4, -6, 0);
+    Stowed (18, 14, -42) (40, 10, -25). `GetHandIKAlpha` = SmoothStep(0, 0.1, raise). Hidden when fully stowed.
+  - The poses are wishes, fitted to the right arm every tick (`FitPoseToArm`, fix 4): reads `upperarm_r` /
+    `lowerarm_r` / `hand_r` of the first person mesh (last frame's bones; the shoulder doesn't move with the IK).
+    1) `MaxReach` 0.88: wrist further from the shoulder than 88% of the arm → the phone slides along the view ray
+    towards the camera (same screen spot), at most to `MinPullRatio` 0.7. 2) The forearm is solved like the Two Bone
+    IK (elbow in the plane of shoulder, wrist and `ElbowTargetOffset` (0, 35, -45), camera space); a hand bent more
+    than `MaxWristBend` 30° from it → the phone tilts about the wrist. Result = `HeldPose` (camera relative).
+  - Hand socket (fix 5): `HandSocket` (default `PhoneSocket`). When the first person mesh has it, the phone is attached
+    to it while out (relative identity, always in the hand) and the hand target = socket-in-hand inverse × `HeldPose`
+    × view, with an exact rotation. Without it the phone sits on the camera at `HeldPose` and the hand goes to the
+    Grip (rotation from the finger / palm directions). `GetHandTarget(OutHand, OutElbowTarget, bOutExactRotation)`
+    uses the camera location + the pawn's **view rotation** (the camera turns to it only in the camera update, after
+    the animation).
+  - Tick order: `TG_PrePhysics`, after the owner controller (`AddTickPrerequisiteActor`); every skeletal mesh of the
+    pawn ticks after this component and the controller (`OrderPawnMeshes`, redone on pawn change, undone in EndPlay).
   - Auto-stow (polled): phone unavailable, no pawn, Game Over, `IsMoveInputIgnored` (scenes), hiding busy,
     inspecting / reading, interaction blocked by someone else, journal open, in a conversation.
   - While out: the right hand's item (or two-handed item) is hidden every frame (the inventory may re-show it) and
@@ -883,7 +898,9 @@ journal as an app, scripted SMS, calls through the dialogue system.
     Navigate, Select, Back.
   - Save (ISaveKitSaveable, with the controller's `Player` record): `bPhoneAvailable`, `BatteryLevel` (synced from
     the phone every tick and in `OnPreSave`), `ClockText`. `OnSaveDataLoaded` → snapped stowed, battery applied.
-  - Console `Horror.Phone.Debug 1`: Grip axes (6 cm) and `hand_r` socket axes (3 cm), foreground.
+  - Console `Horror.Phone.Debug 1`: hand target axes (6 cm) and `hand_r` axes (3 cm), foreground; on-screen lines:
+    hand-to-target distance (socket / Grip mode), shoulder in camera space, arm length, reach %, pull %, wrist bend;
+    without the socket also the cyan "same hold as a hand_r socket" values.
 - `UHorrorPhoneApp` (Abstract, Blueprintable, EditInlineNew, DefaultToInstanced): `AppId`, `DisplayName`, `Icon`
   (soft), `bVisible` / `SetAppVisible`; BlueprintNativeEvents `OnOpened`, `OnClosed`, `HandleNavigate(FIntPoint)`,
   `HandleSelect`, `HandleBack` (bool = used); `GetPhoneComponent`, `GetPhone`; `GetWorld` via the owner (null on the
@@ -895,9 +912,10 @@ journal as an app, scripted SMS, calls through the dialogue system.
   Triggered / Completed / Canceled), both optional. UI open: `DoAim` ignored, `DoMove` input × `UseMoveScale` 0.6
   and MaxWalkSpeed capped to WalkSpeed, `DoStartSprint` ignored, Q zoom ignored, E / LMB = `Select`, RMB / Esc =
   `Back`. Torch: RMB toggles the phone LED. `DropHeldItem` refused while the phone is out.
-- Anim (`UHorrorPlayerAnimInstance`): `UpdatePhone` each update reads pawn → controller → phone → Grip and the camera:
-  `PhoneIKAlpha`, `PhoneHandLocation` / `PhoneHandRotation` (Grip world), `PhoneElbowTarget` (camera transform ×
-  `PhoneElbowOffset` (0, 35, -45)), `bPhoneInHand`. The item's right-hand pose is kept in `ItemRightHandPose`;
+- Anim (`UHorrorPlayerAnimInstance`): `UpdatePhone` each update reads pawn → controller → phone component
+  `GetHandTarget`: `PhoneIKAlpha`, `PhoneHandLocation`, `PhoneHandRotation` (socket mode: the target's rotation;
+  Grip mode: `MakeFromXZ(finger, palm)` × inverse of `HandBoneFrame`, the hand bone's frame read once from the
+  reference pose of `hand_r` / `middle_01_r` / `index_01_r` / `pinky_01_r`), `PhoneElbowTarget`, `bPhoneInHand`. The item's right-hand pose is kept in `ItemRightHandPose`;
   `RightHandHoldPose` = `PhoneHoldPose` while the phone is in the hand. `ABP_HorrorPlayer` gets Two Bone IK
   (`hand_r`, world-space effector / joint target) + Transform (Modify) Bone (`hand_r` rotation Replace, world space),
   both alpha `PhoneIKAlpha` (see `Docs/Phone_Setup.md` step 8).
@@ -916,7 +934,9 @@ journal as an app, scripted SMS, calls through the dialogue system.
     - Function `ApplySelection(Index)`.
     - Design size not set: `DesignTimeSize` is a plain UPROPERTY the tools can't write.
   - `BP_Phone`: `SM_Phone`, Screen = `WBP_Phone`, LED 2500 unitless / cones 18-42 / radius 1500 / 6500 K, Grip
-    (3, 1.5, -9). Defaults: "Phone", 600 s, low battery threshold 15.
+    (3, 4, -5) (fix 2).
+  - Skeleton of the first person mesh: socket `PhoneSocket` on `hand_r` (fix 5), placed by the user by eye with the
+    `SM_Phone` preview and `MM_Flashlight_Hold`. The phone rides on it. Defaults: "Phone", 600 s, low battery threshold 15.
   - Input: `IA_Phone` (Tab), `IA_PhoneNavigate` (arrows, mouse wheel) in `IMC_Default`. The arrows were removed from
     `IA_Move` (fix 1), so `IA_Move` is WASD + the gamepad stick only.
   - Fix 1 (`Docs/Phone_Fix_1.md`, Dec 13 2026):
@@ -935,8 +955,33 @@ journal as an app, scripted SMS, calls through the dialogue system.
       6.1 (Torch) cm.
   - In 5.9 the IMC mappings live in `default_key_mappings.mappings`; the top-level `mappings` is a stale, empty list.
   - PIE check: raise, app open, LED, battery drain, Torch / Using and hold-to-stow all work.
-  - Open: the hand doesn't hold the phone yet (Grip tuning); the Flashlight app has no `Icon`, so the icon is a
-    white square.
+  - The C++ pose defaults are final: keep no Use / Torch / Stowed Pose overrides in `BP_MainHorrorPlayerController`.
+  - Apps (since step 2): `BP_MainHorrorPlayerController` → Phone → Apps = [Flashlight (`T_App_Flashlight`), Messages (`T_App_Messages`)].
+- Step 2, Messages app — editor setup per `Docs/Messages_Setup.md` (Dec 13 2026, compiled + saved, steps 9.1-9.9 checked in PIE):
+  - Contacts: `/Game/Phone/Contacts/DA_Contact_Mom` (known from start, 3 history messages) and `DA_Contact_Jake`.
+  - `/Game/Dialogue/DLG_SMS_Test`: graph pasted as node text. Node ids: S1 `Node_1`, S2 `Node_2` (3 options), S3 `Node_3`,
+    S4 `Node_4`, S4b `Node_5`, S5 "Me" `Node_6`, S6 `Node_7`.
+  - Paste gotcha: send Ctrl+A, Delete and Ctrl+V to the graph panel one call at a time. Parallel calls can arrive out of order.
+  - `BP_MainHorrorPlayerController` → Messages → Contacts = [Mom, Jake]. No message sounds: the project has none.
+  - `WBP_PhoneAppIcon`:
+    - `IconOverlay` wraps `IconImage` + `Badge` (SizeBox 34², red rounded `BadgeCircle`, `BadgeText`).
+    - `RefreshBadge` is called at the end of Construct.
+  - New widgets in `/Game/UI/Phone/`:
+    - `WBP_PhoneContactRow`: `View`, `SetSelected`, brush vars, font vars for bold / italic.
+    - `WBP_PhoneMessageBubble`: `Message`; a left / right spacer chooses the side.
+    - `WBP_PhoneReplyButton`: `Reply`, `SetSelected` with brush vars.
+  - `WBP_Phone`:
+    - `MessagesPage` → `MessagesSwitcher`:
+      - `ContactsView`: `ContactsScroll` / `ContactsList`, `NoContactsText`.
+      - `ChatView`: header, `ChatScroll` with `ChatList` + `TypingBubble`, `ReplyBox`, `InputField` / `InputText`.
+    - `NotificationBanner`.
+    - Vars `ContactRows`, `ReplyButtons`, `NotificationTimer`.
+    - Custom events `ScrollChatToEnd`, `HideNotification`.
+  - `WBP_HUD`: `PhoneBanner` (top centre, 70 px), `PhoneBannerTimer`, custom event `HidePhoneBanner`; no fade animation.
+  - `Lvl_StalkerTest`: `Trigger_SMS_Test` (`AHorrorEventTrigger` at (800, 500, 100), box 40 × 200 × 100, once; Jake +
+    `DLG_SMS_Test`).
+  - DSL notes: a call that mixes keywords needs the target as :`self`. World-context pins are hidden: don't pass `self`
+    to `K2_ClearAndInvalidateTimerHandle`.
 
 **Game core — events (`Events/`)**
 

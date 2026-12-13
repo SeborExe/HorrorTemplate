@@ -55,4 +55,10 @@ namespace HorrorTags
 
 	/** A conversation with an AHorrorNPC ended. Context: its NPCTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_NPC_Talked);
+
+	/** A phone message came from a contact (UHorrorMessagesComponent). Context: the contact's ContactTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_MessageReceived);
+
+	/** A phone conversation reached its end. Context: the contact's ContactTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_ConversationFinished);
 }

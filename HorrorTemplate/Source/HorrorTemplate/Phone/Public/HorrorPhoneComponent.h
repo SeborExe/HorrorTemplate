@@ -204,6 +204,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Poses")
 	FTransform TorchPose = FTransform(FRotator(-4.0, -6.0, 0.0), FVector(32.0, 12.0, -15.0));
 
+	/**
+	 *  Phone transform relative to the camera while an app with Close Up (e.g. Messages) is open: close to the eyes and in
+	 *  the middle, so the screen fills much of the view and small text can be read
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Poses")
+	FTransform ReadPose = FTransform(FRotator(-4.0, 0.0, 0.0), FVector(19.0, 0.5, -1.5));
+
 	/** Phone transform relative to the camera when put away (below the view, where it comes from) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Poses")
 	FTransform StowedPose = FTransform(FRotator(40.0, 10.0, -25.0), FVector(18.0, 14.0, -42.0));
@@ -296,6 +303,9 @@ private:
 
 	/** 0 = UI pose .. 1 = flashlight pose */
 	float TorchAlpha = 0.0f;
+
+	/** 0 = UI pose .. 1 = close up (ReadPose), while the open app asks for it */
+	float ReadAlpha = 0.0f;
 
 	/** Index into Apps of the open app */
 	int32 OpenAppIndex = INDEX_NONE;

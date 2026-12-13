@@ -12,6 +12,8 @@
 #include "HorrorGameplayTags.h"
 #include "HorrorVisionLibrary.h"
 #include "MonologueComponent.h"
+#include "HorrorMessagesComponent.h"
+#include "Dialogue/DialogueAsset.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
 
@@ -249,6 +251,14 @@ void AHorrorEventTrigger::RunReactions()
 	if (Monologue.IsSet())
 	{
 		UHorrorMonologueLibrary::PlayComment(this, Monologue, MonologueMode);
+	}
+
+	if (PhoneContact && PhoneConversation)
+	{
+		if (UHorrorMessagesComponent* PlayerMessages = UHorrorMessagesComponent::Get(this))
+		{
+			PlayerMessages->StartPhoneConversation(PhoneContact, PhoneConversation);
+		}
 	}
 
 	for (AJumpscareActor* Jumpscare : Jumpscares)

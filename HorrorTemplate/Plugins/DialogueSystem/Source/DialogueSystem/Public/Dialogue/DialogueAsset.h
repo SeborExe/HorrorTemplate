@@ -38,7 +38,7 @@ enum class EDialogueOptionState : uint8
 // Kandydat na nastepny wezel (po Continue albo po wybraniu opcji). Kolejnosc na liscie
 // NextNodes = priorytet (w grafie: od gory). Wybierany jest pierwszy dostepny.
 USTRUCT(BlueprintType)
-struct FDialogueBranch
+struct DIALOGUESYSTEM_API FDialogueBranch
 {
 	GENERATED_BODY()
 
@@ -59,7 +59,7 @@ struct FDialogueBranch
 };
 
 USTRUCT(BlueprintType)
-struct FDialogueOption
+struct DIALOGUESYSTEM_API FDialogueOption
 {
 	GENERATED_BODY()
  
@@ -91,7 +91,7 @@ struct FDialogueOption
 };
 
 USTRUCT(BlueprintType)
-struct FDialogueNode
+struct DIALOGUESYSTEM_API FDialogueNode
 {
 	GENERATED_BODY()
 	
@@ -143,7 +143,7 @@ struct FDialogueNode
 };
 
 USTRUCT(BlueprintType)
-struct FDialogueStartEntry
+struct DIALOGUESYSTEM_API FDialogueStartEntry
 {
 	GENERATED_BODY()
 	

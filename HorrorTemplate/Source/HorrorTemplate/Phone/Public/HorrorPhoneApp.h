@@ -40,6 +40,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="App")
 	bool bVisible = true;
 
+	/** While open, the phone comes close to the eyes (the phone component's Read Pose), e.g. for reading messages */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="App")
+	bool bCloseUp = false;
+
 	/** The phone component that owns the app */
 	UPROPERTY(Transient)
 	TWeakObjectPtr<UHorrorPhoneComponent> OwnerPhone;
@@ -62,6 +66,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="App")
 	bool IsAppVisible() const { return bVisible; }
+
+	UFUNCTION(BlueprintPure, Category="App")
+	bool WantsCloseUp() const { return bCloseUp; }
 
 	/** Shows / hides the app on the home screen */
 	UFUNCTION(BlueprintCallable, Category="App")
@@ -94,6 +101,11 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category="App")
 	bool HandleBack();
 
+	/** Number on the app's icon (e.g. unread messages). 0 = no badge. The home screen reads it on "Badges Changed" */
+	UFUNCTION(BlueprintNativeEvent, BlueprintPure, Category="App")
+	int32 GetBadgeCount() const;
+
+	virtual int32 GetBadgeCount_Implementation() const { return 0; }
 	virtual void OnOpened_Implementation() {}
 	virtual void OnClosed_Implementation() {}
 	virtual bool HandleNavigate_Implementation(FIntPoint Direction) { return false; }

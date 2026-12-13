@@ -36,6 +36,7 @@ class UQuestManagerComponent;
  *   - Hidden Changed / Breath Changed - in a hiding spot: hints ("E Leave", "LMB Peek", "Space Hold breath"), breath bar
  *   - Game Over                   - the death screen text (UHorrorGameFlowLibrary::GameOver), drawn above the fade
  *   - Settings Changed            - the player's options changed (e.g. subtitle size); also once at the start
+ *   - Phone Notification          - a text message came while the phone is away ("New message from Mom")
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -102,6 +103,9 @@ public:
 
 	/** The player's options (UHorrorSettingsSubsystem): at the start and after every change */
 	void ApplySettings(const FHorrorSettingsData& Settings) { BP_SettingsChanged(Settings); }
+
+	/** A phone message came while the phone is away (UHorrorMessagesComponent): "New message from Title" */
+	void ShowPhoneNotification(const FText& Title, const FText& Text) { BP_PhoneNotification(Title, Text); }
 
 protected:
 
@@ -221,4 +225,11 @@ protected:
 	/** Breath 0..1 changed (holding it in a hiding spot, or refilling). Show a bar while below 1 */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Hiding", meta = (DisplayName = "Breath Changed"))
 	void BP_BreathChanged(float Breath, bool bHoldingBreath);
+
+	/**
+	 *  A phone message came while the phone is put away: show a short banner, e.g. "New message from <Title>" with
+	 *  Text under it, then hide it by itself (a few seconds). A newer one replaces the old one
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Phone", meta = (DisplayName = "Phone Notification"))
+	void BP_PhoneNotification(const FText& Title, const FText& Text);
 };

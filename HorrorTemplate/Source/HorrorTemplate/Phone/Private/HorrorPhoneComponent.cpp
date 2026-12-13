@@ -119,8 +119,11 @@ void UHorrorPhoneComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	// procedural raise / lower and pose change
 	const float TargetRaise = Mode != EHorrorPhoneMode::Stowed ? 1.0f : 0.0f;
 	const float TargetTorch = Mode == EHorrorPhoneMode::Torch ? 1.0f : 0.0f;
+	const UHorrorPhoneApp* ActiveApp = GetOpenApp();
+	const float TargetRead = Mode == EHorrorPhoneMode::Using && ActiveApp && ActiveApp->WantsCloseUp() ? 1.0f : 0.0f;
 	RaiseAlpha = FMath::FInterpConstantTo(RaiseAlpha, TargetRaise, DeltaTime, 1.0f / FMath::Max(RaiseTime, 0.05f));
 	TorchAlpha = FMath::FInterpConstantTo(TorchAlpha, TargetTorch, DeltaTime, 1.0f / FMath::Max(PoseChangeTime, 0.05f));
+	ReadAlpha = FMath::FInterpConstantTo(ReadAlpha, TargetRead, DeltaTime, 1.0f / FMath::Max(PoseChangeTime, 0.05f));
 
 	if (IsPhoneOut())
 	{
@@ -694,6 +697,7 @@ void UHorrorPhoneComponent::SnapStowed()
 	SetMode(EHorrorPhoneMode::Stowed);
 	RaiseAlpha = 0.0f;
 	TorchAlpha = 0.0f;
+	ReadAlpha = 0.0f;
 	bHeldPoseValid = false;
 
 	if (Phone)
@@ -707,9 +711,13 @@ FTransform UHorrorPhoneComponent::GetCurrentPose() const
 {
 	const float RaiseEase = FMath::InterpEaseInOut(0.0f, 1.0f, RaiseAlpha, 2.0f);
 	const float TorchEase = FMath::InterpEaseInOut(0.0f, 1.0f, TorchAlpha, 2.0f);
+	const float ReadEase = FMath::InterpEaseInOut(0.0f, 1.0f, ReadAlpha, 2.0f);
+
+	FTransform UsingPose;
+	UsingPose.Blend(UsePose, ReadPose, ReadEase);
 
 	FTransform UpPose;
-	UpPose.Blend(UsePose, TorchPose, TorchEase);
+	UpPose.Blend(UsingPose, TorchPose, TorchEase);
 
 	FTransform Pose;
 	Pose.Blend(StowedPose, UpPose, RaiseEase);

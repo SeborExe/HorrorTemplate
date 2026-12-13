@@ -20,6 +20,9 @@ enum class EQuestMonologueMoment : uint8
 	QuestFailed
 };
 
+/** A quest moment (Moment, QuestTag, StepTag for Step Entered), not sent while a save is loading */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FHorrorQuestMomentSignature, EQuestMonologueMoment, const FGameplayTag&, const FGameplayTag&);
+
 /** "When this happens in this quest, the player character says this" */
 USTRUCT(BlueprintType)
 struct HORRORTEMPLATE_API FQuestMonologue
@@ -77,6 +80,10 @@ public:
 	/** What the player character says when a quest starts / enters a step / ends */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Quest|Monologue")
 	TArray<FQuestMonologue> QuestMonologues;
+
+	/** Every quest moment of the story (started / step entered / completed / failed), muted like the monologues
+	 *  while a save is loading. C++ only (e.g. UHorrorMessagesComponent's quest conversations) */
+	FHorrorQuestMomentSignature OnQuestMoment;
 
 	// ISaveKitSaveable
 	virtual void SerializeCustomData(FArchive& Ar, int32 DataVersion) override;

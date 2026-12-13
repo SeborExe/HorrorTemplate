@@ -111,13 +111,17 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   dziennik trzyma referencję do assetu); pierwsze przeczytanie: flagi fabuły, `Event.Note.Read`, event Note Read;
   `UJournalComponent` na kontrolerze — dziennik pod J (kursor, blokada ruchu), zapis; HUD: Note Reading Changed,
   Journal Toggled, Journal Entry Added („Journal updated”); testowy mesh kartki `SourceArt/Notes/`.
-- 🔨 Telefon, etap 1 (kod 2026-12-13; edytor wg `Docs/Phone_Setup.md` zrobiony 2026-12-13, logika sprawdzona w PIE; czeka na strojenie `Grip` i jasności ekranu): własny model bez logo
-  (`SourceArt/Phone/`, skrypt), TAB wyciąga / chowa (animacja proceduralna + IK prawej ręki na `Grip` telefonu),
+- ✅ Telefon, etap 1 (test 2026-12-13; `Docs/Phone_Setup.md` + `Phone_Fix_1`..`5`): własny model bez logo
+  (`SourceArt/Phone/`, skrypt), TAB wyciąga / chowa (animacja proceduralna + IK prawej ręki; telefon na sockecie
+  `PhoneSocket` w dłoni, poza dopasowana do zasięgu ręki i zgięcia nadgarstka),
   ekran domowy z aplikacjami (strzałki / kółko, LPM / E, PPM / Esc), aplikacja Latarka; TAB przy włączonej latarce =
   trzymanie telefonu jak latarki (zwykłe sterowanie, PPM przełącza światło), przytrzymanie TAB chowa od razu i gasi;
   wspólna bateria, stalker widzi światło jak latarkę; przedmiot z prawej ręki chowany na czas telefonu; zapis
   baterii. `UHorrorPhoneComponent` na kontrolerze, `AHorrorPhone` (dziecko latarki), `UHorrorPhoneApp`,
-  `UHorrorPhoneWidget`. Dalsze etapy: dziennik jako aplikacja, SMS-y ze skryptu, połączenia przez dialog.
+  `UHorrorPhoneWidget`. Dalsze etapy: dziennik jako aplikacja, połączenia przez dialog.
+- ✅ Telefon, etap 2: aplikacja Wiadomości (2026-12-13, `Docs/Messages_Setup.md`, sprawdzone w PIE): kontakty
+  (`DA_Contact_*`), rozmowy SMS jako dialogi (`DLG_SMS_*`), odpowiedzi do wyboru, pisanie / wysyłanie, plakietki,
+  baner w telefonie i w HUD, zapis rozmów.
 - ✅ Upuszczanie i rzucanie (test 2026-12-08): G klik = upuszczenie przedmiotu z prawej ręki (potem lewej)
   z fizyką, G trzymane = rzut (siła rośnie z czasem, pasek na HUD, cięższe przedmioty lecą wolniej — masa
   z fizyki mesha); przedmiot zachowuje stan (latarka świeci dalej), skalę i zapisuje się w levelu; dźwięk

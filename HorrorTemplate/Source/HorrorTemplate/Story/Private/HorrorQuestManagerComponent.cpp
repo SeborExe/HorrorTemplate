@@ -34,13 +34,11 @@ void UHorrorQuestManagerComponent::BeginPlay()
 		OnSaveRequested.AddDynamic(this, &UHorrorQuestManagerComponent::HandleSaveRequested);
 	}
 
-	if (!QuestMonologues.IsEmpty())
-	{
-		OnQuestStarted.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestStartedForMonologue);
-		OnQuestStepChanged.AddDynamic(this, &UHorrorQuestManagerComponent::HandleStepChangedForMonologue);
-		OnQuestCompleted.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestCompletedForMonologue);
-		OnQuestFailed.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestFailedForMonologue);
-	}
+	// quest moments: the monologues and OnQuestMoment (phone conversations)
+	OnQuestStarted.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestStartedForMonologue);
+	OnQuestStepChanged.AddDynamic(this, &UHorrorQuestManagerComponent::HandleStepChangedForMonologue);
+	OnQuestCompleted.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestCompletedForMonologue);
+	OnQuestFailed.AddDynamic(this, &UHorrorQuestManagerComponent::HandleQuestFailedForMonologue);
 
 	Super::BeginPlay();
 }
@@ -104,6 +102,8 @@ void UHorrorQuestManagerComponent::PlayQuestMonologues(EQuestMonologueMoment Mom
 	{
 		return;
 	}
+
+	OnQuestMoment.Broadcast(Moment, QuestTag, StepTag);
 
 	const AActor* OwnerActor = GetOwner();
 	UMonologueComponent* Monologue = OwnerActor ? OwnerActor->FindComponentByClass<UMonologueComponent>() : nullptr;

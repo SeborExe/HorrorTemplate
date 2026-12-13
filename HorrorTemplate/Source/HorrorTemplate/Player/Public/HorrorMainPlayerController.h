@@ -14,6 +14,7 @@ class UJournalComponent;
 class UMonologueComponent;
 class UHorrorConversationComponent;
 class UHorrorPhoneComponent;
+class UHorrorMessagesComponent;
 class UUserWidget;
 class UQuestManagerComponent;
 class UForcedLookComponent;
@@ -89,6 +90,10 @@ protected:
 	/** The player's phone (TAB): spawns the phone actor, apps, flashlight mode. Battery saved with the controller */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Phone", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UHorrorPhoneComponent> Phone;
+
+	/** The phone's text messages: contacts, chats, conversations (dialogue graphs). Saved with the controller */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Phone", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UHorrorMessagesComponent> Messages;
 
 	/** A UI that holds the input (the dialogue): it gets the focus back when the pause menu closes */
 	TWeakObjectPtr<UUserWidget> ModalWidget;
@@ -177,6 +182,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Phone")
 	UHorrorPhoneComponent* GetPhone() const { return Phone; }
+
+	UFUNCTION(BlueprintPure, Category="Phone")
+	UHorrorMessagesComponent* GetMessages() const { return Messages; }
 
 	/**
 	 *  A widget that holds the input with UI-only mode (the dialogue). Closing the pause menu focuses it again

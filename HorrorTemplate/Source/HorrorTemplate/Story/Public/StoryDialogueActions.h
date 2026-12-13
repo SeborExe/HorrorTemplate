@@ -10,6 +10,8 @@
 #include "StoryDialogueActions.generated.h"
 
 class UCameraShakeBase;
+class UHorrorPhoneContact;
+class UDialogueAsset;
 
 /**
  *  Dialogue option actions that bridge the Dialogue System and the Quest System.
@@ -118,6 +120,32 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera", meta = (ClampMin = 0))
 	float Scale = 1.0f;
+
+	virtual FText GetDescription_Implementation() const override;
+
+protected:
+
+	virtual void Execute_Implementation(APlayerController* PlayerController, AActor* Speaker) override;
+};
+
+/** A contact starts writing on the phone (UHorrorMessagesComponent), e.g. after a call or from another chat */
+UCLASS(meta = (DisplayName = "Start Phone Conversation"))
+class HORRORTEMPLATE_API UDialogueAction_StartPhoneConversation : public UDialogueAction
+{
+	GENERATED_BODY()
+
+public:
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone")
+	TObjectPtr<UHorrorPhoneContact> Contact;
+
+	/** The text conversation (DLG_SMS_*) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone")
+	TObjectPtr<UDialogueAsset> Conversation;
+
+	/** A conversation already running with this contact is dropped. Off = it keeps running and this one doesn't start */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone")
+	bool bReplaceRunning = true;
 
 	virtual FText GetDescription_Implementation() const override;
 

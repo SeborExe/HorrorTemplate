@@ -7,6 +7,8 @@
 #include "MonologueComponent.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
+#include "HorrorMessagesComponent.h"
+#include "Dialogue/DialogueAsset.h"
 #include "HorrorTemplate.h"
 
 #define LOCTEXT_NAMESPACE "StoryDialogueActions"
@@ -109,6 +111,29 @@ void UDialogueAction_PlayCameraShake::Execute_Implementation(APlayerController* 
 FText UDialogueAction_PlayCameraShake::GetDescription_Implementation() const
 {
 	return FText::Format(LOCTEXT("ShakeDesc", "Camera shake {0}"), FText::FromString(GetNameSafe(*Shake)));
+}
+
+// ---------------------------------------------------------------- Start Phone Conversation
+
+void UDialogueAction_StartPhoneConversation::Execute_Implementation(APlayerController* PlayerController, AActor* Speaker)
+{
+	UHorrorMessagesComponent* Messages = PlayerController ? PlayerController->FindComponentByClass<UHorrorMessagesComponent>() : nullptr;
+	if (!Messages)
+	{
+		Messages = UHorrorMessagesComponent::Get(this);
+	}
+
+	if (!Messages || !Messages->StartPhoneConversation(Contact, Conversation, bReplaceRunning))
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Dialogue action '%s': phone conversation %s with %s did not start."),
+			*GetNameSafe(this), *GetNameSafe(Conversation), *GetNameSafe(Contact));
+	}
+}
+
+FText UDialogueAction_StartPhoneConversation::GetDescription_Implementation() const
+{
+	return FText::Format(LOCTEXT("PhoneDesc", "Phone: {0} writes {1}"),
+		FText::FromString(GetNameSafe(Contact)), FText::FromString(GetNameSafe(Conversation)));
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -15,6 +15,8 @@ class UBoxComponent;
 class UCameraShakeBase;
 class USceneComponent;
 class USoundBase;
+class UHorrorPhoneContact;
+class UDialogueAsset;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEventTriggeredSignature, AActor*, InstigatorActor);
 
@@ -28,7 +30,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEventTriggeredSignature, AActor*, I
  *
  *  Built-in reactions, all optional: grant / remove story flags, a sound (2D or 3D at FocusPoint),
  *  a camera shake, a fear spike, a forced look at FocusPoint, trigger listed jumpscares, a monologue
- *  (the player character says something - an asset or one line typed here).
+ *  (the player character says something - an asset or one line typed here), a phone conversation
+ *  (a contact starts writing: PhoneContact + PhoneConversation).
  *  Anything else: the "Event Triggered" Blueprint event in a subclass, or bind On Triggered from
  *  the Level Blueprint (select the placed trigger, right click in the Level Blueprint).
  *  Also reports the quest event Event.Trigger.Fired with TriggerTag as context.
@@ -181,6 +184,14 @@ protected:
 	/** Queue: after whatever is being said; Interrupt: at once; If Silent: only when nothing is said */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
 	EMonologuePlayMode MonologueMode = EMonologuePlayMode::Queue;
+
+	/** A contact who starts writing on the phone (with Phone Conversation). Empty = nothing */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
+	TObjectPtr<UHorrorPhoneContact> PhoneContact;
+
+	/** The text conversation (DLG_SMS_*) the Phone Contact starts. A running one with the contact is replaced */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
+	TObjectPtr<UDialogueAsset> PhoneConversation;
 
 	// --- state
 

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "HorrorPhoneTypes.h"
+#include "HorrorPhoneMessageTypes.h"
 #include "HorrorPhoneWidget.generated.h"
 
 class UHorrorPhoneApp;
@@ -59,6 +60,43 @@ public:
 	/** Stowed / Using / Torch, e.g. dim the screen while the phone is held as a flashlight */
 	UFUNCTION(BlueprintImplementableEvent, Category="Phone")
 	void ModeChanged(EHorrorPhoneMode Mode);
+
+	/** An app's badge may have changed (Get Badge Count on the apps), e.g. a new unread message */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone")
+	void BadgesChanged();
+
+	/** A message came while the phone UI is up but its chat is not open: a banner over the screen */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Messages")
+	void MessageNotification(const FHorrorPhoneContactView& Contact, const FText& Text);
+
+	// ---------- Messages app (UHorrorPhoneApp_Messages)
+
+	/** Show the contacts list (most recent chat first) with the highlighted contact */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Messages")
+	void MessagesShowContacts(const TArray<FHorrorPhoneContactView>& Contacts, int32 SelectedIndex);
+
+	/** The highlighted contact changed (index into the Messages Show Contacts list) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Messages")
+	void MessagesContactSelected(int32 SelectedIndex);
+
+	/** Show the chat with the contact: all its messages, oldest first (scroll to the end) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Messages")
+	void MessagesShowChat(const FHorrorPhoneContactView& Contact, const TArray<FHorrorPhoneMessage>& Messages);
+
+	/** A new message in the open chat (add a bubble at the end, scroll to it) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Messages")
+	void MessagesMessageAdded(const FHorrorPhoneMessage& Message);
+
+	/**
+	 *  The open chat's state: the contact "typing...", the replies under the chat (SelectedReply = highlighted,
+	 *  -1 = no replies) and the text in the input field (the chosen reply being typed)
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Messages")
+	void MessagesStatusChanged(bool bContactTyping, const TArray<FHorrorPhoneReplyView>& Replies, int32 SelectedReply, const FText& TypedText);
+
+	/** Up / down in a chat with no replies: scroll the messages (Direction +1 = up / older) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Messages")
+	void MessagesScroll(int32 Direction);
 
 private:
 

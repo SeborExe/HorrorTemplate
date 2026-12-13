@@ -18,4 +18,6 @@ namespace HorrorTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Power_Restored, "Event.Power.Restored", "A fuse box got power back. Context: its Circuits + InteractableTag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Note_Read, "Event.Note.Read", "A note was read for the first time. Context: its NoteTag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_NPC_Talked, "Event.NPC.Talked", "A conversation with an NPC ended. Context: its NPCTag");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Phone_MessageReceived, "Event.Phone.MessageReceived", "A phone message came from a contact. Context: its ContactTag");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Phone_ConversationFinished, "Event.Phone.ConversationFinished", "A phone conversation reached its end. Context: the contact's ContactTag");
 }
