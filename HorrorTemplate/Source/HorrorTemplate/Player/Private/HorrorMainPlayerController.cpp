@@ -18,6 +18,7 @@
 #include "HorrorGameFlow.h"
 #include "HorrorMenus.h"
 #include "HorrorConversationComponent.h"
+#include "HorrorPhoneComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "HorrorSettings.h"
 #include "Blueprint/UserWidget.h"
@@ -32,6 +33,7 @@ AHorrorMainPlayerController::AHorrorMainPlayerController()
 	Journal = CreateDefaultSubobject<UJournalComponent>(TEXT("Journal"));
 	Monologue = CreateDefaultSubobject<UMonologueComponent>(TEXT("Monologue"));
 	Conversation = CreateDefaultSubobject<UHorrorConversationComponent>(TEXT("Conversation"));
+	Phone = CreateDefaultSubobject<UHorrorPhoneComponent>(TEXT("Phone"));
 }
 
 void AHorrorMainPlayerController::BeginPlay()

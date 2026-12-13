@@ -72,6 +72,8 @@ rozmowach (2026-12-01 … 2026-12-13). Przeczytaj go razem z `ROADMAP.md` (co je
     `Tags`, `World`.
   - **Parametry eventów BP** (BlueprintImplementableEvent) też nie mogą mieć nazw pól klasy, bo kod generowany
     przez UHT je deklaruje. Przykład: `FullText` / `bVoiced` w widgecie dialogu.
+- `TWeakObjectPtr<UKlasa>` z klasą tylko zadeklarowaną (`class UKlasa;`): przypisanie (`Ptr = X;`) lub `Ptr.Get()`
+  w funkcji inline w nagłówku → C2679. Takie settery / gettery pisz w .cpp, który dołącza pełny nagłówek.
 - `UNavigationSystemV1::GetCurrent<UNavigationSystemV1>(World)` → C2275; używaj `UNavigationSystemV1::GetCurrent(World)`.
 - `FReply` w widgetach wymaga modułu `SlateCore`. Klasa pochodna od widgetu CommonUI wymaga `CommonUI` w Build.cs.
 - Tryb wejścia (`SetInputMode`) **przetrwa OpenLevel**: po menu (UI-only) gra nie miała sterowania.
@@ -99,17 +101,17 @@ Wszystko z ROADMAP oznaczone ✅ jest zbudowane i przetestowane przez użytkowni
   „Stranger” w `Lvl_StalkerTest`, `DLG_Test`).
 
 Otwarte:
-- 🔨 **NPC (postacie niewrogie)** - kod C++ napisany 2026-12-13 (`AHorrorNPC`, `AHorrorNPCController`,
-  `UHorrorNPCAnimInstance`, szczegóły w CLAUDE.md i ROADMAP), instrukcja edytora `Docs/NPC_Setup.md`. Czeka na build
-  w Riderze, wykonanie instrukcji i test. Wybrany zakres: komendy jak u stalkera, reakcja na gracza (zerkanie,
-  obrót, barki), rozmowa z wariantami dialogów, dziwne zachowania (Stare / Ignore / znikanie, gdy gracz nie patrzy).
-  Manekin UE5 na razie.
+- ✅ **NPC (postacie niewrogie)** - przetestowane 2026-12-13 (`AHorrorNPC`, `BP_NPC_Test` „Neighbour” w
+  `Lvl_StalkerTest`, instrukcja `Docs/NPC_Setup.md`). Manekin UE5 na razie.
+- 🔨 **Telefon, etap 1** - kod w repo od 2026-12-13 (`Phone/`, model w `SourceArt/Phone/`). Czeka na build,
+  instrukcję edytora `Docs/Phone_Setup.md` (Claude w Riderze) i test. Najbardziej niepewne: orientacja importu
+  OBJ i obrót `Grip` (dłoń), do dostrojenia w PIE z `Horror.Phone.Debug 1`.
 - 🔨 **Dźwięki stalkera i muzyka zagrożenia** - kod i sloty gotowe (`Docs/Stalker_Audio_Setup.md`), użytkownik
   nie ma jeszcze plików dźwiękowych. Gdy je doda, trzeba je podpiąć wg tej instrukcji i przetestować.
 - Mapa testowa: `Lvl_StalkerTest`. Główna: `Lvl_FirstPerson`. Menu: `Lvl_MainMenu`.
 - „New Game Map” w Horror Template = na razie `Lvl_StalkerTest`.
 
-## 6. Następny krok (pytania zadane 2026-12-13, kod NPC napisany - patrz sekcja 5)
+## 6. Następny krok (NPC zrobione 2026-12-13; telefon etap 1 w toku od 2026-12-13; poniżej opis etapu NPC dla historii, dalej kolejka)
 
 Kolejny etap to **postacie niewrogie (NPC)**: oskryptowani ludzie, np.:
 - idź do punktu, stój, patrz na gracza, odejdź;
@@ -126,8 +128,8 @@ Wskazówki techniczne na ten etap:
 - prawdziwy NPC powinien być klasą C++ z interakcją „Talk” i `UDialogueComponent`.
 
 Dalej w kolejce (z rozmowy 2026-12-12):
-1. Telefon z aplikacjami: dziennik jako aplikacja, SMS-y ze skryptu, połączenia przez dialog z
-   `bFaceSpeaker = false`, opcjonalnie latarka.
+1. Telefon z aplikacjami: etap 1 (model, TAB, ekran domowy, latarka) napisany 2026-12-13. Dalej: dziennik jako
+   aplikacja, SMS-y ze skryptu, połączenia przez dialog z `bFaceSpeaker = false`.
 2. Minigierka przy skrzynce z bezpiecznikami (hak już jest: `Fuse Box Used` + `Restore Power`).
 3. Animacje stalkera: zaglądanie, wyciąganie, atak (najpierw wybór modelu postaci).
 4. Okna (brak pomysłu na mechanikę - na koniec).
@@ -167,6 +169,7 @@ Dalej w kolejce (z rozmowy 2026-12-12):
 - **Monolog i dialogi:** `Monologue_Setup`, `Subtitle_Layout_Fix`, `Dialogue_Setup`.
 - **Gracz i kryjówki:** `Crouch_Setup`, `Zoom_Setup`, `Drop_Setup`, `Hiding_Setup`, `Hiding_EntryPoint`.
 - **Notatki:** `Notes_Setup`, `NoteData_Setup`.
+- **NPC i telefon:** `NPC_Setup`, `Phone_Setup`.
 - **Grafika:** `M_Bulb`, `VHS_PostProcess`, `VHS_Fear`.
 
 Każda zaczyna się od listy tego, co daje C++. To dobry wzór dla nowych instrukcji.

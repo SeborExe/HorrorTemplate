@@ -111,7 +111,13 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   dziennik trzyma referencję do assetu); pierwsze przeczytanie: flagi fabuły, `Event.Note.Read`, event Note Read;
   `UJournalComponent` na kontrolerze — dziennik pod J (kursor, blokada ruchu), zapis; HUD: Note Reading Changed,
   Journal Toggled, Journal Entry Added („Journal updated”); testowy mesh kartki `SourceArt/Notes/`.
-- ❌ Telefon z aplikacjami, dziennik jako jedna z nich (później).
+- 🔨 Telefon, etap 1 (kod 2026-12-13; edytor wg `Docs/Phone_Setup.md` zrobiony 2026-12-13, logika sprawdzona w PIE; czeka na strojenie `Grip` i jasności ekranu): własny model bez logo
+  (`SourceArt/Phone/`, skrypt), TAB wyciąga / chowa (animacja proceduralna + IK prawej ręki na `Grip` telefonu),
+  ekran domowy z aplikacjami (strzałki / kółko, LPM / E, PPM / Esc), aplikacja Latarka; TAB przy włączonej latarce =
+  trzymanie telefonu jak latarki (zwykłe sterowanie, PPM przełącza światło), przytrzymanie TAB chowa od razu i gasi;
+  wspólna bateria, stalker widzi światło jak latarkę; przedmiot z prawej ręki chowany na czas telefonu; zapis
+  baterii. `UHorrorPhoneComponent` na kontrolerze, `AHorrorPhone` (dziecko latarki), `UHorrorPhoneApp`,
+  `UHorrorPhoneWidget`. Dalsze etapy: dziennik jako aplikacja, SMS-y ze skryptu, połączenia przez dialog.
 - ✅ Upuszczanie i rzucanie (test 2026-12-08): G klik = upuszczenie przedmiotu z prawej ręki (potem lewej)
   z fizyką, G trzymane = rzut (siła rośnie z czasem, pasek na HUD, cięższe przedmioty lecą wolniej — masa
   z fizyki mesha); przedmiot zachowuje stan (latarka świeci dalej), skalę i zapisuje się w levelu; dźwięk
@@ -154,7 +160,7 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
 - ✅ Gracz w kryjówce jest niewidoczny dla stalkera (sprawdza `UHidingComponent::IsHidden`).
 - ✅ NavMesh + otwieranie drzwi przez AI (skrzydło drzwi nie wycina NavMesha; zaryglowane drzwi go
   zatrzymują — szarpie i odpuszcza).
-- 🔨 Postacie niewrogie, NPC (C++ 2026-12-13; edytor wg `Docs/NPC_Setup.md` zrobiony 2026-12-13: `ABP_NPC` z Look At, `DLG_NPC_Again`, `BP_NPC_Test`, `NPCRoute` w `Lvl_StalkerTest`; czeka na test w PIE):
+- ✅ Postacie niewrogie, NPC (test 2026-12-13; edytor wg `Docs/NPC_Setup.md`: `ABP_NPC` z Look At, `DLG_NPC_Again`, `BP_NPC_Test`, `NPCRoute` w `Lvl_StalkerTest`):
   `AHorrorNPC` + `AHorrorNPCController` (`AI/`). Komendy: idź do, trasa (`AStalkerRoute`, postoje, rozglądanie,
   losowość), stój, odejdź (i zniknij), pojaw się, pokaż / ukryj, obróć się do / tyłem do gracza, patrz na punkt.
   Reakcja (Attention): Normal = gdy gracz blisko, zerka na niego głową (losowo), przy dużym kącie obraca się całym

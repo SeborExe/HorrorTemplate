@@ -11,6 +11,7 @@
 #include "JournalComponent.h"
 #include "HorrorMainPlayerController.h"
 #include "HorrorPlayerAnimInstance.h"
+#include "HorrorPhoneComponent.h"
 #include "HorrorSettings.h"
 #include "ItemBase.h"
 #include "Camera/CameraComponent.h"
@@ -18,6 +19,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
+#include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HorrorTemplate.h"
 
@@ -206,6 +208,22 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		EnhancedInputComponent->BindAction(UseLeftAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoUseLeftReleased);
 		EnhancedInputComponent->BindAction(UseLeftAction, ETriggerEvent::Canceled, this, &AHorrorPlayerPawn::DoUseLeftReleased);
 		EnhancedInputComponent->BindAction(UseRightAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoUseRightHand);
+
+		// TAB: the phone (press = out / switch mode, hold = away)
+		if (PhoneAction)
+		{
+			EnhancedInputComponent->BindAction(PhoneAction, ETriggerEvent::Started, this, &AHorrorPlayerPawn::DoPhonePressed);
+			EnhancedInputComponent->BindAction(PhoneAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoPhoneReleased);
+			EnhancedInputComponent->BindAction(PhoneAction, ETriggerEvent::Canceled, this, &AHorrorPlayerPawn::DoPhoneReleased);
+		}
+
+		// arrows / wheel in the phone UI
+		if (PhoneNavigateAction)
+		{
+			EnhancedInputComponent->BindAction(PhoneNavigateAction, ETriggerEvent::Triggered, this, &AHorrorPlayerPawn::DoPhoneNavigate);
+			EnhancedInputComponent->BindAction(PhoneNavigateAction, ETriggerEvent::Completed, this, &AHorrorPlayerPawn::DoPhoneNavigateReleased);
+			EnhancedInputComponent->BindAction(PhoneNavigateAction, ETriggerEvent::Canceled, this, &AHorrorPlayerPawn::DoPhoneNavigateReleased);
+		}
 	}
 	else
 	{
@@ -215,6 +233,14 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void AHorrorPlayerPawn::DoInteractPressed()
 {
+	// phone UI open: E selects
+	UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
+	if (PhoneComp && PhoneComp->IsUIOpen())
+	{
+		PhoneComp->Select();
+		return;
+	}
+
 	// in a hiding spot, E gets out
 	if (Hiding && Hiding->IsBusy())
 	{
@@ -262,6 +288,13 @@ void AHorrorPlayerPawn::DoAim(float Yaw, float Pitch)
 		return;
 	}
 
+	// looking at the phone: the view stays put
+	const UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
+	if (PhoneComp && PhoneComp->IsUIOpen())
+	{
+		return;
+	}
+
 	// while inspecting an item, look input spins the item instead of the player
 	if (Interaction && Interaction->IsInspecting())
 	{
@@ -279,6 +312,21 @@ void AHorrorPlayerPawn::DoMove(float Right, float Forward)
 {
 	if (Interaction && Interaction->IsInspecting())
 	{
+		return;
+	}
+
+	// phone UI open: slow walk, no sprint
+	const UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
+	if (PhoneComp && PhoneComp->IsUIOpen())
+	{
+		UCharacterMovementComponent* Movement = GetCharacterMovement();
+		if (Movement && Movement->MaxWalkSpeed > WalkSpeed)
+		{
+			Movement->MaxWalkSpeed = WalkSpeed;
+		}
+
+		const float MoveScale = PhoneComp->GetUseMoveScale();
+		Super::DoMove(Right * MoveScale, Forward * MoveScale);
 		return;
 	}
 
@@ -317,6 +365,13 @@ void AHorrorPlayerPawn::DoJumpStart()
 
 void AHorrorPlayerPawn::DoStartSprint()
 {
+	// no running while looking at the phone
+	const UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
+	if (PhoneComp && PhoneComp->IsUIOpen())
+	{
+		return;
+	}
+
 	// sprinting stands up
 	if (bIsCrouched || (GetCharacterMovement() && GetCharacterMovement()->bWantsToCrouch))
 	{
@@ -343,6 +398,14 @@ void AHorrorPlayerPawn::DoUseLeftHand()
 	if (Hiding && Hiding->IsBusy())
 	{
 		Hiding->SetPeeking(true);
+		return;
+	}
+
+	// phone UI open: LMB selects
+	UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
+	if (PhoneComp && PhoneComp->IsUIOpen())
+	{
+		PhoneComp->Select();
 		return;
 	}
 
@@ -378,6 +441,19 @@ void AHorrorPlayerPawn::DoUseRightHand()
 {
 	if (Hiding && Hiding->IsBusy())
 	{
+		return;
+	}
+
+	// the phone is the right hand's item while it is out: RMB = back in the UI, LED on / off as a flashlight
+	UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
+	if (PhoneComp && PhoneComp->IsUIOpen())
+	{
+		PhoneComp->Back();
+		return;
+	}
+	if (PhoneComp && PhoneComp->IsTorch())
+	{
+		PhoneComp->ToggleFlashlight();
 		return;
 	}
 
@@ -420,6 +496,14 @@ void AHorrorPlayerPawn::DoCancel()
 		return;
 	}
 
+	// phone UI open: Esc = back
+	UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
+	if (PhoneComp && PhoneComp->IsUIOpen())
+	{
+		PhoneComp->Back();
+		return;
+	}
+
 	// reading -> back to inspecting; inspecting -> put the item back
 	if (Interaction && (Interaction->IsInspecting() || Interaction->IsReading()))
 	{
@@ -450,7 +534,8 @@ void AHorrorPlayerPawn::DoZoomPressed()
 	const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
 	const UJournalComponent* Journal = PlayerController ? PlayerController->GetJournal() : nullptr;
 
-	if (!FocusZoom || (Interaction && Interaction->IsInspecting()) || (Journal && Journal->IsJournalOpen()))
+	const UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
+	if (!FocusZoom || (Interaction && Interaction->IsInspecting()) || (Journal && Journal->IsJournalOpen()) || (PhoneComp && PhoneComp->IsUIOpen()))
 	{
 		return;
 	}
@@ -554,6 +639,13 @@ bool AHorrorPlayerPawn::DropHeldItem(float Charge)
 		return false;
 	}
 
+	// the phone is in the hand (the hidden item stays put)
+	const UHorrorPhoneComponent* PhoneComp = PlayerController->GetPhone();
+	if (PhoneComp && PhoneComp->IsPhoneOut())
+	{
+		return false;
+	}
+
 	// right hand (or the two handed item), else the left
 	AItemBase* Item = PlayerInventory->GetEquippedItem(EItemEquipHand::Right);
 	if (!Item)
@@ -604,6 +696,44 @@ bool AHorrorPlayerPawn::DropHeldItem(float Charge)
 	}
 
 	return true;
+}
+
+UHorrorPhoneComponent* AHorrorPlayerPawn::GetPhoneComponent() const
+{
+	const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
+	return PlayerController ? PlayerController->GetPhone() : nullptr;
+}
+
+void AHorrorPlayerPawn::DoPhonePressed()
+{
+	if (UHorrorPhoneComponent* PhoneComp = GetPhoneComponent())
+	{
+		PhoneComp->PhonePressed();
+	}
+}
+
+void AHorrorPlayerPawn::DoPhoneReleased()
+{
+	if (UHorrorPhoneComponent* PhoneComp = GetPhoneComponent())
+	{
+		PhoneComp->PhoneReleased();
+	}
+}
+
+void AHorrorPlayerPawn::DoPhoneNavigate(const FInputActionValue& Value)
+{
+	if (UHorrorPhoneComponent* PhoneComp = GetPhoneComponent())
+	{
+		PhoneComp->Navigate(Value.Get<FVector2D>());
+	}
+}
+
+void AHorrorPlayerPawn::DoPhoneNavigateReleased()
+{
+	if (UHorrorPhoneComponent* PhoneComp = GetPhoneComponent())
+	{
+		PhoneComp->NavigateReleased();
+	}
 }
 
 FSaveKitPolicy AHorrorPlayerPawn::GetSavePolicy_Implementation() const

@@ -48,6 +48,7 @@ public class HorrorTemplate : ModuleRules
 			"HorrorTemplate/Events/Public",
 			"HorrorTemplate/Interaction/Public",
 			"HorrorTemplate/Items/Public",
+			"HorrorTemplate/Phone/Public",
 			"HorrorTemplate/Player/Public",
 			"HorrorTemplate/Power/Public",
 			"HorrorTemplate/Story/Public",

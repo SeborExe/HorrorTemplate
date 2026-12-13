@@ -15,7 +15,9 @@ class UFearComponent;
 class UFocusZoomComponent;
 class UHidingComponent;
 class UInventoryComponent;
+class UHorrorPhoneComponent;
 class AItemBase;
+struct FInputActionValue;
 
 /**
  *  First person player pawn for the Horror game.
@@ -27,6 +29,9 @@ class AItemBase;
  *  and movement input are suppressed here while an item is being inspected.
  *  Listens to the controller's inventory and forwards hand equip changes to any
  *  UHorrorPlayerAnimInstance on its meshes, which pick the hand hold poses.
+ *  Phone (UHorrorPhoneComponent on the controller): TAB takes it out / puts it away. While its UI is open the look
+ *  is locked, walking is slower (no sprint), arrows / wheel navigate, LMB / E select, RMB / Esc go back; held as a
+ *  flashlight RMB switches its LED. No dropping while the phone is out.
  *  Saving (SaveKit): global record "PlayerPawn" with its transform, restored only when
  *  a save is loaded - after a map change the pawn stays at the PlayerStart.
  */
@@ -125,6 +130,14 @@ protected:
 	/** Use Right Hand Input Action (RMB). Activates UseItem on the right hand's item */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
 	TObjectPtr<UInputAction> UseRightAction;
+
+	/** Phone Input Action (TAB, no triggers). Press = take out / switch mode, hold = put away at once */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
+	TObjectPtr<UInputAction> PhoneAction;
+
+	/** Phone navigation Input Action (Axis2D: arrows = X / Y, mouse wheel = X). Only used while the phone UI is open */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Input")
+	TObjectPtr<UInputAction> PhoneNavigateAction;
 
 	/** Ground speed while walking. Applied to MaxWalkSpeed on spawn */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Movement", meta = (ClampMin = 0, Units = "cm/s"))
@@ -262,6 +275,17 @@ protected:
 
 	/** G released: drops (short press) or throws (held) the item in the right hand, else the left */
 	virtual void DoDropReleased();
+
+	/** TAB pressed / released: the phone */
+	virtual void DoPhonePressed();
+	virtual void DoPhoneReleased();
+
+	/** Arrows / wheel: phone UI navigation */
+	void DoPhoneNavigate(const FInputActionValue& Value);
+	void DoPhoneNavigateReleased();
+
+	/** The controller's phone, or null */
+	UHorrorPhoneComponent* GetPhoneComponent() const;
 
 public:
 

@@ -7,6 +7,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "HorrorSettings.generated.h"
 
+class AHorrorPhone;
 class APlayerController;
 class UHorrorDialogueWidget;
 class UMaterialParameterCollection;
@@ -148,6 +149,12 @@ public:
 	/** The dialogue view used by Start Conversation (WBP_Dialogue, parent HorrorDialogueWidget) */
 	UPROPERTY(Config, EditAnywhere, Category = "Dialogue")
 	TSoftClassPtr<UHorrorDialogueWidget> DialogueWidgetClass;
+
+	// ---------- phone
+
+	/** The phone in the player's hand (BP_Phone, parent HorrorPhone). Spawned by the controller's Phone component; empty = no phone */
+	UPROPERTY(Config, EditAnywhere, Category = "Phone")
+	TSoftClassPtr<AHorrorPhone> PhoneClass;
 
 	// ---------- threat music (UHorrorThreatMusicSubsystem). Looping sounds, Sound Class = Music
 
