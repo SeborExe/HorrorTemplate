@@ -107,14 +107,16 @@ Otwarte:
   `Lvl_StalkerTest`, instrukcja `Docs/NPC_Setup.md`). Manekin UE5 na razie.
 - ✅ **Telefon, etap 1** - przetestowany 2026-12-13 (`Phone/`, model w `SourceArt/Phone/`, instrukcje
   `Phone_Setup` + `Phone_Fix_1`..`5`). Telefon siedzi na sockecie `PhoneSocket` (`hand_r`), pozy w C++ bez nadpisań w BP.
-- 🔨 **Telefon, etap 2: Wiadomości** - od 2026-12-13: lista kontaktów → rozmowa jak w messengerze, wiadomości
-  przychodzące i odpowiedzi gracza sterowane jak dialog. Najpierw pytania do użytkownika.
+- ✅ **Telefon, etap 2: Wiadomości** - przetestowane 2026-12-13 (`Docs/Messages_Setup.md`): kontakty, rozmowy SMS
+  na grafach dialogu, powiadomienia, zapis; przybliżenie telefonu w aplikacji (Read Pose).
+- 🔨 **Telefon, etap 3: Aparat + Galeria** - od 2026-12-13: robienie zdjęć z filtrem, galeria. Pytania wysłane,
+  czekamy na odpowiedzi użytkownika.
 - 🔨 **Dźwięki stalkera i muzyka zagrożenia** - kod i sloty gotowe (`Docs/Stalker_Audio_Setup.md`), użytkownik
   nie ma jeszcze plików dźwiękowych. Gdy je doda, trzeba je podpiąć wg tej instrukcji i przetestować.
 - Mapa testowa: `Lvl_StalkerTest`. Główna: `Lvl_FirstPerson`. Menu: `Lvl_MainMenu`.
 - „New Game Map” w Horror Template = na razie `Lvl_StalkerTest`.
 
-## 6. Następny krok (NPC i telefon etap 1 zrobione 2026-12-13; teraz aplikacja Wiadomości; poniżej opis etapu NPC dla historii, dalej kolejka)
+## 6. Następny krok (NPC, telefon etap 1 i Wiadomości zrobione 2026-12-13; teraz Aparat + Galeria; poniżej opis etapu NPC dla historii, dalej kolejka)
 
 Kolejny etap to **postacie niewrogie (NPC)**: oskryptowani ludzie, np.:
 - idź do punktu, stój, patrz na gracza, odejdź;
@@ -131,8 +133,8 @@ Wskazówki techniczne na ten etap:
 - prawdziwy NPC powinien być klasą C++ z interakcją „Talk” i `UDialogueComponent`.
 
 Dalej w kolejce (z rozmowy 2026-12-12):
-1. Telefon z aplikacjami: etap 1 (model, TAB, ekran domowy, latarka) zrobiony 2026-12-13. Teraz: Wiadomości
-   (kontakty, rozmowa, dialog przez SMS). Dalej: dziennik jako aplikacja, połączenia przez dialog z `bFaceSpeaker = false`.
+1. Telefon z aplikacjami: etap 1 (model, TAB, ekran domowy, latarka) i etap 2 (Wiadomości) zrobione 2026-12-13.
+   Teraz: Aparat + Galeria. Dalej: dziennik jako aplikacja, połączenia przez dialog z `bFaceSpeaker = false`.
 2. Minigierka przy skrzynce z bezpiecznikami (hak już jest: `Fuse Box Used` + `Restore Power`).
 3. Animacje stalkera: zaglądanie, wyciąganie, atak (najpierw wybór modelu postaci).
 4. Okna (brak pomysłu na mechanikę - na koniec).
@@ -172,7 +174,7 @@ Dalej w kolejce (z rozmowy 2026-12-12):
 - **Monolog i dialogi:** `Monologue_Setup`, `Subtitle_Layout_Fix`, `Dialogue_Setup`.
 - **Gracz i kryjówki:** `Crouch_Setup`, `Zoom_Setup`, `Drop_Setup`, `Hiding_Setup`, `Hiding_EntryPoint`.
 - **Notatki:** `Notes_Setup`, `NoteData_Setup`.
-- **NPC i telefon:** `NPC_Setup`, `Phone_Setup`, `Phone_Fix_1`..`Phone_Fix_5`.
+- **NPC i telefon:** `NPC_Setup`, `Phone_Setup`, `Phone_Fix_1`..`Phone_Fix_5`, `Messages_Setup`.
 - **Grafika:** `M_Bulb`, `VHS_PostProcess`, `VHS_Fear`.
 
 Każda zaczyna się od listy tego, co daje C++. To dobry wzór dla nowych instrukcji.

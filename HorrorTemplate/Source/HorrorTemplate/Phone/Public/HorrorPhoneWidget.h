@@ -10,6 +10,7 @@
 
 class UHorrorPhoneApp;
 class UHorrorPhoneComponent;
+class UTexture2D;
 
 /**
  *  Base class of the phone's screen UI (WBP_Phone), shown by the phone actor's Screen widget component.
@@ -97,6 +98,24 @@ public:
 	/** Up / down in a chat with no replies: scroll the messages (Direction +1 = up / older) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Messages")
 	void MessagesScroll(int32 Direction);
+
+	// ---------- Gallery app (UHorrorPhoneApp_Gallery)
+
+	/** Show the photo grid, newest first (Columns per row), with the highlighted one. Empty = "No photos" */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Gallery")
+	void GalleryShowGrid(const TArray<UTexture2D*>& Photos, int32 SelectedIndex, int32 Columns);
+
+	/** The highlighted thumbnail changed (index into the Gallery Show Grid list) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Gallery")
+	void GallerySelectionChanged(int32 SelectedIndex);
+
+	/** Show one photo big: its time, and "Index + 1 / Count" */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Gallery")
+	void GalleryShowPhoto(UTexture2D* Photo, const FText& Time, int32 Index, int32 Count);
+
+	/** Show / hide "Delete photo?  LMB / E: Delete   RMB: Cancel" over the photo */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Gallery")
+	void GalleryDeletePrompt(bool bShow);
 
 private:
 

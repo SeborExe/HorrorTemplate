@@ -83,6 +83,16 @@ public:
 	UFUNCTION(BlueprintPure, Category="Phone")
 	bool IsUIOpen() const { return Mode == EHorrorPhoneMode::Using; }
 
+	/** UI open in an app with Free Look (the Camera): mouse look turns the player */
+	UFUNCTION(BlueprintPure, Category="Phone")
+	bool IsLookFree() const;
+
+	/** Look speed multiplier from the open app (1 without Free Look) */
+	float GetLookScale() const;
+
+	/** 0 .. 1: how far the phone has come to the Read Pose (close up apps) */
+	float GetCloseUpAlpha() const { return ReadAlpha; }
+
 	/** The phone is in the hand or still on its way into the pocket */
 	UFUNCTION(BlueprintPure, Category="Phone")
 	bool IsPhoneOut() const { return Mode != EHorrorPhoneMode::Stowed || RaiseAlpha > 0.0f; }

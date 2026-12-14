@@ -957,6 +957,36 @@ journal as an app, scripted SMS, calls through the dialogue system.
   - PIE check: raise, app open, LED, battery drain, Torch / Using and hold-to-stow all work.
   - The C++ pose defaults are final: keep no Use / Torch / Stowed Pose overrides in `BP_MainHorrorPlayerController`.
   - Apps (since step 2): `BP_MainHorrorPlayerController` → Phone → Apps = [Flashlight (`T_App_Flashlight`), Messages (`T_App_Messages`)].
+- Step 2, Messages app — C++ (`Phone/`, tested by the user Dec 13 2026):
+  - `UHorrorPhoneContact` (`HorrorPhoneMessageTypes.h`, Primary Data Asset `DA_Contact_*`): DisplayName, Avatar (soft;
+    empty = letter), ContactTag (context of the phone quest events), bKnownFromStart, History. Structs
+    `FHorrorPhoneMessage` (Sender Contact / Player, Text, Time), `FHorrorPhoneContactView`, `FHorrorPhoneReplyView`,
+    `FHorrorPhoneThread` (SaveGame: Contact soft, Messages, UnreadCount, LastActivity, Dialogue soft, NodeId,
+    bNodeDelivered; runtime phase / timers / replies / typed text).
+  - `UHorrorMessagesComponent` on the controller as `Messages` (`GetMessages()`), `ISaveKitSaveable` (saved with the
+    "Player" record; `OnSaveDataLoaded` resumes: delivered node → replies again, else the node is entered again).
+    Its own runner over `UDialogueAsset` data, not `UDialogueComponent` (whose EnterNode is private: no resume at a
+    node). Node Text = contact message; SpeakerName == `PlayerSpeakerName` ("Me") = the player's own message (typed +
+    sent by itself); empty Text = no message; Choice options = replies (`GetState` → Locked / Hidden); "[...]" option
+    = silent. After the reply is sent: option actions (`UDialogueAction::Run`), then `PickNextNode`. Timing: ReplyDelay,
+    ContactTypingSpeed, Min / MaxTypingTime, PlayerTypingSpeed, SendPause. Not viewed → unread, NotificationSound,
+    notification (phone UI open: widget `MessageNotification`, else HUD `ShowPhoneNotification`), `BadgesChanged`.
+    Quest events `Event.Phone.MessageReceived` / `Event.Phone.ConversationFinished` (context ContactTag). Delegates
+    OnMessageAdded, OnChatChanged (null = everything, after a load), OnConversationFinished.
+  - Start: `StartPhoneConversation(Contact, Conversation, bReplaceRunning)`, static `StartPhoneConversationForPlayer`,
+    dialogue action `UDialogueAction_StartPhoneConversation`, `AHorrorEventTrigger` PhoneContact + PhoneConversation,
+    `QuestConversations` (via `UHorrorQuestManagerComponent::OnQuestMoment`, a C++ multicast broadcast after the
+    monologue mute gate; the 4 quest handlers are now always bound).
+  - `UHorrorPhoneApp_Messages` (AppId `Messages`, `bCloseUp`): list (up / down, Select = chat, Back = home) and chat
+    (up / down = reply, past the first / last reply or with no replies = `MessagesScroll`; Select = `ChooseReply`;
+    Back = list). Binds the component's delegates and the phone's OnModeChanged (back from Torch = mark read) while open.
+  - `UHorrorPhoneApp`: `GetBadgeCount` (BlueprintNativeEvent), `bCloseUp` / `WantsCloseUp()`. `UHorrorPhoneWidget`:
+    BadgesChanged, MessageNotification, MessagesShowContacts / ContactSelected / ShowChat / MessageAdded /
+    StatusChanged / Scroll. `UHorrorHUDWidget`: `ShowPhoneNotification` → BP "Phone Notification".
+  - Close up: `UHorrorPhoneComponent::ReadPose` (19, 0.5, -1.5) pitch -4, blended by `ReadAlpha` (PoseChangeTime) while
+    Using with an open app that `WantsCloseUp()`; GetCurrentPose blends Use → Read, then → Torch. Tested OK.
+  - Plugin: `DIALOGUESYSTEM_API` added to `FDialogueBranch`, `FDialogueOption`, `FDialogueNode`, `FDialogueStartEntry`
+    (the game calls their methods).
 - Step 2, Messages app — editor setup per `Docs/Messages_Setup.md` (Dec 13 2026, compiled + saved, steps 9.1-9.9 checked in PIE):
   - Contacts: `/Game/Phone/Contacts/DA_Contact_Mom` (known from start, 3 history messages) and `DA_Contact_Jake`.
   - `/Game/Dialogue/DLG_SMS_Test`: graph pasted as node text. Node ids: S1 `Node_1`, S2 `Node_2` (3 options), S3 `Node_3`,
@@ -982,6 +1012,50 @@ journal as an app, scripted SMS, calls through the dialogue system.
     `DLG_SMS_Test`).
   - DSL notes: a call that mixes keywords needs the target as :`self`. World-context pins are hidden: don't pass `self`
     to `K2_ClearAndInvalidateTimerHandle`.
+- Step 3, Camera + Gallery apps — editor setup per `Docs/Camera_Setup.md` (Dec 13 2026, compiled + saved, steps 7.1-7.9
+  checked in PIE):
+  - Icons `T_App_Camera` / `T_App_Gallery` (UI settings like the others).
+  - `/Game/UI/Phone/M_PhoneCameraFilter`:
+    - Post Process, After Tonemapping.
+    - Custom HLSL snaps the UVs to 960 × 540 for `PostProcessInput0`.
+    - A second Custom adds a moving noise band (0.03) and `Night` × (0, 0.04, 0).
+  - `/Game/UI/Phone/WBP_CameraView` (parent `HorrorCameraViewWidget`):
+    - Root canvas:
+      - `FrameTint` (Border, no brush; its content colour tints everything inside, green in Night) → `FrameCanvas`:
+        8 corner Images, `FocusSquare`, `ModeRow` (red dot + `ModeText`), `StatusRow` (`ClockText`, `BatteryText`),
+        `BottomBox` (`ZoomText`, `HintText`).
+      - `ThumbBox` (`ThumbImage` 192 × 108 in a white border, `CountText`).
+      - `FailText`.
+      - `ShutterFlash` and `FadeOverlay`: both animated by float vars `FadeTime` / `FlashTime` in Tick, no widget
+        animations.
+    - `FailTimer` with custom event `HideFail`.
+    - ZoomText is built from integer tenths: `Conv_DoubleToText` printed "1,0x" under the Polish editor culture.
+  - `/Game/UI/Phone/WBP_GalleryThumb`: `Photo` (expose on spawn), `SetSelected` with brush vars, grey placeholder.
+  - `WBP_Phone`:
+    - `CameraPage` (icon + "Camera").
+    - `GalleryPage` → `GallerySwitcher`:
+      - `GalleryGridView`: `GalleryScroll` / `GalleryGrid`, `NoPhotosText`.
+      - `GalleryPhotoView` (Overlay): `GalleryPhoto` 520 × 292, `GalleryTimeText` / `GalleryIndexText`, `DeletePrompt`.
+    - Var `GalleryThumbs`; gallery events per the spec.
+  - Controller:
+    - PhoneCamera → View Widget Class `WBP_CameraView`, Filter Material `M_PhoneCameraFilter`; no sounds.
+    - Phone → Apps = Flashlight, Messages, Camera, Gallery.
+  - Test targets in `/Game/Blueprints/Test/`:
+    - `BP_PhotoTest_Marks` (stain, Always), placed `PhotoTest_Marks` (900, 500, 0).
+    - `BP_PhotoTest_Figure` (Manny + MM_Idle, Only On Photo), placed `PhotoTest_Figure` (1720, 920, 0).
+    - `BP_PhotoTest_Symbol` (circle + cross, emissive × 4, Through Camera), placed `PhotoTest_Symbol` (789, 700, 150).
+    - Materials `M_PhotoTest_Stain` / `M_PhotoTest_Symbol`. Components were added with `SubobjectDataSubsystem`.
+  - Camera Fix 1 (`Docs/Camera_Fix_1.md`, Dec 13 2026, checked in PIE). C++ Photo Lumen, Night Gain and Strip Hidden
+    Lighting; no BP overrides:
+    - Photos show the scene now, a little darker than the viewfinder: Photo Brightness 1.3 matched better (tried in
+      PIE only, the asset keeps 1.0).
+    - Night: no Lumen warning.
+    - The symbol no longer tints the room and casts no shadow.
+    - In Gallery and Messages the phone comes close (Read Pose) and only a sliver of the hand shows at the bottom
+      right; it doesn't hold the phone.
+    - Camera view cost: render thread about 13-15 ms vs 8 ms, GPU about 8-9 ms vs 6 ms (both capped at 60 fps).
+  - Python test gotcha: callbacks added to a dynamic delegate with `add_callable` must be kept referenced, or they can stop
+    firing.
 
 **Game core — events (`Events/`)**
 

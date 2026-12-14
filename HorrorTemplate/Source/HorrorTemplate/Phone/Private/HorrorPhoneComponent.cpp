@@ -448,6 +448,18 @@ float UHorrorPhoneComponent::GetHandIKAlpha() const
 	return FMath::SmoothStep(0.0f, 0.1f, RaiseAlpha);
 }
 
+bool UHorrorPhoneComponent::IsLookFree() const
+{
+	const UHorrorPhoneApp* ActiveApp = GetOpenApp();
+	return IsUIOpen() && ActiveApp && ActiveApp->WantsFreeLook();
+}
+
+float UHorrorPhoneComponent::GetLookScale() const
+{
+	const UHorrorPhoneApp* ActiveApp = GetOpenApp();
+	return IsUIOpen() && ActiveApp && ActiveApp->WantsFreeLook() ? ActiveApp->GetLookScale() : 1.0f;
+}
+
 UHorrorPhoneApp* UHorrorPhoneComponent::GetOpenApp() const
 {
 	return Apps.IsValidIndex(OpenAppIndex) ? Apps[OpenAppIndex].Get() : nullptr;

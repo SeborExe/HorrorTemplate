@@ -288,9 +288,9 @@ void AHorrorPlayerPawn::DoAim(float Yaw, float Pitch)
 		return;
 	}
 
-	// looking at the phone: the view stays put
+	// looking at the phone: the view stays put (not through the phone camera)
 	const UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
-	if (PhoneComp && PhoneComp->IsUIOpen())
+	if (PhoneComp && PhoneComp->IsUIOpen() && !PhoneComp->IsLookFree())
 	{
 		return;
 	}
@@ -303,7 +303,7 @@ void AHorrorPlayerPawn::DoAim(float Yaw, float Pitch)
 	}
 
 	// zoomed in: slower look, so aiming feels the same
-	const float LookScale = (FocusZoom ? FocusZoom->GetLookScale() : 1.0f) * LookSensitivity;
+	const float LookScale = (FocusZoom ? FocusZoom->GetLookScale() : 1.0f) * LookSensitivity * (PhoneComp ? PhoneComp->GetLookScale() : 1.0f);
 	const float PitchSign = bInvertLookY ? -1.0f : 1.0f;
 	Super::DoAim(Yaw * LookScale, Pitch * LookScale * PitchSign);
 }

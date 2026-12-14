@@ -15,6 +15,7 @@ class UMonologueComponent;
 class UHorrorConversationComponent;
 class UHorrorPhoneComponent;
 class UHorrorMessagesComponent;
+class UHorrorPhoneCameraComponent;
 class UUserWidget;
 class UQuestManagerComponent;
 class UForcedLookComponent;
@@ -94,6 +95,10 @@ protected:
 	/** The phone's text messages: contacts, chats, conversations (dialogue graphs). Saved with the controller */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Phone", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UHorrorMessagesComponent> Messages;
+
+	/** The phone camera (camera view, filter, photos and their save) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Phone", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UHorrorPhoneCameraComponent> PhoneCamera;
 
 	/** A UI that holds the input (the dialogue): it gets the focus back when the pause menu closes */
 	TWeakObjectPtr<UUserWidget> ModalWidget;
@@ -185,6 +190,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Phone")
 	UHorrorMessagesComponent* GetMessages() const { return Messages; }
+
+	UFUNCTION(BlueprintPure, Category="Phone")
+	UHorrorPhoneCameraComponent* GetPhoneCamera() const { return PhoneCamera; }
 
 	/**
 	 *  A widget that holds the input with UI-only mode (the dialogue). Closing the pause menu focuses it again

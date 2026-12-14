@@ -44,6 +44,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="App")
 	bool bCloseUp = false;
 
+	/** While open, mouse look turns the player (e.g. the Camera app); else the view stays put */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="App")
+	bool bFreeLook = false;
+
 	/** The phone component that owns the app */
 	UPROPERTY(Transient)
 	TWeakObjectPtr<UHorrorPhoneComponent> OwnerPhone;
@@ -69,6 +73,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="App")
 	bool WantsCloseUp() const { return bCloseUp; }
+
+	UFUNCTION(BlueprintPure, Category="App")
+	bool WantsFreeLook() const { return bFreeLook; }
+
+	/** Look speed multiplier while the app has Free Look (e.g. slower when the camera zooms) */
+	virtual float GetLookScale() const { return 1.0f; }
 
 	/** Shows / hides the app on the home screen */
 	UFUNCTION(BlueprintCallable, Category="App")

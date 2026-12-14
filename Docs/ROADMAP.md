@@ -121,7 +121,12 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   `UHorrorPhoneWidget`. Dalsze etapy: dziennik jako aplikacja, połączenia przez dialog.
 - ✅ Telefon, etap 2: aplikacja Wiadomości (2026-12-13, `Docs/Messages_Setup.md`, sprawdzone w PIE): kontakty
   (`DA_Contact_*`), rozmowy SMS jako dialogi (`DLG_SMS_*`), odpowiedzi do wyboru, pisanie / wysyłanie, plakietki,
-  baner w telefonie i w HUD, zapis rozmów.
+  baner w telefonie i w HUD, zapis rozmów; w Wiadomościach telefon podjeżdża bliżej oczu (Read Pose), czat
+  przewija się strzałkami także przy odpowiedziach.
+- 🔨 Telefon, etap 3: Aparat i Galeria (2026-12-13, `Docs/Camera_Setup.md`, sprawdzone w PIE): widok aparatu (filtr,
+  zoom 1-3x, tryby Photo / Flash / Night), zdjęcia z celami (`UHorrorPhotoTargetComponent`: zawsze / tylko przez
+  aparat / tylko na zdjęciu), galeria z usuwaniem, zapis zdjęć (JPEG), limit 30. Do poprawy: zdjęcia są dużo ciemniejsze
+  niż obraz w wizjerze (ekspozycja przechwytywania).
 - ✅ Upuszczanie i rzucanie (test 2026-12-08): G klik = upuszczenie przedmiotu z prawej ręki (potem lewej)
   z fizyką, G trzymane = rzut (siła rośnie z czasem, pasek na HUD, cięższe przedmioty lecą wolniej — masa
   z fizyki mesha); przedmiot zachowuje stan (latarka świeci dalej), skalę i zapisuje się w levelu; dźwięk

@@ -61,4 +61,7 @@ namespace HorrorTags
 
 	/** A phone conversation reached its end. Context: the contact's ContactTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_ConversationFinished);
+
+	/** A phone photo captured a UHorrorPhotoTargetComponent. Context: its PhotoTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_PhotoTaken);
 }

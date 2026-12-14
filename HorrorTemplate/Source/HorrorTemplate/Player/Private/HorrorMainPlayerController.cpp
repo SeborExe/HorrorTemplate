@@ -20,6 +20,7 @@
 #include "HorrorConversationComponent.h"
 #include "HorrorPhoneComponent.h"
 #include "HorrorMessagesComponent.h"
+#include "HorrorPhoneCameraComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "HorrorSettings.h"
 #include "Blueprint/UserWidget.h"
@@ -36,6 +37,7 @@ AHorrorMainPlayerController::AHorrorMainPlayerController()
 	Conversation = CreateDefaultSubobject<UHorrorConversationComponent>(TEXT("Conversation"));
 	Phone = CreateDefaultSubobject<UHorrorPhoneComponent>(TEXT("Phone"));
 	Messages = CreateDefaultSubobject<UHorrorMessagesComponent>(TEXT("Messages"));
+	PhoneCamera = CreateDefaultSubobject<UHorrorPhoneCameraComponent>(TEXT("PhoneCamera"));
 }
 
 void AHorrorMainPlayerController::BeginPlay()
