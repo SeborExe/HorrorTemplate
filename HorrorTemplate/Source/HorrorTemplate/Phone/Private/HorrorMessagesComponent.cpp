@@ -762,7 +762,7 @@ void UHorrorMessagesComponent::ShowNotification(int32 Index, const FText& Text) 
 		const UHorrorPhoneContact* Contact = GetThreadContact(Index);
 		if (UHorrorHUDWidget* HUD = PlayerController->GetHUDWidget())
 		{
-			HUD->ShowPhoneNotification(Contact ? Contact->DisplayName : FText::GetEmpty(), Text);
+			HUD->QueuePhoneMessage(Contact ? Contact->DisplayName : FText::GetEmpty(), Text);
 		}
 	}
 }

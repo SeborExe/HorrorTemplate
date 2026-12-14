@@ -18,5 +18,8 @@ enum class EHorrorPhoneMode : uint8
 	Using	UMETA(DisplayName = "Using"),
 
 	/** Held low in the right hand as a flashlight, normal controls */
-	Torch	UMETA(DisplayName = "Torch")
+	Torch	UMETA(DisplayName = "Torch"),
+
+	/** At the ear during a phone call (UHorrorPhoneCallComponent): the dialogue has the input, no phone UI */
+	Call	UMETA(DisplayName = "Call")
 };

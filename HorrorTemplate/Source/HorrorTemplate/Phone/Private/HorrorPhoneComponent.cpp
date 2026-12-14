@@ -121,9 +121,11 @@ void UHorrorPhoneComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	const float TargetTorch = Mode == EHorrorPhoneMode::Torch ? 1.0f : 0.0f;
 	const UHorrorPhoneApp* ActiveApp = GetOpenApp();
 	const float TargetRead = Mode == EHorrorPhoneMode::Using && ActiveApp && ActiveApp->WantsCloseUp() ? 1.0f : 0.0f;
+	const float TargetCall = Mode == EHorrorPhoneMode::Call ? 1.0f : 0.0f;
 	RaiseAlpha = FMath::FInterpConstantTo(RaiseAlpha, TargetRaise, DeltaTime, 1.0f / FMath::Max(RaiseTime, 0.05f));
 	TorchAlpha = FMath::FInterpConstantTo(TorchAlpha, TargetTorch, DeltaTime, 1.0f / FMath::Max(PoseChangeTime, 0.05f));
 	ReadAlpha = FMath::FInterpConstantTo(ReadAlpha, TargetRead, DeltaTime, 1.0f / FMath::Max(PoseChangeTime, 0.05f));
+	CallAlpha = FMath::FInterpConstantTo(CallAlpha, TargetCall, DeltaTime, 1.0f / FMath::Max(PoseChangeTime, 0.05f));
 
 	if (IsPhoneOut())
 	{
@@ -233,6 +235,12 @@ bool UHorrorPhoneComponent::CanUsePhone() const
 		return false;
 	}
 
+	// a call holds the player in its dialogue (ignored input, blocked interaction): that is fine at the ear
+	if (Mode == EHorrorPhoneMode::Call)
+	{
+		return true;
+	}
+
 	// scripted scene holding the player
 	if (Pawn->IsMoveInputIgnored())
 	{
@@ -282,6 +290,12 @@ bool UHorrorPhoneComponent::CanUsePhone() const
 
 void UHorrorPhoneComponent::PhonePressed()
 {
+	// during a call the dialogue has the input (TAB does nothing)
+	if (Mode == EHorrorPhoneMode::Call)
+	{
+		return;
+	}
+
 	const UWorld* MyWorld = GetWorld();
 	PressTime = MyWorld ? MyWorld->GetTimeSeconds() : 0.0;
 
@@ -330,6 +344,7 @@ void UHorrorPhoneComponent::PhoneReleased()
 		break;
 
 	case EHorrorPhoneMode::Stowed:
+	case EHorrorPhoneMode::Call:
 		break;
 	}
 }
@@ -499,6 +514,12 @@ bool UHorrorPhoneComponent::RaisePhone()
 		return true;
 	}
 
+	// at the ear: the call ends first
+	if (Mode == EHorrorPhoneMode::Call)
+	{
+		return false;
+	}
+
 	if (!EnsurePhone() || !CanUsePhone())
 	{
 		return false;
@@ -636,6 +657,43 @@ void UHorrorPhoneComponent::SetBatteryLevel(float NewLevel)
 	}
 }
 
+bool UHorrorPhoneComponent::BeginCallHold()
+{
+	if (Mode == EHorrorPhoneMode::Call)
+	{
+		return true;
+	}
+
+	if (!bPhoneAvailable || !EnsurePhone() || UHorrorGameFlowLibrary::IsGameOver(this))
+	{
+		return false;
+	}
+
+	CloseApp();
+
+	// the LED points at the wall next to the head: off
+	if (Phone)
+	{
+		Phone->TurnOff();
+	}
+
+	PressTime = -1.0;
+	bPressConsumed = false;
+	LastNavDirection = FIntPoint::ZeroValue;
+	bVibrating = false;
+
+	SetMode(EHorrorPhoneMode::Call);
+	return true;
+}
+
+void UHorrorPhoneComponent::EndCallHold()
+{
+	if (Mode == EHorrorPhoneMode::Call)
+	{
+		StowPhone();
+	}
+}
+
 void UHorrorPhoneComponent::RefreshHomeScreen()
 {
 	const TArray<UHorrorPhoneApp*> Visible = GetVisibleApps();
@@ -710,6 +768,8 @@ void UHorrorPhoneComponent::SnapStowed()
 	RaiseAlpha = 0.0f;
 	TorchAlpha = 0.0f;
 	ReadAlpha = 0.0f;
+	CallAlpha = 0.0f;
+	bVibrating = false;
 	bHeldPoseValid = false;
 
 	if (Phone)
@@ -724,23 +784,35 @@ FTransform UHorrorPhoneComponent::GetCurrentPose() const
 	const float RaiseEase = FMath::InterpEaseInOut(0.0f, 1.0f, RaiseAlpha, 2.0f);
 	const float TorchEase = FMath::InterpEaseInOut(0.0f, 1.0f, TorchAlpha, 2.0f);
 	const float ReadEase = FMath::InterpEaseInOut(0.0f, 1.0f, ReadAlpha, 2.0f);
+	const float CallEase = FMath::InterpEaseInOut(0.0f, 1.0f, CallAlpha, 2.0f);
 
 	FTransform UsingPose;
 	UsingPose.Blend(UsePose, ReadPose, ReadEase);
 
+	FTransform HandPose;
+	HandPose.Blend(UsingPose, TorchPose, TorchEase);
+
 	FTransform UpPose;
-	UpPose.Blend(UsingPose, TorchPose, TorchEase);
+	UpPose.Blend(HandPose, CallPose, CallEase);
 
 	FTransform Pose;
 	Pose.Blend(StowedPose, UpPose, RaiseEase);
 
+	const UWorld* MyWorld = GetWorld();
+	const double Time = MyWorld ? MyWorld->GetTimeSeconds() : 0.0;
+
 	// slight drift of a hand holding something
 	if (IdleSway > 0.0f)
 	{
-		const UWorld* MyWorld = GetWorld();
-		const double Time = MyWorld ? MyWorld->GetTimeSeconds() : 0.0;
 		const FVector Sway(0.0, FMath::Sin(Time * 0.9) * IdleSway, FMath::Sin(Time * 1.3) * IdleSway);
 		Pose.AddToTranslation(Sway * RaiseEase);
+	}
+
+	// an incoming call: short buzzes (0.4 s of every second)
+	if (bVibrating && VibrateAmplitude > 0.0f && FMath::Fmod(Time, 1.0) < 0.4)
+	{
+		const double Buzz = FMath::Sin(Time * UE_DOUBLE_TWO_PI * 30.0) * VibrateAmplitude;
+		Pose.AddToTranslation(FVector(0.0, Buzz, Buzz * 0.5) * RaiseEase);
 	}
 
 	return Pose;
@@ -1115,6 +1187,9 @@ void UHorrorPhoneComponent::PushAllToWidget()
 
 	Widget->ClockChanged(ClockText);
 	Widget->ModeChanged(Mode);
+
+	WidgetBadgeSum = GetBadgeSum();
+	Widget->BadgesChanged();
 }
 
 void UHorrorPhoneComponent::UpdateWidget()
@@ -1149,6 +1224,28 @@ void UHorrorPhoneComponent::UpdateWidget()
 		bWidgetBatteryLow = bLow;
 		Widget->BatteryChanged(static_cast<float>(Percent), bLow);
 	}
+
+	// badges of any app (journal entries, missed calls, messages) without every system telling the phone
+	const int32 BadgeSum = GetBadgeSum();
+	if (BadgeSum != WidgetBadgeSum)
+	{
+		WidgetBadgeSum = BadgeSum;
+		Widget->BadgesChanged();
+	}
+}
+
+int32 UHorrorPhoneComponent::GetBadgeSum() const
+{
+	// weighted by the position, so one badge going up while another goes down still counts as a change
+	int32 Sum = 0;
+	for (int32 AppIndex = 0; AppIndex < Apps.Num(); ++AppIndex)
+	{
+		if (const UHorrorPhoneApp* App = Apps[AppIndex])
+		{
+			Sum += App->GetBadgeCount() * (AppIndex + 1) * 1000 + (App->IsAppVisible() ? AppIndex + 1 : 0);
+		}
+	}
+	return Sum;
 }
 
 void UHorrorPhoneComponent::PlayPhoneSound(USoundBase* Sound) const

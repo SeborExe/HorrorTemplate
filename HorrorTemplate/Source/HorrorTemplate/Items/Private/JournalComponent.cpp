@@ -78,6 +78,7 @@ void UJournalComponent::OpenJournal()
 	}
 
 	bOpen = true;
+	MarkAllSeen();
 
 	// stacked engine locks, so they combine with scene locks and forced looks
 	PlayerController->SetIgnoreLookInput(true);

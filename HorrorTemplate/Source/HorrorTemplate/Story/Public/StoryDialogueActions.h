@@ -153,3 +153,32 @@ protected:
 
 	virtual void Execute_Implementation(APlayerController* PlayerController, AActor* Speaker) override;
 };
+
+/** A contact calls the player (UHorrorPhoneCallComponent): the phone rings at once and can be answered when this talk is over. Not from inside a call */
+UCLASS(meta = (DisplayName = "Start Phone Call"))
+class HORRORTEMPLATE_API UDialogueAction_StartPhoneCall : public UDialogueAction
+{
+	GENERATED_BODY()
+
+public:
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone")
+	TObjectPtr<UHorrorPhoneContact> Contact;
+
+	/** The spoken call (DLG_Call_*) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone")
+	TObjectPtr<UDialogueAsset> Conversation;
+
+	/** Seconds it rings before it counts as missed. 0 = until answered */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone", meta = (ClampMin = 0, Units = "s"))
+	float RingTime = 20.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone")
+	bool bCanDecline = true;
+
+	virtual FText GetDescription_Implementation() const override;
+
+protected:
+
+	virtual void Execute_Implementation(APlayerController* PlayerController, AActor* Speaker) override;
+};

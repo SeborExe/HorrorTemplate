@@ -21,6 +21,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FJournalEntryAddedSignature, const F
  *  Open / Close / Toggle Journal (J, Esc closes): shows the mouse cursor, blocks look, movement and
  *  interaction, and fires OnJournalToggled - the HUD shows its journal panel from that
  *  ("Journal Toggled" with the entries). Not paused: the world keeps going while the player reads.
+ *  The same entries are in the phone's Journal app (UHorrorPhoneApp_Journal); new ones show as a badge on its icon.
  */
 UCLASS(ClassGroup = (Horror), meta = (BlueprintSpawnableComponent))
 class HORRORTEMPLATE_API UJournalComponent : public UActorComponent, public ISaveKitSaveable
@@ -38,6 +39,14 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Journal")
 	const TArray<FJournalEntry>& GetEntries() const { return Entries; }
+
+	/** Entries added since the journal (J or the phone's Journal app) was last opened: the app icon's badge */
+	UFUNCTION(BlueprintPure, Category = "Journal")
+	int32 GetUnseenCount() const { return FMath::Max(Entries.Num() - SeenCount, 0); }
+
+	/** Every entry counts as seen (opening the journal does this) */
+	UFUNCTION(BlueprintCallable, Category = "Journal")
+	void MarkAllSeen() { SeenCount = Entries.Num(); }
 
 	/** Opens the journal (not while an item is inspected or interaction is blocked by a scene) */
 	UFUNCTION(BlueprintCallable, Category = "Journal")
@@ -64,6 +73,10 @@ protected:
 	/** Read notes, oldest first. Saved */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category = "Journal")
 	TArray<FJournalEntry> Entries;
+
+	/** How many entries the player has seen (Get Unseen Count). Saved */
+	UPROPERTY(SaveGame)
+	int32 SeenCount = 0;
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 

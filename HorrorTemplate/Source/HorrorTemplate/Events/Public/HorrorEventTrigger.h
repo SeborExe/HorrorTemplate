@@ -31,7 +31,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEventTriggeredSignature, AActor*, I
  *  Built-in reactions, all optional: grant / remove story flags, a sound (2D or 3D at FocusPoint),
  *  a camera shake, a fear spike, a forced look at FocusPoint, trigger listed jumpscares, a monologue
  *  (the player character says something - an asset or one line typed here), a phone conversation
- *  (a contact starts writing: PhoneContact + PhoneConversation).
+ *  (a contact starts writing: PhoneContact + PhoneConversation), a phone call (PhoneCallContact + PhoneCallConversation).
  *  Anything else: the "Event Triggered" Blueprint event in a subclass, or bind On Triggered from
  *  the Level Blueprint (select the placed trigger, right click in the Level Blueprint).
  *  Also reports the quest event Event.Trigger.Fired with TriggerTag as context.
@@ -189,9 +189,29 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
 	TObjectPtr<UHorrorPhoneContact> PhoneContact;
 
-	/** The text conversation (DLG_SMS_*) the Phone Contact starts. A running one with the contact is replaced */
+	/** The text conversation (DLG_SMS_*) the Phone Contact starts */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
 	TObjectPtr<UDialogueAsset> PhoneConversation;
+
+	/** A conversation still running with the Phone Contact starts over. Off = it is left alone (a repeatable trigger does not restart it) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
+	bool bPhoneConversationRestarts = false;
+
+	/** A contact who calls the player (with Phone Call Conversation). Empty = nothing */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
+	TObjectPtr<UHorrorPhoneContact> PhoneCallContact;
+
+	/** The spoken call (DLG_Call_*). Refused while another call rings or runs */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
+	TObjectPtr<UDialogueAsset> PhoneCallConversation;
+
+	/** Seconds the call rings before it counts as missed. 0 = until answered */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions", meta = (ClampMin = 0, Units = "s"))
+	float PhoneCallRingTime = 20.0f;
+
+	/** The player may decline the call (RMB) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
+	bool bPhoneCallCanDecline = true;
 
 	// --- state
 

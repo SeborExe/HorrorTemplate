@@ -13,6 +13,7 @@
 #include "HorrorVisionLibrary.h"
 #include "MonologueComponent.h"
 #include "HorrorMessagesComponent.h"
+#include "HorrorPhoneCallComponent.h"
 #include "Dialogue/DialogueAsset.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
@@ -257,7 +258,15 @@ void AHorrorEventTrigger::RunReactions()
 	{
 		if (UHorrorMessagesComponent* PlayerMessages = UHorrorMessagesComponent::Get(this))
 		{
-			PlayerMessages->StartPhoneConversation(PhoneContact, PhoneConversation);
+			PlayerMessages->StartPhoneConversation(PhoneContact, PhoneConversation, bPhoneConversationRestarts);
+		}
+	}
+
+	if (PhoneCallContact && PhoneCallConversation)
+	{
+		if (UHorrorPhoneCallComponent* PlayerCalls = UHorrorPhoneCallComponent::Get(this))
+		{
+			PlayerCalls->StartPhoneCall(PhoneCallContact, PhoneCallConversation, PhoneCallRingTime, bPhoneCallCanDecline);
 		}
 	}
 

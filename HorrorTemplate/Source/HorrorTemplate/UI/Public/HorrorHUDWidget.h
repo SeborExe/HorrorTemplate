@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Engine/TimerHandle.h"
 #include "ItemTypes.h"
 #include "NoteTypes.h"
 #include "QuestSystemTypes.h"
@@ -17,6 +18,23 @@ class UHidingComponent;
 class UInventoryComponent;
 class UInteractionComponent;
 class UQuestManagerComponent;
+
+/** What the phone banner slot of the HUD shows (UHorrorHUDWidget's phone banner queue) */
+enum class EHorrorHUDPhoneBanner : uint8
+{
+	None,
+	Message,
+	IncomingCall,
+	MissedCall
+};
+
+/** One phone banner, shown or waiting */
+struct FHorrorHUDPhoneBanner
+{
+	EHorrorHUDPhoneBanner Kind = EHorrorHUDPhoneBanner::None;
+	FText Title;
+	FText Text;
+};
 
 /**
  *  Base HUD widget for the horror game. Spawned by AHorrorMainPlayerController.
@@ -37,6 +55,9 @@ class UQuestManagerComponent;
  *   - Game Over                   - the death screen text (UHorrorGameFlowLibrary::GameOver), drawn above the fade
  *   - Settings Changed            - the player's options changed (e.g. subtitle size); also once at the start
  *   - Phone Notification          - a text message came while the phone is away ("New message from Mom")
+ *   - Hide Phone Notification     - its time is up (or a call needs the slot)
+ *   - Phone Call                  - "Incoming call" / "Missed call" banner, or hide it
+ *  Phone banners go through one queue here: one at a time, never on top of each other.
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -64,6 +85,22 @@ protected:
 	/** Hiding component of the possessed pawn */
 	UPROPERTY(Transient)
 	TObjectPtr<UHidingComponent> Hiding;
+
+	/** How long a message banner stays up */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Phone", meta = (ClampMin = 0.5, Units = "s"))
+	float PhoneBannerTime = 4.0f;
+
+	/** How long a "Missed call" banner stays up */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Phone", meta = (ClampMin = 0.5, Units = "s"))
+	float MissedCallBannerTime = 4.0f;
+
+	/** A short empty moment between two banners, so the next one reads as new */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Phone", meta = (ClampMin = 0, Units = "s"))
+	float PhoneBannerGap = 0.35f;
+
+	/** Banners waiting at most; the oldest is dropped */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Phone", meta = (ClampMin = 1))
+	int32 MaxQueuedPhoneBanners = 4;
 
 public:
 
@@ -104,8 +141,21 @@ public:
 	/** The player's options (UHorrorSettingsSubsystem): at the start and after every change */
 	void ApplySettings(const FHorrorSettingsData& Settings) { BP_SettingsChanged(Settings); }
 
-	/** A phone message came while the phone is away (UHorrorMessagesComponent): "New message from Title" */
-	void ShowPhoneNotification(const FText& Title, const FText& Text) { BP_PhoneNotification(Title, Text); }
+	/**
+	 *  A phone message came while the phone is away (UHorrorMessagesComponent): "New message from Title" for
+	 *  Phone Banner Time, after the banners before it. A newer message from the same Title only replaces the text of
+	 *  the shown / waiting one
+	 */
+	void QueuePhoneMessage(const FText& Title, const FText& Text);
+
+	/** The phone rings (UHorrorPhoneCallComponent): Caller + Status at once, kept until Hide Incoming Call. A banner it pushes away waits for its turn again */
+	void ShowIncomingCall(const FText& Caller, const FText& Status);
+
+	/** The call stopped ringing (answered, declined, missed, the phone was taken out) */
+	void HideIncomingCall();
+
+	/** "Missed call" from Caller, queued like a message (Missed Call Banner Time) */
+	void QueueMissedCall(const FText& Caller, const FText& Status);
 
 protected:
 
@@ -227,9 +277,41 @@ protected:
 	void BP_BreathChanged(float Breath, bool bHoldingBreath);
 
 	/**
-	 *  A phone message came while the phone is put away: show a short banner, e.g. "New message from <Title>" with
-	 *  Text under it, then hide it by itself (a few seconds). A newer one replaces the old one
+	 *  A phone message came while the phone is put away: show the banner, e.g. "New message from <Title>" with Text
+	 *  under it. Sent again with a new Text for the same sender. Hide Phone Notification hides it (no own timer)
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Phone", meta = (DisplayName = "Phone Notification"))
 	void BP_PhoneNotification(const FText& Title, const FText& Text);
+
+	/** Hide the message banner now (its time is up, or a call takes the place). The C++ queue decides how long it stays */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Phone", meta = (DisplayName = "Hide Phone Notification"))
+	void BP_HidePhoneNotification();
+
+	/**
+	 *  Phone call banner. bShow: show Caller with Status under it ("Incoming call" / "Missed call"). bShow false: hide
+	 *  it now. The C++ queue decides how long it stays (no own timer)
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD|Phone", meta = (DisplayName = "Phone Call"))
+	void BP_PhoneCall(const FText& Caller, const FText& Status, bool bShow);
+
+private:
+
+	/** The phone banner on screen (Kind None = nothing) and the ones waiting, oldest first */
+	FHorrorHUDPhoneBanner ShownPhoneBanner;
+	TArray<FHorrorHUDPhoneBanner> PhoneBannerQueue;
+
+	/** Time of the shown banner, or the gap before the next one */
+	FTimerHandle PhoneBannerQueueTimer;
+	bool bPhoneBannerGap = false;
+
+	void EnqueuePhoneBanner(const FHorrorHUDPhoneBanner& Banner);
+	void ShowPhoneBanner(const FHorrorHUDPhoneBanner& Banner);
+	void HideShownPhoneBanner();
+
+	/** After a banner went away: the next one after the gap */
+	void ContinuePhoneBanners();
+	void ShowNextPhoneBanner();
+	void HandlePhoneBannerTimer();
+	void SetPhoneBannerTimer(float Seconds);
+	void ClearPhoneBannerTimer();
 };

@@ -10,6 +10,8 @@
 #include "HidingComponent.h"
 #include "NoteItem.h"
 #include "QuestManagerComponent.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 
 void UHorrorHUDWidget::SetupInventory(UInventoryComponent* InInventory)
 {
@@ -141,6 +143,11 @@ void UHorrorHUDWidget::NativeDestruct()
 	SetupInventory(nullptr);
 	SetupQuests(nullptr);
 
+	ClearPhoneBannerTimer();
+	PhoneBannerQueue.Reset();
+	ShownPhoneBanner = FHorrorHUDPhoneBanner();
+	bPhoneBannerGap = false;
+
 	Super::NativeDestruct();
 }
 
@@ -234,4 +241,198 @@ void UHorrorHUDWidget::HandleEquippedChanged(EItemEquipHand Hand, AItemBase* Ite
 void UHorrorHUDWidget::HandleQuestDataChanged()
 {
 	BP_QuestsChanged(QuestManager ? QuestManager->GetQuestViews(EQuestStatus::Active) : TArray<FQuestView>());
+}
+
+// ---------- phone banners (one slot, one queue)
+
+void UHorrorHUDWidget::QueuePhoneMessage(const FText& Title, const FText& Text)
+{
+	// the same sender on screen: only the newest text, its time starts again
+	if (ShownPhoneBanner.Kind == EHorrorHUDPhoneBanner::Message && ShownPhoneBanner.Title.EqualTo(Title))
+	{
+		FHorrorHUDPhoneBanner Updated = ShownPhoneBanner;
+		Updated.Text = Text;
+		ShowPhoneBanner(Updated);
+		return;
+	}
+
+	// the same sender already waiting: keep its place, newest text
+	for (FHorrorHUDPhoneBanner& Waiting : PhoneBannerQueue)
+	{
+		if (Waiting.Kind == EHorrorHUDPhoneBanner::Message && Waiting.Title.EqualTo(Title))
+		{
+			Waiting.Text = Text;
+			return;
+		}
+	}
+
+	FHorrorHUDPhoneBanner NewBanner;
+	NewBanner.Kind = EHorrorHUDPhoneBanner::Message;
+	NewBanner.Title = Title;
+	NewBanner.Text = Text;
+	EnqueuePhoneBanner(NewBanner);
+}
+
+void UHorrorHUDWidget::ShowIncomingCall(const FText& Caller, const FText& Status)
+{
+	if (ShownPhoneBanner.Kind == EHorrorHUDPhoneBanner::IncomingCall && ShownPhoneBanner.Title.EqualTo(Caller))
+	{
+		return;
+	}
+
+	// a ringing phone goes first; what it pushes away waits for its turn again
+	if (ShownPhoneBanner.Kind == EHorrorHUDPhoneBanner::Message || ShownPhoneBanner.Kind == EHorrorHUDPhoneBanner::MissedCall)
+	{
+		PhoneBannerQueue.Insert(ShownPhoneBanner, 0);
+	}
+
+	HideShownPhoneBanner();
+	bPhoneBannerGap = false;
+
+	FHorrorHUDPhoneBanner IncomingBanner;
+	IncomingBanner.Kind = EHorrorHUDPhoneBanner::IncomingCall;
+	IncomingBanner.Title = Caller;
+	IncomingBanner.Text = Status;
+	ShowPhoneBanner(IncomingBanner);
+}
+
+void UHorrorHUDWidget::HideIncomingCall()
+{
+	if (ShownPhoneBanner.Kind != EHorrorHUDPhoneBanner::IncomingCall)
+	{
+		return;
+	}
+
+	HideShownPhoneBanner();
+	ContinuePhoneBanners();
+}
+
+void UHorrorHUDWidget::QueueMissedCall(const FText& Caller, const FText& Status)
+{
+	FHorrorHUDPhoneBanner NewBanner;
+	NewBanner.Kind = EHorrorHUDPhoneBanner::MissedCall;
+	NewBanner.Title = Caller;
+	NewBanner.Text = Status;
+	EnqueuePhoneBanner(NewBanner);
+}
+
+void UHorrorHUDWidget::EnqueuePhoneBanner(const FHorrorHUDPhoneBanner& Banner)
+{
+	while (PhoneBannerQueue.Num() >= FMath::Max(MaxQueuedPhoneBanners, 1))
+	{
+		PhoneBannerQueue.RemoveAt(0);
+	}
+	PhoneBannerQueue.Add(Banner);
+
+	if (ShownPhoneBanner.Kind == EHorrorHUDPhoneBanner::None && !bPhoneBannerGap)
+	{
+		ShowNextPhoneBanner();
+	}
+}
+
+void UHorrorHUDWidget::ShowPhoneBanner(const FHorrorHUDPhoneBanner& Banner)
+{
+	ShownPhoneBanner = Banner;
+
+	switch (Banner.Kind)
+	{
+	case EHorrorHUDPhoneBanner::Message:
+		BP_PhoneNotification(Banner.Title, Banner.Text);
+		SetPhoneBannerTimer(PhoneBannerTime);
+		break;
+
+	case EHorrorHUDPhoneBanner::IncomingCall:
+		// stays while it rings
+		ClearPhoneBannerTimer();
+		BP_PhoneCall(Banner.Title, Banner.Text, true);
+		break;
+
+	case EHorrorHUDPhoneBanner::MissedCall:
+		BP_PhoneCall(Banner.Title, Banner.Text, true);
+		SetPhoneBannerTimer(MissedCallBannerTime);
+		break;
+
+	default:
+		ShownPhoneBanner = FHorrorHUDPhoneBanner();
+		break;
+	}
+}
+
+void UHorrorHUDWidget::HideShownPhoneBanner()
+{
+	const EHorrorHUDPhoneBanner ShownKind = ShownPhoneBanner.Kind;
+	ShownPhoneBanner = FHorrorHUDPhoneBanner();
+	ClearPhoneBannerTimer();
+
+	if (ShownKind == EHorrorHUDPhoneBanner::Message)
+	{
+		BP_HidePhoneNotification();
+	}
+	else if (ShownKind != EHorrorHUDPhoneBanner::None)
+	{
+		BP_PhoneCall(FText::GetEmpty(), FText::GetEmpty(), false);
+	}
+}
+
+void UHorrorHUDWidget::ContinuePhoneBanners()
+{
+	if (PhoneBannerQueue.IsEmpty())
+	{
+		bPhoneBannerGap = false;
+		return;
+	}
+
+	if (PhoneBannerGap > KINDA_SMALL_NUMBER)
+	{
+		bPhoneBannerGap = true;
+		SetPhoneBannerTimer(PhoneBannerGap);
+	}
+	else
+	{
+		ShowNextPhoneBanner();
+	}
+}
+
+void UHorrorHUDWidget::ShowNextPhoneBanner()
+{
+	bPhoneBannerGap = false;
+
+	if (PhoneBannerQueue.IsEmpty())
+	{
+		return;
+	}
+
+	const FHorrorHUDPhoneBanner NextBanner = PhoneBannerQueue[0];
+	PhoneBannerQueue.RemoveAt(0);
+	ShowPhoneBanner(NextBanner);
+}
+
+void UHorrorHUDWidget::HandlePhoneBannerTimer()
+{
+	if (bPhoneBannerGap)
+	{
+		ShowNextPhoneBanner();
+		return;
+	}
+
+	HideShownPhoneBanner();
+	ContinuePhoneBanners();
+}
+
+void UHorrorHUDWidget::SetPhoneBannerTimer(float Seconds)
+{
+	// world time: a paused game keeps the banner up
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(PhoneBannerQueueTimer, this, &UHorrorHUDWidget::HandlePhoneBannerTimer, FMath::Max(Seconds, 0.05f), false);
+	}
+}
+
+void UHorrorHUDWidget::ClearPhoneBannerTimer()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(PhoneBannerQueueTimer);
+	}
+	PhoneBannerQueueTimer = FTimerHandle();
 }

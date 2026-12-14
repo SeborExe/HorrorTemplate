@@ -8,6 +8,7 @@
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
 #include "HorrorMessagesComponent.h"
+#include "HorrorPhoneCallComponent.h"
 #include "Dialogue/DialogueAsset.h"
 #include "HorrorTemplate.h"
 
@@ -133,6 +134,30 @@ void UDialogueAction_StartPhoneConversation::Execute_Implementation(APlayerContr
 FText UDialogueAction_StartPhoneConversation::GetDescription_Implementation() const
 {
 	return FText::Format(LOCTEXT("PhoneDesc", "Phone: {0} writes {1}"),
+		FText::FromString(GetNameSafe(Contact)), FText::FromString(GetNameSafe(Conversation)));
+}
+
+// ---------------------------------------------------------------- Start Phone Call
+
+void UDialogueAction_StartPhoneCall::Execute_Implementation(APlayerController* PlayerController, AActor* Speaker)
+{
+	UHorrorPhoneCallComponent* Calls = PlayerController ? PlayerController->FindComponentByClass<UHorrorPhoneCallComponent>() : nullptr;
+	if (!Calls)
+	{
+		Calls = UHorrorPhoneCallComponent::Get(this);
+	}
+
+	// it rings during the talk and can be answered once the talk is over; from inside a call it is refused (one call at a time)
+	if (!Calls || !Calls->StartPhoneCall(Contact, Conversation, RingTime, bCanDecline))
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Dialogue action '%s': phone call %s from %s did not start."),
+			*GetNameSafe(this), *GetNameSafe(Conversation), *GetNameSafe(Contact));
+	}
+}
+
+FText UDialogueAction_StartPhoneCall::GetDescription_Implementation() const
+{
+	return FText::Format(LOCTEXT("CallDesc", "Phone: {0} calls ({1})"),
 		FText::FromString(GetNameSafe(Contact)), FText::FromString(GetNameSafe(Conversation)));
 }
 

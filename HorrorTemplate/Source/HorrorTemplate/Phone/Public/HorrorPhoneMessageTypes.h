@@ -9,6 +9,7 @@
 
 class UTexture2D;
 class UDialogueAsset;
+class USoundBase;
 
 /** Who wrote a phone message */
 UENUM(BlueprintType)
@@ -39,7 +40,8 @@ struct HORRORTEMPLATE_API FHorrorPhoneMessage
 
 /**
  *  A person in the phone's Messages app (Data Asset, DA_Contact_*). Conversations with them are dialogue graphs
- *  (UDialogueAsset, DLG_SMS_*) started by UHorrorMessagesComponent.
+ *  (UDialogueAsset, DLG_SMS_*) started by UHorrorMessagesComponent. The same contact can call the player
+ *  (UHorrorPhoneCallComponent, a spoken dialogue DLG_Call_*): its name is the speaker's, Call Babble its voice.
  */
 UCLASS(BlueprintType)
 class HORRORTEMPLATE_API UHorrorPhoneContact : public UPrimaryDataAsset
@@ -67,6 +69,14 @@ public:
 	/** Older messages already in the chat when the contact shows up (oldest first) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Contact", meta = (TitleProperty = "Text"))
 	TArray<FHorrorPhoneMessage> History;
+
+	/** Phone calls: short "babble" played every few letters of the contact's lines that have no recorded voice. Empty = silence */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Contact|Call")
+	TObjectPtr<USoundBase> CallBabbleSound;
+
+	/** Phone calls: random pitch of the babble (min, max), lower = deeper voice */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Contact|Call")
+	FVector2D CallBabblePitchRange = FVector2D(0.9, 1.1);
 };
 
 /** What the Messages app shows for one contact */

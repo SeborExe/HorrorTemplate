@@ -64,4 +64,16 @@ namespace HorrorTags
 
 	/** A phone photo captured a UHorrorPhotoTargetComponent. Context: its PhotoTag */
 	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_PhotoTaken);
+
+	/** An incoming phone call was answered (UHorrorPhoneCallComponent). Context: the contact's ContactTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_CallAnswered);
+
+	/** An incoming phone call rang out unanswered. Context: the contact's ContactTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_CallMissed);
+
+	/** The player declined an incoming phone call. Context: the contact's ContactTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_CallDeclined);
+
+	/** An answered phone call ended (its dialogue ended). Context: the contact's ContactTag */
+	HORRORTEMPLATE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Phone_CallFinished);
 }

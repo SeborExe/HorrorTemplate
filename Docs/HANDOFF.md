@@ -109,14 +109,19 @@ Otwarte:
   `Phone_Setup` + `Phone_Fix_1`..`5`). Telefon siedzi na sockecie `PhoneSocket` (`hand_r`), pozy w C++ bez nadpisań w BP.
 - ✅ **Telefon, etap 2: Wiadomości** - przetestowane 2026-12-13 (`Docs/Messages_Setup.md`): kontakty, rozmowy SMS
   na grafach dialogu, powiadomienia, zapis; przybliżenie telefonu w aplikacji (Read Pose).
-- 🔨 **Telefon, etap 3: Aparat + Galeria** - od 2026-12-13: robienie zdjęć z filtrem, galeria. Pytania wysłane,
-  czekamy na odpowiedzi użytkownika.
+- ✅ **Telefon, etap 3: Aparat + Galeria** - przetestowane 2026-12-13, poprawki (`Camera_Fix_1`) potwierdzone
+  2026-12-14: zdjęcia z filtrem i celami fabularnymi, galeria, zapis zdjęć.
+- 🔨 **Telefon, etap 4: Dziennik + połączenia** - kod 2026-12-14 (`Docs/Phone_Calls_Setup.md`). Wybory użytkownika:
+  dziennik w telefonie OBOK klawisza J (ten sam `UJournalComponent`); tylko połączenia PRZYCHODZĄCE, rozmowa na grafie
+  dialogu z `bFaceSpeaker = false`, głos lub bełkot, napisy. Setup zrobiony i sprawdzony przez Claude w Riderze.
+  Test użytkownika: bannery nachodziły na siebie → `Docs/Phone_Calls_Fix_1.md` (kolejka bannerów w HUD, trigger nie
+  restartuje trwającej rozmowy SMS). Czeka na build, Fix 1 w Riderze i test.
 - 🔨 **Dźwięki stalkera i muzyka zagrożenia** - kod i sloty gotowe (`Docs/Stalker_Audio_Setup.md`), użytkownik
   nie ma jeszcze plików dźwiękowych. Gdy je doda, trzeba je podpiąć wg tej instrukcji i przetestować.
 - Mapa testowa: `Lvl_StalkerTest`. Główna: `Lvl_FirstPerson`. Menu: `Lvl_MainMenu`.
 - „New Game Map” w Horror Template = na razie `Lvl_StalkerTest`.
 
-## 6. Następny krok (NPC, telefon etap 1 i Wiadomości zrobione 2026-12-13; teraz Aparat + Galeria; poniżej opis etapu NPC dla historii, dalej kolejka)
+## 6. Następny krok (NPC, telefon etapy 1-3 zrobione 2026-12-13/14; teraz telefon etap 4: dziennik + połączenia; poniżej opis etapu NPC dla historii, dalej kolejka)
 
 Kolejny etap to **postacie niewrogie (NPC)**: oskryptowani ludzie, np.:
 - idź do punktu, stój, patrz na gracza, odejdź;
@@ -133,8 +138,8 @@ Wskazówki techniczne na ten etap:
 - prawdziwy NPC powinien być klasą C++ z interakcją „Talk” i `UDialogueComponent`.
 
 Dalej w kolejce (z rozmowy 2026-12-12):
-1. Telefon z aplikacjami: etap 1 (model, TAB, ekran domowy, latarka) i etap 2 (Wiadomości) zrobione 2026-12-13.
-   Teraz: Aparat + Galeria. Dalej: dziennik jako aplikacja, połączenia przez dialog z `bFaceSpeaker = false`.
+1. Telefon z aplikacjami: etapy 1 (model, TAB, latarka), 2 (Wiadomości) i 3 (Aparat + Galeria) zrobione.
+   Teraz etap 4: dziennik jako aplikacja + połączenia przychodzące przez dialog z `bFaceSpeaker = false`.
 2. Minigierka przy skrzynce z bezpiecznikami (hak już jest: `Fuse Box Used` + `Restore Power`).
 3. Animacje stalkera: zaglądanie, wyciąganie, atak (najpierw wybór modelu postaci).
 4. Okna (brak pomysłu na mechanikę - na koniec).
@@ -174,7 +179,8 @@ Dalej w kolejce (z rozmowy 2026-12-12):
 - **Monolog i dialogi:** `Monologue_Setup`, `Subtitle_Layout_Fix`, `Dialogue_Setup`.
 - **Gracz i kryjówki:** `Crouch_Setup`, `Zoom_Setup`, `Drop_Setup`, `Hiding_Setup`, `Hiding_EntryPoint`.
 - **Notatki:** `Notes_Setup`, `NoteData_Setup`.
-- **NPC i telefon:** `NPC_Setup`, `Phone_Setup`, `Phone_Fix_1`..`Phone_Fix_5`, `Messages_Setup`.
+- **NPC i telefon:** `NPC_Setup`, `Phone_Setup`, `Phone_Fix_1`..`Phone_Fix_5`, `Messages_Setup`, `Camera_Setup`,
+  `Camera_Fix_1`, `Phone_Calls_Setup`, `Phone_Calls_Fix_1`.
 - **Grafika:** `M_Bulb`, `VHS_PostProcess`, `VHS_Fear`.
 
 Każda zaczyna się od listy tego, co daje C++. To dobry wzór dla nowych instrukcji.

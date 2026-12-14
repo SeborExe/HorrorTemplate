@@ -36,6 +36,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHorrorPhoneModeChangedSignature, EH
  *  both come back when the phone is put away.
  *  The phone goes away by itself (LED off) in a hiding spot, while inspecting / reading, in the journal, in a
  *  conversation, during a scripted scene (move input ignored / interaction blocked) and at Game Over.
+ *  Call mode (UHorrorPhoneCallComponent): the phone at the ear (CallPose) while the call's dialogue runs; it only goes
+ *  away with the call, a lost pawn or Game Over.
  *
  *  Saving (SaveKit, with the controller's "Player" record): the battery, whether the player has the phone and the clock.
  *  The poses are wishes: each frame the held pose is fitted to the arm (UpdateHeldPose). A phone the wrist can't reach
@@ -100,6 +102,10 @@ public:
 	/** Held as a flashlight */
 	UFUNCTION(BlueprintPure, Category="Phone")
 	bool IsTorch() const { return Mode == EHorrorPhoneMode::Torch; }
+
+	/** Held at the ear for a phone call */
+	UFUNCTION(BlueprintPure, Category="Phone")
+	bool IsInCallMode() const { return Mode == EHorrorPhoneMode::Call; }
 
 	/** 0..1 weight of the right hand IK (follows the raise) */
 	float GetHandIKAlpha() const;
@@ -184,6 +190,18 @@ public:
 	/** Rebuilds the home screen (an app was shown / hidden) */
 	void RefreshHomeScreen();
 
+	/**
+	 *  A phone call was answered (UHorrorPhoneCallComponent): the app closes, the LED goes off and the phone goes to the
+	 *  ear (Call Pose), from the pocket too. False when the phone can't be used (no phone, no pawn, game over)
+	 */
+	bool BeginCallHold();
+
+	/** The call ended: the phone goes back to the pocket */
+	void EndCallHold();
+
+	/** The phone buzzes in the hand (an incoming call) */
+	void SetVibrating(bool bNewVibrating) { bVibrating = bNewVibrating; }
+
 	/** Stowed / Using / Torch changed */
 	UPROPERTY(BlueprintAssignable, Category="Phone")
 	FHorrorPhoneModeChangedSignature OnModeChanged;
@@ -220,6 +238,17 @@ protected:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Poses")
 	FTransform ReadPose = FTransform(FRotator(-4.0, 0.0, 0.0), FVector(19.0, 0.5, -1.5));
+
+	/**
+	 *  Phone transform relative to the camera during a call: at the ear, the screen towards the head (mostly out of view).
+	 *  Within reach too; tune it with Horror.Phone.Debug 1
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Poses")
+	FTransform CallPose = FTransform(FRotator(0.0, 90.0, 0.0), FVector(8.0, 16.0, -5.0));
+
+	/** How far (cm) the phone shakes while it vibrates in the hand */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Poses", meta = (ClampMin = 0, Units = "cm"))
+	float VibrateAmplitude = 0.25f;
 
 	/** Phone transform relative to the camera when put away (below the view, where it comes from) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Poses")
@@ -316,6 +345,15 @@ private:
 
 	/** 0 = UI pose .. 1 = close up (ReadPose), while the open app asks for it */
 	float ReadAlpha = 0.0f;
+
+	/** 0 = UI / flashlight pose .. 1 = at the ear (CallPose) */
+	float CallAlpha = 0.0f;
+
+	/** Buzzing (an incoming call) */
+	bool bVibrating = false;
+
+	/** What the apps' badges added up to when the widget was last told (BadgesChanged) */
+	int32 WidgetBadgeSum = -1;
 
 	/** Index into Apps of the open app */
 	int32 OpenAppIndex = INDEX_NONE;
@@ -418,6 +456,9 @@ private:
 	/** Tells the widget everything (first bind) / what changed (every frame) */
 	void PushAllToWidget();
 	void UpdateWidget();
+
+	/** All apps' badge counts, weighted by position (a change = BadgesChanged) */
+	int32 GetBadgeSum() const;
 	UHorrorPhoneWidget* GetWidget() const;
 
 	void PlayPhoneSound(USoundBase* Sound) const;

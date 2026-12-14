@@ -6,6 +6,8 @@
 #include "Blueprint/UserWidget.h"
 #include "HorrorPhoneTypes.h"
 #include "HorrorPhoneMessageTypes.h"
+#include "HorrorPhoneCallTypes.h"
+#include "NoteTypes.h"
 #include "HorrorPhoneWidget.generated.h"
 
 class UHorrorPhoneApp;
@@ -116,6 +118,42 @@ public:
 	/** Show / hide "Delete photo?  LMB / E: Delete   RMB: Cancel" over the photo */
 	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Gallery")
 	void GalleryDeletePrompt(bool bShow);
+
+	// ---------- Journal app (UHorrorPhoneApp_Journal)
+
+	/** Show the journal's entries, newest first, with the highlighted one. Empty = "No entries yet" */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Journal")
+	void JournalShowList(const TArray<FJournalEntry>& Entries, int32 SelectedIndex);
+
+	/** The highlighted entry changed (index into the Journal Show List list) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Journal")
+	void JournalSelectionChanged(int32 SelectedIndex);
+
+	/** Show one entry: its title, page Page (0 based) of PageCount, its image if any (scroll to the top) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Journal")
+	void JournalShowEntry(const FJournalEntry& Entry, int32 Page, int32 PageCount);
+
+	/** Up / down in an entry: scroll its text (Direction +1 = up) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Journal")
+	void JournalScroll(int32 Direction);
+
+	// ---------- Phone app (UHorrorPhoneApp_Phone, UHorrorPhoneCallComponent)
+
+	/** The phone rings: the incoming call screen (name, picture, "LMB / E: Answer", "RMB: Decline" when bCanDecline) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Call")
+	void CallShowIncoming(const FHorrorPhoneCallView& Caller, bool bCanDecline);
+
+	/** The call log, newest first, with the highlighted one. Empty = "No recent calls" */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Call")
+	void CallShowRecents(const TArray<FHorrorPhoneCallView>& Calls, int32 SelectedIndex);
+
+	/** The highlighted call changed (index into the Call Show Recents list) */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Call")
+	void CallSelectionChanged(int32 SelectedIndex);
+
+	/** bInCall: the "in call" screen (Caller's name, a timer from Get Call Seconds), the phone is at the ear. False: it ended */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Call")
+	void CallScreen(bool bInCall, const FHorrorPhoneCallView& Caller);
 
 private:
 
