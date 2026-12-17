@@ -9,6 +9,7 @@
 
 class ACharacter;
 class UCameraComponent;
+class UFearComponent;
 class USoundBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FFootstepSignature, TEnumAsByte<EPhysicalSurface>, Surface, FVector, Location, float, Loudness);
@@ -25,6 +26,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FFootstepSignature, TEnumAsByte<E
  *  comes from the Physical Material under the feet (Project Settings -> Physics -> Physical Surface
  *  names; assign Physical Materials to the floor materials). OnFootstep fires for every step and
  *  landing - a hook for noise for AI later.
+ *
+ *  Breathing: a slow rise and fall of the view (plus a small nod) that never stops, so standing still isn't
+ *  perfectly static. It gets faster and deeper with the player's fear (UFearComponent on the owner) and with
+ *  exertion, which builds up while sprinting and wears off when the sprint ends. Weaker while walking (the
+ *  bob takes over). Follows the bob setting (SetBobEnabled / SetBobScale).
  *
  *  Crouch: while the character is crouched (ACharacter::bIsCrouched) the camera's parent (the first
  *  person arms mesh) is lowered by CrouchViewDrop, smoothly, so view and arms go down together. The
@@ -128,6 +134,46 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Landing", meta = (ClampMin = 0.1))
 	float LandingRecoverySpeed = 8.0f;
 
+	// --- breathing
+
+	/** Breathing offset at rest: up / down (cm). 0 = no calm breathing (it still comes with fear / exertion) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0, Units = "cm"))
+	float CalmBreathAmplitude = 0.35f;
+
+	/** Up / down (cm) at full fear or right after a long sprint */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0, Units = "cm"))
+	float HeavyBreathAmplitude = 1.1f;
+
+	/** Nod (degrees) at rest / heavy */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0))
+	float CalmBreathPitch = 0.12f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0))
+	float HeavyBreathPitch = 0.45f;
+
+	/** Breaths per second at rest / heavy */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0.01))
+	float CalmBreathRate = 0.22f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0.01))
+	float HeavyBreathRate = 0.6f;
+
+	/** How much fear (0..1) drives the breathing. 0 = fear doesn't change it */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0, ClampMax = 1))
+	float FearBreathInfluence = 1.0f;
+
+	/** Seconds of sprinting to get fully out of breath */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0.1, Units = "s"))
+	float ExertionBuildTime = 5.0f;
+
+	/** Seconds to get the breath back after sprinting */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0.1, Units = "s"))
+	float ExertionRecoveryTime = 7.0f;
+
+	/** Breathing multiplier while walking (the bob covers it); 1 = as strong as standing */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Breathing", meta = (ClampMin = 0, ClampMax = 1))
+	float MovingBreathScale = 0.35f;
+
 	// --- crouch
 
 	/** How far the view (and the arms) go down while crouched */
@@ -225,4 +271,17 @@ private:
 
 	/** Fall speed of the last frame in the air, for the landing dip */
 	float LastFallSpeed = 0.0f;
+
+	/** The owner's fear, for the breathing (may be null) */
+	UPROPERTY(Transient)
+	TObjectPtr<UFearComponent> FearSource;
+
+	/** Breathing cycle in radians */
+	float BreathPhase = 0.0f;
+
+	/** 0 calm .. 1 heavy, eased */
+	float BreathIntensity = 0.0f;
+
+	/** 0 rested .. 1 out of breath from sprinting */
+	float Exertion = 0.0f;
 };

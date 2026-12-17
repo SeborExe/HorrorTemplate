@@ -1,7 +1,9 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "HorrorGameFlow.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -72,6 +74,74 @@ void UHorrorGameFlowSubsystem::ReloadLastSave()
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
 }
 
+bool UHorrorGameFlowSubsystem::RunAfterLevelFade(TFunction<void()>&& Action)
+{
+	if (bLevelChangePending)
+	{
+		return false;
+	}
+
+	const UHorrorProjectSettings* Project = UHorrorProjectSettings::Get();
+	const float FadeTime = Project ? Project->LevelFadeOutTime : 0.0f;
+	const APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
+	APlayerCameraManager* CameraManager = PlayerController ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	UWorld* World = GetWorld();
+
+	if (FadeTime <= 0.0f || !CameraManager || !World)
+	{
+		Action();
+		return true;
+	}
+
+	bLevelChangePending = true;
+	PendingLevelAction = MoveTemp(Action);
+
+	const float FromAlpha = CameraManager->bEnableFading ? CameraManager->FadeAmount : 0.0f;
+	CameraManager->StartCameraFade(FromAlpha, 1.0f, FadeTime, FLinearColor::Black, /*bShouldFadeAudio*/ true, /*bHoldWhenFinished*/ true);
+
+	World->GetTimerManager().SetTimer(LevelFadeTimer, FTimerDelegate::CreateUObject(this, &UHorrorGameFlowSubsystem::RunPendingLevelAction), FadeTime, false);
+	return true;
+}
+
+void UHorrorGameFlowSubsystem::RunPendingLevelAction()
+{
+	TFunction<void()> Action = MoveTemp(PendingLevelAction);
+	PendingLevelAction = nullptr;
+	bLevelChangePending = false;
+
+	if (Action)
+	{
+		Action();
+	}
+}
+
+void UHorrorGameFlowSubsystem::AbortLevelChange()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(LevelFadeTimer);
+	}
+	PendingLevelAction = nullptr;
+	bLevelChangePending = false;
+
+	if (APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		UHorrorGameFlowLibrary::FadeInLevel(PlayerController);
+	}
+}
+
+void UHorrorGameFlowLibrary::FadeInLevel(APlayerController* PlayerController)
+{
+	const UHorrorProjectSettings* Project = UHorrorProjectSettings::Get();
+	APlayerCameraManager* CameraManager = PlayerController ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	if (!Project || Project->LevelFadeInTime <= 0.0f || !CameraManager)
+	{
+		return;
+	}
+
+	CameraManager->StartCameraFade(1.0f, 0.0f, Project->LevelFadeInTime, FLinearColor::Black, /*bShouldFadeAudio*/ true, /*bHoldWhenFinished*/ false);
+}
+
 void UHorrorGameFlowLibrary::GameOver(const UObject* WorldContextObject, FText Message, float FadeTime, float ReloadDelay)
 {
 	if (UHorrorGameFlowSubsystem* GameFlow = GetGameFlow(WorldContextObject))
@@ -105,31 +175,51 @@ UHorrorGameFlowSubsystem* UHorrorGameFlowLibrary::GetGameFlow(const UObject* Wor
 bool UHorrorGameFlowLibrary::StartNewGame(const UObject* WorldContextObject, EHorrorDifficulty Difficulty)
 {
 	const UHorrorProjectSettings* Project = UHorrorProjectSettings::Get();
-	USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(WorldContextObject);
 	if (!Project || Project->NewGameMap.IsNull())
 	{
 		UE_LOG(LogHorrorTemplate, Error, TEXT("Start New Game: set the New Game Map in Project Settings -> Game -> Horror Template."));
 		return false;
 	}
 
-	if (SaveKit)
+	// everything happens once the screen is black
+	TWeakObjectPtr<const UObject> WeakContext(WorldContextObject);
+	auto Start = [WeakContext, Difficulty]()
 	{
-		// one playthrough: the old one (and its autosaves) goes
-		for (const FSaveKitSlotInfo& Info : SaveKit->GetAllSlots(/*bIncludeAutosaves*/ true))
+		const UObject* Context = WeakContext.Get();
+		const UHorrorProjectSettings* Settings = UHorrorProjectSettings::Get();
+		if (!Context || !Settings)
 		{
-			SaveKit->DeleteSlot(Info.SlotName, /*bAlsoDeleteAutosave*/ true);
+			return;
 		}
 
-		SaveKit->StartNewGame(Project->GameSlot, Project->GameSlot, /*bDeleteExistingSlot*/ true);
-	}
+		if (USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(Context))
+		{
+			// one playthrough: the old one (and its autosaves) goes
+			for (const FSaveKitSlotInfo& Info : SaveKit->GetAllSlots(/*bIncludeAutosaves*/ true))
+			{
+				SaveKit->DeleteSlot(Info.SlotName, /*bAlsoDeleteAutosave*/ true);
+			}
 
-	// after StartNewGame (it clears the session metadata the difficulty is written into)
-	if (UHorrorDifficultySubsystem* DifficultySubsystem = UHorrorDifficultySubsystem::Get(WorldContextObject))
+			SaveKit->StartNewGame(Settings->GameSlot, Settings->GameSlot, /*bDeleteExistingSlot*/ true);
+		}
+
+		// after StartNewGame (it clears the session metadata the difficulty is written into)
+		if (UHorrorDifficultySubsystem* DifficultySubsystem = UHorrorDifficultySubsystem::Get(Context))
+		{
+			DifficultySubsystem->SetDifficulty(Difficulty);
+		}
+
+		UGameplayStatics::OpenLevelBySoftObjectPtr(Context, Settings->NewGameMap);
+	};
+
+	if (UHorrorGameFlowSubsystem* GameFlow = GetGameFlow(WorldContextObject))
 	{
-		DifficultySubsystem->SetDifficulty(Difficulty);
+		GameFlow->RunAfterLevelFade(MoveTemp(Start));
 	}
-
-	UGameplayStatics::OpenLevelBySoftObjectPtr(WorldContextObject, Project->NewGameMap);
+	else
+	{
+		Start();
+	}
 	return true;
 }
 
@@ -142,7 +232,29 @@ bool UHorrorGameFlowLibrary::ContinueGame(const UObject* WorldContextObject)
 		return false;
 	}
 
-	return SaveKit->LoadGame(Newest.SlotName, ESaveKitLoadMode::OpenSavedMap);
+	UHorrorGameFlowSubsystem* GameFlow = GetGameFlow(WorldContextObject);
+	if (!GameFlow)
+	{
+		return SaveKit->LoadGame(Newest.SlotName, ESaveKitLoadMode::OpenSavedMap);
+	}
+
+	// loads once the screen is black; a failed load fades back in
+	TWeakObjectPtr<USaveKitSubsystem> WeakSaveKit(SaveKit);
+	TWeakObjectPtr<UHorrorGameFlowSubsystem> WeakGameFlow(GameFlow);
+	const FString SlotName = Newest.SlotName;
+	GameFlow->RunAfterLevelFade([WeakSaveKit, WeakGameFlow, SlotName]()
+	{
+		USaveKitSubsystem* LoadingSaveKit = WeakSaveKit.Get();
+		if (!LoadingSaveKit || !LoadingSaveKit->LoadGame(SlotName, ESaveKitLoadMode::OpenSavedMap))
+		{
+			UE_LOG(LogHorrorTemplate, Warning, TEXT("Continue: loading '%s' failed."), *SlotName);
+			if (UHorrorGameFlowSubsystem* FlowSubsystem = WeakGameFlow.Get())
+			{
+				FlowSubsystem->AbortLevelChange();
+			}
+		}
+	});
+	return true;
 }
 
 bool UHorrorGameFlowLibrary::GetSavedGameDifficulty(const UObject* WorldContextObject, EHorrorDifficulty& Difficulty)
@@ -184,13 +296,34 @@ bool UHorrorGameFlowLibrary::ReturnToMainMenu(const UObject* WorldContextObject)
 		PlayerController->SetPause(false);
 	}
 
-	// the menu map is not part of the playthrough
-	if (USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(WorldContextObject))
+	TWeakObjectPtr<const UObject> WeakContext(WorldContextObject);
+	auto Leave = [WeakContext]()
 	{
-		SaveKit->EndSession();
-	}
+		const UObject* Context = WeakContext.Get();
+		const UHorrorProjectSettings* Settings = UHorrorProjectSettings::Get();
+		if (!Context || !Settings)
+		{
+			return;
+		}
 
-	UGameplayStatics::OpenLevelBySoftObjectPtr(WorldContextObject, Project->MainMenuMap);
+		// the menu map is not part of the playthrough
+		if (USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(Context))
+		{
+			SaveKit->EndSession();
+		}
+
+		UGameplayStatics::OpenLevelBySoftObjectPtr(Context, Settings->MainMenuMap);
+	};
+
+	// unpaused above, so the fade timer runs
+	if (UHorrorGameFlowSubsystem* GameFlow = GetGameFlow(WorldContextObject))
+	{
+		GameFlow->RunAfterLevelFade(MoveTemp(Leave));
+	}
+	else
+	{
+		Leave();
+	}
 	return true;
 }
 

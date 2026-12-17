@@ -9,6 +9,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "HorrorNoise.h"
+#include "FearComponent.h"
 
 UHeadBobComponent::UHeadBobComponent()
 {
@@ -31,6 +32,7 @@ void UHeadBobComponent::BeginPlay()
 	}
 
 	Camera = Character->FindComponentByClass<UCameraComponent>();
+	FearSource = Character->FindComponentByClass<UFearComponent>();
 	Character->LandedDelegate.AddUniqueDynamic(this, &ThisClass::HandleLanded);
 
 	// the camera sits on the arms mesh: lowering that keeps the arms in view while crouched
@@ -132,14 +134,30 @@ void UHeadBobComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		ViewRoot->SetRelativeLocation(ViewRootBaseLocation + LocalDown);
 	}
 
+	// breathing: out of breath from sprinting, faster and deeper with fear
+	const bool bSprinting = bMoving && SprintAlpha > 0.5f;
+	Exertion = bSprinting
+		? FMath::Min(Exertion + DeltaTime / ExertionBuildTime, 1.0f)
+		: FMath::Max(Exertion - DeltaTime / ExertionRecoveryTime, 0.0f);
+
+	const float FearLevel = FearSource ? FearSource->GetFear() * FearBreathInfluence : 0.0f;
+	BreathIntensity = FMath::FInterpTo(BreathIntensity, FMath::Clamp(FMath::Max(FearLevel, Exertion), 0.0f, 1.0f), DeltaTime, 1.5f);
+
+	BreathPhase = FMath::Fmod(BreathPhase + DeltaTime * FMath::Lerp(CalmBreathRate, HeavyBreathRate, BreathIntensity) * 2.0f * PI, 2.0f * PI);
+
+	const float BreathScale = bBobEnabled ? BobScale * FMath::Lerp(1.0f, MovingBreathScale, MoveBlend) : 0.0f;
+	const float Breath = FMath::Sin(BreathPhase) * BreathScale;
+	const float BreathRise = FMath::Lerp(CalmBreathAmplitude, HeavyBreathAmplitude, BreathIntensity) * Breath;
+	const float BreathNod = FMath::Lerp(CalmBreathPitch, HeavyBreathPitch, BreathIntensity) * Breath;
+
 	const float Scale = bBobEnabled ? BobScale * MoveBlend * (bCrouched ? CrouchBobScale : 1.0f) : 0.0f;
 	const float TwiceCos = FMath::Cos(2.0f * Phase); // 1 at each step
 	const float Side = FMath::Sin(Phase);            // one side per step
 
-	const float Vertical = -FMath::Lerp(WalkVerticalAmplitude, SprintVerticalAmplitude, SprintAlpha) * TwiceCos * Scale - CurrentLandingDip;
+	const float Vertical = -FMath::Lerp(WalkVerticalAmplitude, SprintVerticalAmplitude, SprintAlpha) * TwiceCos * Scale - CurrentLandingDip + BreathRise;
 	const float Sway = FMath::Lerp(WalkSwayAmplitude, SprintSwayAmplitude, SprintAlpha) * Side * Scale;
 	const float Roll = FMath::Lerp(WalkRollAmplitude, SprintRollAmplitude, SprintAlpha) * Side * Scale;
-	const float Pitch = -FMath::Lerp(WalkPitchAmplitude, SprintPitchAmplitude, SprintAlpha) * TwiceCos * Scale;
+	const float Pitch = -FMath::Lerp(WalkPitchAmplitude, SprintPitchAmplitude, SprintAlpha) * TwiceCos * Scale + BreathNod;
 
 	// camera local space: X forward, Y right, Z up
 	const FTransform Offset(FRotator(Pitch, 0.0f, Roll), FVector(0.0f, Sway, Vertical));

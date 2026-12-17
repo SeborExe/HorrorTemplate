@@ -144,6 +144,16 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Picture")
 	FName VhsStrengthParameter = TEXT("VhsStrength");
 
+	// ---------- game flow
+
+	/** Seconds the screen and sound fade to black before New Game / Continue / Main Menu open their map. 0 = hard cut */
+	UPROPERTY(Config, EditAnywhere, Category = "Game Flow", meta = (ClampMin = 0, Units = "s"))
+	float LevelFadeOutTime = 0.5f;
+
+	/** Seconds a level (game or main menu) fades in from black when it starts - also after a load or a game over. 0 = no fade */
+	UPROPERTY(Config, EditAnywhere, Category = "Game Flow", meta = (ClampMin = 0, Units = "s"))
+	float LevelFadeInTime = 1.0f;
+
 	// ---------- dialogue
 
 	/** The dialogue view used by Start Conversation (WBP_Dialogue, parent HorrorDialogueWidget) */

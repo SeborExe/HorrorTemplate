@@ -5,6 +5,7 @@
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
 #include "HorrorSettings.h"
+#include "HorrorGameFlow.h"
 #include "HorrorTemplate.h"
 
 // ---------------------------------------------------------------- menu widget
@@ -69,6 +70,8 @@ void AHorrorMenuPlayerController::BeginPlay()
 	{
 		SetViewTargetWithBlend(MenuCamera, 0.0f);
 	}
+
+	UHorrorGameFlowLibrary::FadeInLevel(this);
 
 	if (MenuWidgetClass)
 	{

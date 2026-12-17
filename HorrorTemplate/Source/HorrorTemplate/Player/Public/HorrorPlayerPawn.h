@@ -17,6 +17,7 @@ class UHidingComponent;
 class UInventoryComponent;
 class UHorrorPhoneComponent;
 class AItemBase;
+class AFuseBox;
 struct FInputActionValue;
 
 /**
@@ -32,6 +33,8 @@ struct FInputActionValue;
  *  Phone (UHorrorPhoneComponent on the controller): TAB takes it out / puts it away. While its UI is open the look
  *  is locked, walking is slower (no sprint), arrows / wheel navigate, LMB / E select, RMB / Esc go back; held as a
  *  flashlight RMB switches its LED. No dropping while the phone is out.
+ *  Fuse box minigame (AFuseBox sets FuseMinigame): look turns the box's camera, LMB / E flip the aimed switch, Esc
+ *  steps back; the phone, journal, zoom, crouch and drop are off.
  *  Saving (SaveKit): global record "PlayerPawn" with its transform, restored only when
  *  a save is loaded - after a map change the pawn stays at the PlayerStart.
  */
@@ -170,6 +173,9 @@ protected:
 	/** Inventory of the current controller whose equip changes drive the hand hold poses */
 	TWeakObjectPtr<UInventoryComponent> BoundInventory;
 
+	/** The fuse box whose switch minigame the player is in (set by the box) */
+	TWeakObjectPtr<AFuseBox> FuseMinigame;
+
 public:
 
 	/** Constructor */
@@ -194,6 +200,13 @@ public:
 	/** Returns the hiding component */
 	UFUNCTION(BlueprintPure, Category="Hiding")
 	UHidingComponent* GetHiding() const { return Hiding; }
+
+	/** The fuse box whose switch minigame the player is in, or null */
+	UFUNCTION(BlueprintPure, Category="Fuse Box")
+	AFuseBox* GetFuseMinigame() const;
+
+	/** Called by AFuseBox when the player steps up to it (Box) or back (null): routes look / LMB / E / Esc to it */
+	void SetFuseMinigame(AFuseBox* Box);
 
 	// ISaveKitSaveable
 	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;

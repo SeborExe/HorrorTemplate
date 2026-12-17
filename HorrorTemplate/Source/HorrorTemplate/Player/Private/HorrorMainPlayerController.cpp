@@ -52,6 +52,9 @@ void AHorrorMainPlayerController::BeginPlay()
 	{
 		SetInputMode(FInputModeGameOnly());
 		SetShowMouseCursor(false);
+
+		// from black: hides the map opening and a load putting things in place
+		UHorrorGameFlowLibrary::FadeInLevel(this);
 	}
 
 	// one session per game; the local player on the server starts it if nothing else did

@@ -84,6 +84,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction", meta = (ClampMin = 0, ClampMax = 200, Units = "cm"))
 	float InspectDistance = 40.0f;
 
+	/** Seconds the item takes to fly up in front of the camera when inspected, and back to its place when put down. 0 = snap */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction", meta = (ClampMin = 0, ClampMax = 2, Units = "s"))
+	float InspectBlendTime = 0.25f;
+
 	/** Degrees of item rotation per unit of look input while inspecting */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction", meta = (ClampMin = 0, ClampMax = 20))
 	float InspectRotationSpeed = 1.0f;
@@ -124,6 +128,27 @@ protected:
 
 	/** Handle for the periodic focus trace */
 	FTimerHandle FocusTimer;
+
+	/** Inspected item's pose relative to the camera when its fly-in started */
+	FTransform InspectFlightStart;
+
+	/** 0 = fly-in started .. 1 = in front of the camera */
+	float InspectFlightAlpha = 1.0f;
+
+	/** Item flying back to its place after inspection (collision / physics come back on arrival) */
+	UPROPERTY(Transient)
+	TObjectPtr<AItemBase> ReturningItem;
+
+	/** World pose the returning item started from / goes to */
+	FTransform ReturnStart;
+	FTransform ReturnTarget;
+
+	/** Collision / physics to give the returning item back on arrival */
+	bool bReturnCollision = true;
+	bool bReturnSimulatePhysics = false;
+
+	/** 0 = return started .. 1 = back in place */
+	float ReturnAlpha = 1.0f;
 
 	/** Active SetInteractionBlocked(true) calls */
 	int32 InteractionBlockCount = 0;
@@ -212,6 +237,15 @@ protected:
 
 	/** Gameplay cleanup */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Runs only while an item flies to the camera or back to its place */
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	/** Starts flying the item (just detached) back to InspectRestoreTransform */
+	void StartReturn(AItemBase* Item);
+
+	/** Puts the returning item in place at once and gives it its collision / physics back */
+	void FinishReturn();
 
 	/** Periodic trace from the camera that updates the focused item */
 	void UpdateFocus();

@@ -218,7 +218,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `SetToggleCrouch(bToggle)` (off while crouched stands up) - set by `UHorrorSettingsSubsystem`; `BeginPlay`
   re-applies the settings for a locally controlled pawn (at level start the pawn is possessed before its
   components' BeginPlay, and `UFocusZoomComponent` would take the camera's own FOV back). `CancelAction` →
-  `DoCancel`: closes the journal, else while inspecting / reading `Interaction->CancelInspect` (reading →
+  `DoCancel`: at a fuse box minigame (`GetFuseMinigame`) steps back from it, else closes the journal, else while inspecting / reading `Interaction->CancelInspect` (reading →
   inspecting, inspecting → put back), else the controller's `OpenPauseMenu` (also in a hiding spot - E exits
   it; Esc no longer does, since Dec 10 2026). While reading a note LMB / RMB turn pages (`TurnPage(-1/+1)`); while the journal
   is open hand use is ignored. `DropAction` (G, optional): Started records the time, Completed /
@@ -256,6 +256,12 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   Noise: every step / landing also goes to `UHorrorNoiseLibrary::ReportNoise` (tag `Footstep`, when
   `bMakeFootstepNoise`): Loudness = Lerp(`WalkNoiseLoudness` 0.3, 1, sprint alpha) × crouch scale; landing
   Lerp(0.3, 1, fall speed / LandingDipFallSpeed). `OnFootstep`'s Loudness is that same value.
+  Breathing (feel pass, Dec 17 2026; category Head Bob|Breathing): a slow rise (`Vertical`) and nod (`Pitch`) that
+  runs always, also standing still. Intensity FInterpTo 1.5 towards max(fear × `FearBreathInfluence` 1, `Exertion`);
+  `Exertion` builds over `ExertionBuildTime` 5 s while sprinting (moving, sprint alpha > 0.5) and falls over
+  `ExertionRecoveryTime` 7 s. Calm → heavy: amplitude `CalmBreathAmplitude` 0.35 → `HeavyBreathAmplitude` 1.1 cm,
+  nod 0.12 → 0.45°, rate 0.22 → 0.6 Hz; × `MovingBreathScale` 0.35 while walking; × `BobScale`, off with
+  `SetBobEnabled(false)`. Fear source = the pawn's `UFearComponent` (cached in BeginPlay).
   Crouch view: the engine keeps meshes in place when the capsule shrinks (ACharacter::OnStartCrouch
   offsets the mesh), so the component lowers `ViewRoot` (the camera's attach parent = FP arms mesh,
   or the camera itself if it sits on the capsule) by `CrouchViewDrop` 60 cm in world down, converted
@@ -382,6 +388,12 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   `Execute_OnInteract(PlayerController)`. Delegates: `OnFocusedItemChanged`,
   `OnFocusedInteractableChanged` (also re-fired after each use so prompts refresh),
   `OnInspectStateChanged`; also forwards to the inventory's inspection delegates.
+  Inspect blend (feel pass, Dec 17 2026): `InspectBlendTime` 0.25 s (0 = snap). `BeginInspect` attaches with
+  KeepWorld and the component ticks (tick off otherwise) to fly the item to (`InspectDistance`, 0, 0) / identity
+  rotation, SmoothStep; rotate input is ignored until it arrives. `CancelInspect` detaches and flies it back in world
+  space to the saved transform, then `FinishReturn` restores collision / physics. A new inspect or `EndPlay`
+  (after its cancel) finishes a running return at once. A save made during the 0.25 s return could store the item
+  mid-air (not handled).
   `SetInteractionBlocked(bool)` (counted) clears focus and makes `Interact` a no-op.
   Hold: for an `AInteractiveObject` with `SupportsHoldInteraction()`, `Interact` (key pressed,
   `ETriggerEvent::Started`) calls `BeginHoldInteract` and stores `HeldObject`; `StopInteract`
@@ -598,9 +610,71 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   power out → normal fuse path; lid open + powered (and no `bPlayerCanCutPower`) → E closes it.
   `bLidOpen` (SaveGame, start state), `LidOpenAngle` 110 (around the lid's own Z, negative = other way),
   `LidSwingTime` 0.6 (smoothstep), `LidOpenSound` / `LidCloseSound`, `OpenLidText` / `CloseLidText`,
-  BP `Lid Toggled(bOpen, bInstant)`, `SetLidOpen`, `IsLidOpen`, `HasLid`. Ticks only while swinging.
+  BP `Lid Toggled(bOpen, bInstant)`, `SetLidOpen`, `IsLidOpen`, `HasLid`. Ticks only while the lid / a switch moves
+  or the minigame runs (`UpdateTickEnabled`).
   `IsInteractionAvailable` = has lid || power out || `bPlayerCanCutPower`. Known limit: with
   `bPlayerCanCutPower` the open lid can't be closed by E while powered (E cuts the power instead).
+- `AFuseBox` switch minigame (Dec 14 2026, editor setup `Docs/FuseBox_Minigame_Setup.md`; user's picks: switch
+  ORDER from a note, mistake = noise for the stalker + reset, camera at the box / movement locked / Esc leaves
+  without penalty, solved state saved). `bUseSwitchMinigame` (default off): `PerformInteract` (after the fuse check)
+  → `StartMinigame(PC)` instead of `RestorePower`; no switches → plain restore + log warning; solved and
+  `!bRepeatMinigameAfterOutage` → plain restore. Switches = StaticMesh components named `SwitchNamePrefix` + number
+  (`Switch3`, `Switch_3`), gathered in `PostInitializeComponents` (BP components exist then) into
+  `TArray<FFuseBoxSwitch>` (plain struct in the header: raw `Mesh`, `Number`, `DownRotation` = editor rotation,
+  `Alpha`, `bUp`), sorted by number, forced Movable. Up pose = DownRotation × FQuat(`SwitchFlipAxis` (0,1,0),
+  `SwitchFlipAngle` 40 × smoothstep), `SwitchFlipTime` 0.12. `SolutionOrder` (numbers; unknown / duplicate numbers
+  skipped; empty = all by number; others are decoys). C++ components `MinigameCamera` (child of FuseBoxMesh, default
+  +X 40 cm yaw 180, FOV 70, rest rotation cached) and `MinigameLight` (spot on the camera, Movable, hidden outside
+  the minigame, attenuation 250, cones 20/40; intensity set in the BP). `StartMinigame`: refused while active / exit
+  pending / no `AHorrorPlayerPawn` / no switches; pawn `SetFuseMinigame(this)`, `SetIgnoreMoveInput(true)` (the phone
+  auto-stows), interaction blocked, `SavedControlRotation`, control rotation = camera rest view (`LookBase`), pawn +
+  attached actors hidden (re-hidden every tick: the phone's stow gives the hand item back), light on, view target
+  blend `EnterBlendTime` 0.6 (EaseInOut, outgoing locked), HUD `ShowControlHint(MinigameHintText)` (`bShowMinigameHint`).
+  `TickMinigame`: no PC / pawn changed / `IsLookInputIgnored` (scene, catch, game over lock look) →
+  `ExitMinigame(true)`; look = control rotation − LookBase clamped to `MinigameYawLimit` 20 / `MinigamePitchLimit`
+  15 → camera world rotation; aimed switch = smallest angle between the camera forward and the switch bounds centre
+  within `SwitchAimTolerance` 6° → `SetRenderCustomDepth` (interaction outline), BP `Switch Aimed`. Pawn routing:
+  E / LMB → `FlipAimedSwitch`, Esc → `ExitMinigame` (no pause), RMB / TAB / J / Q / crouch / G ignored.
+  `FlipSwitch(Number)`: refused while locked / solved; an up switch stays up; flips up (sound at the switch,
+  optional `SwitchNoiseLoudness`), wrong (≠ next of the order) → `HandleMistake`: `MistakeSound`, `ReportNoise`
+  (`MistakeNoiseLoudness` 0.7, tag `FuseBox`, instigator the pawn), `FearOnMistake` 0.1, BP `Minigame Mistake`,
+  after `MistakeResetDelay` 0.4 `ResetSwitches` (all down, `SwitchResetSound`, progress 0), input locked for
+  max(`MistakeLockTime` 1, reset + flip). Last of the order → `HandleSolved`: `bMinigameSolved`, `SolvedSound`, BP
+  `Minigame Solved`, after `SolvedRestoreDelay` 0.5 `RestorePower`, after `SolvedExitDelay` 1.5 `ExitMinigame`.
+  Mistake spark (feel pass, Dec 17 2026): `MinigameLight` jumps to × `MistakeFlashScale` 4 for 0.07 s, then
+  flickers (random 0.15–1 steps every 0.03–0.08 s) for `MistakeFlashTime` 0.5 s (`ApplyMinigameLight`), plus
+  `MistakeShake` (default `UHorrorShake_Impact`) at `MistakeShakeScale` 0.25 via `UHorrorCameraLibrary::PlayCameraShake`.
+  `ExitMinigame(bInstant)`: clears timers, a pending mistake reset runs now, solved but unpowered → `RestorePower`,
+  control rotation restored, scene text hidden, blend back `ExitBlendTime` 0.5 (0 when instant), BP `Minigame
+  Ended(bWasSolved)`; `FinishExit` (after the blend): camera rest, body / items shown again (not the phone if it was
+  stowed meanwhile), move input + interaction back. `EndPlay` (Destroyed) restores the player. Fuse: `PerformInteract`
+  sets `bFuseInserted` (SaveGame) when `RequiredItemTag` is set; while it is set (power out, unsolved) E skips the lock
+  check and goes straight back to the switches, prompt = RestoreText; `RestorePower` clears it. Saved `bMinigameSolved`;
+  `ApplySwitchPoses` (BeginPlay, load): solved or powered → the order's switches up, else down. `TripPower` →
+  `ResetSwitches` when `bRepeatMinigameAfterOutage` (default) or never solved. BP events `Minigame Started(PC)`,
+  `Minigame Ended(bWasSolved)`, `Switch Flipped(SwitchNumber, bFlippedUp)`, `Switch Aimed`, `Minigame Mistake`,
+  `Minigame Solved`; callable `StartMinigame`, `ExitMinigame`, `FlipAimedSwitch`, `FlipSwitch`, `ResetSwitches`;
+  pure `IsMinigameActive`, `IsMinigameSolved`, `GetMinigameProgress`, `GetAimedSwitch`, `GetSwitchCount`.
+  Pawn: `TWeakObjectPtr<AFuseBox> FuseMinigame`, `GetFuseMinigame` (BlueprintPure) / `SetFuseMinigame` (in .cpp).
+  Status: built; editor setup done Dec 14 2026 (compiled + saved), waiting for the user's PIE test.
+  `BP_FuseBox` (`/Game/Blueprints/InteractablePlace/`; mesh front = local +Y, body X 0..30 / Y -11..0 / Z 0..70, lid
+  Z 0..40): `Switch1..4` (engine Cube, scale 0.02/0.03/0.07, `M_FuseBox_Toggle`, NoCollision, Movable) at X 6/12/18/24,
+  Y -2.2, Z 20, rotation (pitch 20, yaw -90) - a pure Y tilt would lean them sideways, this one leans the top to the
+  front when down and 20° back when up with the default flip (+40 around local Y); `Label1..4` (TextRender 2.5, white,
+  centred, no shadow) at Y -1, Z 27, yaw 90; MinigameCamera (15, 36, 20) yaw -90 FOV 70; MinigameLight 8 cd, warm
+  (255, 235, 200), shadows on. Class defaults: Use Switch Minigame on, Solution Order 3, 1, 4, 2; no sounds (the
+  project has none). `/Game/Blueprints/Item/Notes/DA_Note_FuseBox` ("Breaker panel", 3 - 1 - 4 - 2).
+  `Lvl_StalkerTest`: `FuseBox_B` (1550, 21, 110) on room B's south wall, Powered = false (no trip trigger in the
+  level), `Note_FuseBox` (`BP_Note`, (1350, 35, 0.5), yaw 15, on the floor 2 m away). `Lvl_FirstPerson` has another
+  placed `BP_FuseBox` (powered); it now also uses the minigame through the class defaults.
+  Fix 1 (Dec 14 2026, user's PIE test: white flash on entering after the dark, then it normalised = eye adaptation):
+  `MinigameLight` fades in over `MinigameLightFadeTime` 1 s (smoothstep, from its BP intensity cached in
+  `PostInitializeComponents`; restored on exit), and `MinigameCamera` post process overrides Auto Exposure
+  **Speed Up** = 10 (engine default 3). C++ only.
+  Fix 2 (Dec 14 2026, user: the hint covered the switches): the hint goes to the new HUD event
+  `Control Hint Changed(bShowHint, HintText)` (`UHorrorHUDWidget::ShowControlHint` / `HideControlHint`) instead of the
+  scene text; editor step `Docs/FuseBox_Hint_Fix.md` (TextBlock `ControlHintText` bottom centre, 12 px up, below the
+  subtitles). Fixes 1-2 waiting for build + Rider step + PIE test.
 - Test meshes: `SourceArt/Power/` (glTF, meters, generated by `make_power.py`; `preview.png`).
   Pairs share an origin, so the second mesh sits at relative 0 and turns on its own pivot:
   `SM_LightSwitch_Plate` + `SM_LightSwitch_Rocker` (origin = rocker pivot; tilt ±10° for on / off);
@@ -837,7 +911,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
 **Game core — phone (`Phone/`, written Dec 13 2026; editor setup per `Docs/Phone_Setup.md` + `Phone_Fix_1`..`5` the same day; step 1 tested by the user Dec 13 2026)**
 
 Step 1 of the phone: model, TAB raise / lower, home screen with apps, Flashlight app. Step 2: Messages. Step 3: Camera +
-Gallery (tested, Camera Fix 1 confirmed Dec 14 2026). Step 4 (C++ + editor setup Dec 14 2026, checked in PIE by Claude, waiting for the user's test):
+Gallery (tested, Camera Fix 1 confirmed Dec 14 2026). Step 4 (tested by the user Dec 14 2026, with Phone Calls Fix 1):
 Journal app next to J, incoming calls through the dialogue system.
 
 - Source art `SourceArt/Phone/` (generated by `SourceArt/Phone/Generator/gen_phone.py` / `gen_tex.py`, no logo):
@@ -985,7 +1059,8 @@ Journal app next to J, incoming calls through the dialogue system.
   - `UHorrorPhoneApp`: `GetBadgeCount` (BlueprintNativeEvent), `bCloseUp` / `WantsCloseUp()`. `UHorrorPhoneWidget`:
     BadgesChanged, MessageNotification, MessagesShowContacts / ContactSelected / ShowChat / MessageAdded /
     StatusChanged / Scroll. `UHorrorHUDWidget`: phone banner queue (see Phone Calls Fix 1) → BP "Phone Notification".
-  - Close up: `UHorrorPhoneComponent::ReadPose` (19, 0.5, -1.5) pitch -4, blended by `ReadAlpha` (PoseChangeTime) while
+  - Close up: `UHorrorPhoneComponent::ReadPose` (20, 2.5, -4.5) pitch -8 (was (19, 0.5, -1.5) pitch -4 until the Dec 17 2026 polish:
+    moved lower and right so the hand shows), blended by `ReadAlpha` (PoseChangeTime) while
     Using with an open app that `WantsCloseUp()`; GetCurrentPose blends Use → Read, then → Torch. Tested OK.
   - Plugin: `DIALOGUESYSTEM_API` added to `FDialogueBranch`, `FDialogueOption`, `FDialogueNode`, `FDialogueStartEntry`
     (the game calls their methods).
@@ -1022,7 +1097,7 @@ Journal app next to J, incoming calls through the dialogue system.
     `UHorrorPhoneCameraModifier` (camera modifier) adds the zoom FOV and the filter post process; the HUD is hidden
     and `ViewWidgetClass` (`UHorrorCameraViewWidget`) is shown. A `USceneCaptureComponent2D` (480 × 270, FinalColorLDR,
     persistent view state) follows the camera every frame while in view; `TakePhoto` reads the render target
-    (`ReadPixels`), applies `PhotoBrightness`, compresses JPEG (`FImageUtils::CompressImage`). Modes Photo / Flash
+    (`ReadPixels`), applies `PhotoBrightness` (C++ default 1.3 since Dec 17 2026), compresses JPEG (`FImageUtils::CompressImage`). Modes Photo / Flash
     (LED × 8, battery, noise "PhoneFlash") / Night (`NightGain` colour gain, battery drain; no exposure bias:
     it triggers Lumen's CachedLightingPreExposure warning).
   - Scene captures turn Lumen GI / reflections off by default (`SetupViewFamilyForSceneCapture`): `bPhotoLumen`
@@ -1112,7 +1187,7 @@ Journal app next to J, incoming calls through the dialogue system.
     (0.4 s of every second, `VibrateAmplitude` 0.25 cm). `BadgesChanged` is also sent whenever the apps' badge
     counts change (polled in `UpdateWidget`).
 - Step 4 — editor setup per `Docs/Phone_Calls_Setup.md` (Dec 14 2026, compiled + saved; steps 7.1-7.8 checked in PIE by
-  Claude through MCP, not yet by the user):
+  Claude through MCP; tested by the user Dec 14 2026):
   - `/Game/UI/Phone/WBP_JournalRow` and `WBP_CallRow`: copies of `WBP_PhoneContactRow` (same brushes, fonts, `SetSelected`).
     - JournalRow: `Entry` (FJournalEntry, expose on spawn); `TitleText` + `PagesText` ("N pages", grey 0.6).
       The avatar and right column were removed.
@@ -1145,7 +1220,7 @@ Journal app next to J, incoming calls through the dialogue system.
     - `WBP_Dialogue` reads keys in Slate (`NativeOnKeyDown`), so InputToolset doesn't reach it. Use WidgetExecutor PressKey.
     - The stalker in `Lvl_StalkerTest` can catch a test pawn teleported into room B: Game Over reloads the world.
       Deactivate it first.
-- Phone Calls Fix 1 (`Docs/Phone_Calls_Fix_1.md`, Dec 14 2026): banners overlapped (message + call in the same spot,
+- Phone Calls Fix 1 (`Docs/Phone_Calls_Fix_1.md`, Dec 14 2026, confirmed by the user): banners overlapped (message + call in the same spot,
   each with its own WBP timer) and a repeatable trigger restarted a running text conversation.
   - `UHorrorHUDWidget` phone banner queue (C++, world timer, so pause keeps it): one banner at a time, `PhoneBannerGap`
     0.35 s between them. `QueuePhoneMessage(Title, Text)` (Phone Banner Time 4 s; same Title shown / waiting = only the
@@ -1308,6 +1383,14 @@ Journal app next to J, incoming calls through the dialogue system.
   No manual save / slot list: the save model is autosave + Continue. `StartNewGame(ctx, Difficulty = Normal)`
   sets the difficulty after SaveKit's StartNewGame (which clears the session metadata);
   `GetSavedGameDifficulty(ctx, out Difficulty)` reads it from the newest slot's `Metadata`.
+  Level fades (feel pass, Dec 17 2026; `UHorrorProjectSettings` Game Flow: `LevelFadeOutTime` 0.5, `LevelFadeInTime`
+  1.0): `StartNewGame`, `ContinueGame` and `ReturnToMainMenu` run their level change inside
+  `RunAfterLevelFade(TFunction)` (camera fade to black with audio, held; then the action; 0 or no camera manager =
+  at once; refused while one is pending, `IsLevelChangePending`). `ContinueGame` checks the slot first; a failed
+  `LoadGame` → warning + `AbortLevelChange` (fades back in). `ReturnToMainMenu` unpauses at once (world timers don't
+  run while paused). `UHorrorGameFlowLibrary::FadeInLevel(PC)` (black → clear over `LevelFadeInTime`) is called in
+  BeginPlay of `AHorrorMainPlayerController` (local) and `AHorrorMenuPlayerController`. Caveat: it overrides a Level
+  BP fade-out started in BeginPlay; set `LevelFadeInTime` 0 or delay the Level BP fade.
 - `UHorrorProjectSettings` category Dialogue (Dec 12 2026): `DialogueWidgetClass` (TSoftClassPtr<UHorrorDialogueWidget>).
 - `HorrorDifficulty.h` (Dec 11 2026) — `EHorrorDifficulty` Easy / Normal / Hard. `UHorrorDifficultySubsystem`
   (Game Instance; `Get(ctx)`; Initialize: `InitializeDependency<USaveKitSubsystem>`): `GetDifficulty`,
@@ -1364,7 +1447,11 @@ Journal app next to J, incoming calls through the dialogue system.
   `Inspection Changed (bInspecting, Item, bCanPickUp)`, `Inventory Changed (Items)`,
   `Equipped Changed (Hand, Item)`. `SetupQuests` binds the quest log's
   `OnQuestDataChanged` → `Quests Changed (ActiveQuests: TArray<FQuestView>)`.
-  `ShowSceneText` / `HideSceneText` (called by `USceneControlComponent`) → BP
+  `ShowControlHint` / `HideControlHint` (fuse box minigame) → BP `Control Hint Changed(bShowHint, HintText)` - a
+  small line of keys at the bottom; `WBP_HUD` `ControlHintText` (root canvas, bottom centre, alignment (0.5, 1),
+  offset (0, -12), auto size, ZOrder 49 under `BottomStack` 50, DroidSansMono 14, white 0.8, shadow (1, 1) black 0.6,
+  centred, Collapsed; the event sets the text, then HitTestInvisible / Collapsed via a Select; Dec 14 2026, not
+  tested in PIE yet). `ShowSceneText` / `HideSceneText` (called by `USceneControlComponent`) → BP
   `Show Scene Text (Text)` / `Hide Scene Text` — a line over the screen, drawn above fades.
   `ShowGameOver` (`UHorrorGameFlowSubsystem`) → BP `Game Over (Message)`. `ShowSubtitle(Speaker, Text,
   Duration)` / `HideSubtitle` (`UMonologueComponent`) → BP `Subtitle` / `Hide Subtitle`.

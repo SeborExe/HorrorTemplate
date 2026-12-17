@@ -8,6 +8,8 @@
 #include "HorrorDifficulty.h"
 #include "HorrorGameFlow.generated.h"
 
+class APlayerController;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FHorrorGameOverSignature);
 
 /**
@@ -34,10 +36,29 @@ public:
 	/** Loads the newest save, or restarts the level */
 	void ReloadLastSave();
 
+	/**
+	 *  Fades the first player's screen and sound to black over Project Settings' Level Fade Out Time, then runs
+	 *  Action (opens a map). Runs it at once without a fade time or a camera. False when a level change is
+	 *  already on its way (Action is dropped). The world must not be paused (timers wait)
+	 */
+	bool RunAfterLevelFade(TFunction<void()>&& Action);
+
+	/** A level change is fading out */
+	bool IsLevelChangePending() const { return bLevelChangePending; }
+
+	/** Cancels a pending level change that failed: fades back in */
+	void AbortLevelChange();
+
 private:
+
+	void RunPendingLevelAction();
 
 	FTimerHandle ReloadTimer;
 	bool bGameOver = false;
+
+	FTimerHandle LevelFadeTimer;
+	TFunction<void()> PendingLevelAction;
+	bool bLevelChangePending = false;
 };
 
 /**
@@ -71,7 +92,8 @@ public:
 
 	/**
 	 *  New Game: deletes every save (one playthrough), starts a SaveKit session in the Game Slot with the chosen
-	 *  difficulty (kept in the save) and opens the New Game Map. Returns false when no New Game Map is set
+	 *  difficulty (kept in the save) and opens the New Game Map after a short fade to black. Returns false when no
+	 *  New Game Map is set
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Game Flow|Menu", meta = (WorldContext = "WorldContextObject"))
 	static bool StartNewGame(const UObject* WorldContextObject, EHorrorDifficulty Difficulty = EHorrorDifficulty::Normal);
@@ -94,6 +116,9 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Game Flow|Menu", meta = (WorldContext = "WorldContextObject"))
 	static bool ReturnToMainMenu(const UObject* WorldContextObject);
+
+	/** Fades the player's screen and sound in from black (Project Settings' Level Fade In Time). Called when a level starts */
+	static void FadeInLevel(APlayerController* PlayerController);
 
 	/** Closes the game (in the editor: stops Play) */
 	UFUNCTION(BlueprintCallable, Category = "Game Flow|Menu", meta = (WorldContext = "WorldContextObject"))

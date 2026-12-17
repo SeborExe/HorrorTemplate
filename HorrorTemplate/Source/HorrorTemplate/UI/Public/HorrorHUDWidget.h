@@ -47,6 +47,7 @@ struct FHorrorHUDPhoneBanner
  *   - Equipped Changed            - update hand slot icons
  *   - Quests Changed              - rebuild the task list from the quest log
  *   - Show / Hide Scene Text      - a line over the screen during scenes ("3:00 AM"), drawn above fades
+ *   - Control Hint Changed        - a small line of keys at the bottom (fuse box minigame)
  *   - Subtitle / Hide Subtitle    - the player character's monologue lines (UMonologueComponent)
  *   - Note Reading Changed        - show / hide a note's text while reading, page turns
  *   - Journal Toggled             - open / close the journal panel with all read notes
@@ -128,6 +129,12 @@ public:
 
 	/** Hides the scene text */
 	void HideSceneText() { BP_HideSceneText(); }
+
+	/** Shows a small control hint at the bottom (e.g. the fuse box minigame keys) */
+	void ShowControlHint(const FText& HintText) { BP_ControlHintChanged(true, HintText); }
+
+	/** Hides the control hint */
+	void HideControlHint() { BP_ControlHintChanged(false, FText::GetEmpty()); }
 
 	/** Shows a monologue line (UMonologueComponent). Speaker empty = the player character */
 	void ShowSubtitle(const FText& Speaker, const FText& Text, float Duration) { BP_ShowSubtitle(Speaker, Text, Duration); }
@@ -232,6 +239,10 @@ protected:
 	/** Hide the scene text */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Hide Scene Text"))
 	void BP_HideSceneText();
+
+	/** Show (bShowHint) or hide a small line of control keys at the bottom of the screen, e.g. "[LMB] Flip switch" */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Control Hint Changed"))
+	void BP_ControlHintChanged(bool bShowHint, const FText& HintText);
 
 	/**
 	 *  A monologue line: show Text at the bottom (Speaker: a name in front, empty = the player character).

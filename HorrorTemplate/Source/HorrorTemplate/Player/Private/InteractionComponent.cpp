@@ -23,8 +23,9 @@
 
 UInteractionComponent::UInteractionComponent()
 {
-	// focus runs on a timer, not a tick
-	PrimaryComponentTick.bCanEverTick = false;
+	// focus runs on a timer; the tick only runs while an inspected item flies to the camera or back
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
 void UInteractionComponent::BeginPlay()
@@ -59,6 +60,9 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		SetFocusedItem(nullptr);
 	}
+
+	// no flight back now: the item lands in its place at once
+	FinishReturn();
 
 	SetFocusedInteractable(nullptr);
 
@@ -285,6 +289,9 @@ void UInteractionComponent::BeginInspect()
 		return;
 	}
 
+	// the item put down a moment ago lands at once
+	FinishReturn();
+
 	AItemBase* Item = FocusedItem;
 
 	// stop focusing / highlighting the item while it's being inspected
@@ -305,11 +312,22 @@ void UInteractionComponent::BeginInspect()
 
 	Item->SetActorEnableCollision(false);
 
-	// snap location / rotation to the camera but keep the item's own world scale
-	const FAttachmentTransformRules AttachRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false);
+	// attach where it lies (keeping its world scale), then fly it to InspectDistance in front of the camera
+	const FAttachmentTransformRules AttachRules(EAttachmentRule::KeepWorld, EAttachmentRule::KeepWorld, EAttachmentRule::KeepWorld, false);
 	Item->AttachToComponent(Camera, AttachRules);
-	Item->SetActorRelativeLocation(FVector(InspectDistance, 0.0f, 0.0f));
-	Item->SetActorRelativeRotation(FRotator::ZeroRotator);
+
+	if (InspectBlendTime > 0.0f)
+	{
+		InspectFlightStart = Item->GetRootComponent()->GetRelativeTransform();
+		InspectFlightAlpha = 0.0f;
+		SetComponentTickEnabled(true);
+	}
+	else
+	{
+		InspectFlightAlpha = 1.0f;
+		Item->SetActorRelativeLocation(FVector(InspectDistance, 0.0f, 0.0f));
+		Item->SetActorRelativeRotation(FRotator::ZeroRotator);
+	}
 
 	InspectedItem = Item;
 	bIsInspecting = true;
@@ -474,8 +492,16 @@ void UInteractionComponent::CancelInspect()
 
 	InspectedItem = nullptr;
 	bIsInspecting = false;
+	InspectFlightAlpha = 1.0f;
 
-	RestoreInspectedItem(Item);
+	if (InspectBlendTime > 0.0f && IsValid(Item))
+	{
+		StartReturn(Item);
+	}
+	else
+	{
+		RestoreInspectedItem(Item);
+	}
 
 	OnInspectStateChanged.Broadcast(false);
 
@@ -489,7 +515,8 @@ void UInteractionComponent::AddInspectRotation(float Yaw, float Pitch)
 {
 	UCameraComponent* Camera = ResolveCamera();
 
-	if (!bIsInspecting || !InspectedItem || !Camera || bIsReading)
+	// no turning while it still flies up to the camera (the flight sets its rotation)
+	if (!bIsInspecting || !InspectedItem || !Camera || bIsReading || InspectFlightAlpha < 1.0f)
 	{
 		return;
 	}
@@ -500,6 +527,98 @@ void UInteractionComponent::AddInspectRotation(float Yaw, float Pitch)
 
 	InspectedItem->AddActorWorldRotation(FQuat(UpAxis, FMath::DegreesToRadians(-Yaw * InspectRotationSpeed)));
 	InspectedItem->AddActorWorldRotation(FQuat(RightAxis, FMath::DegreesToRadians(Pitch * InspectRotationSpeed)));
+}
+
+void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	const float BlendTime = FMath::Max(InspectBlendTime, 0.01f);
+
+	// up to the camera: relative to it, so turning the view doesn't disturb the flight
+	if (InspectFlightAlpha < 1.0f)
+	{
+		if (bIsInspecting && IsValid(InspectedItem))
+		{
+			InspectFlightAlpha = FMath::Min(InspectFlightAlpha + DeltaTime / BlendTime, 1.0f);
+			const float Ease = FMath::SmoothStep(0.0f, 1.0f, InspectFlightAlpha);
+
+			const FVector Location = FMath::Lerp(InspectFlightStart.GetLocation(), FVector(InspectDistance, 0.0f, 0.0f), static_cast<double>(Ease));
+			const FQuat Rotation = FQuat::Slerp(InspectFlightStart.GetRotation(), FQuat::Identity, Ease);
+			InspectedItem->SetActorRelativeTransform(FTransform(Rotation, Location, InspectFlightStart.GetScale3D()));
+		}
+		else
+		{
+			InspectFlightAlpha = 1.0f;
+		}
+	}
+
+	// back to its place, in world space
+	if (ReturningItem)
+	{
+		if (IsValid(ReturningItem))
+		{
+			ReturnAlpha = FMath::Min(ReturnAlpha + DeltaTime / BlendTime, 1.0f);
+			const float Ease = FMath::SmoothStep(0.0f, 1.0f, ReturnAlpha);
+
+			const FVector Location = FMath::Lerp(ReturnStart.GetLocation(), ReturnTarget.GetLocation(), static_cast<double>(Ease));
+			const FQuat Rotation = FQuat::Slerp(ReturnStart.GetRotation(), ReturnTarget.GetRotation(), Ease);
+			ReturningItem->SetActorLocationAndRotation(Location, Rotation);
+
+			if (ReturnAlpha >= 1.0f)
+			{
+				FinishReturn();
+			}
+		}
+		else
+		{
+			ReturningItem = nullptr;
+		}
+	}
+
+	if (InspectFlightAlpha >= 1.0f && !ReturningItem)
+	{
+		SetComponentTickEnabled(false);
+	}
+}
+
+void UInteractionComponent::StartReturn(AItemBase* Item)
+{
+	FinishReturn();
+
+	Item->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+
+	ReturningItem = Item;
+	ReturnStart = Item->GetActorTransform();
+	ReturnTarget = InspectRestoreTransform;
+	bReturnCollision = bInspectRestoreCollision;
+	bReturnSimulatePhysics = bInspectRestoreSimulatePhysics;
+	ReturnAlpha = 0.0f;
+
+	SetComponentTickEnabled(true);
+}
+
+void UInteractionComponent::FinishReturn()
+{
+	AItemBase* Item = ReturningItem;
+	ReturningItem = nullptr;
+	ReturnAlpha = 1.0f;
+
+	if (!IsValid(Item))
+	{
+		return;
+	}
+
+	Item->SetActorTransform(ReturnTarget);
+	Item->SetActorEnableCollision(bReturnCollision);
+
+	if (bReturnSimulatePhysics)
+	{
+		if (UStaticMeshComponent* ItemMesh = Item->GetMesh())
+		{
+			ItemMesh->SetSimulatePhysics(true);
+		}
+	}
 }
 
 UCameraComponent* UInteractionComponent::ResolveCamera()

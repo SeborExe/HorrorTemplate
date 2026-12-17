@@ -7,6 +7,7 @@
 #include "FearComponent.h"
 #include "FocusZoomComponent.h"
 #include "HidingComponent.h"
+#include "FuseBox.h"
 #include "InventoryComponent.h"
 #include "JournalComponent.h"
 #include "HorrorMainPlayerController.h"
@@ -231,8 +232,31 @@ void AHorrorPlayerPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	}
 }
 
+AFuseBox* AHorrorPlayerPawn::GetFuseMinigame() const
+{
+	return FuseMinigame.Get();
+}
+
+void AHorrorPlayerPawn::SetFuseMinigame(AFuseBox* Box)
+{
+	FuseMinigame = Box;
+
+	// stop a zoom that was held when the view moved to the box
+	if (Box && FocusZoom)
+	{
+		FocusZoom->SetZooming(false);
+	}
+}
+
 void AHorrorPlayerPawn::DoInteractPressed()
 {
+	// at a fuse box: E flips the aimed switch
+	if (AFuseBox* Box = GetFuseMinigame())
+	{
+		Box->FlipAimedSwitch();
+		return;
+	}
+
 	// phone UI open: E selects
 	UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
 	if (PhoneComp && PhoneComp->IsUIOpen())
@@ -394,6 +418,13 @@ void AHorrorPlayerPawn::DoStopSprint()
 
 void AHorrorPlayerPawn::DoUseLeftHand()
 {
+	// at a fuse box: LMB flips the aimed switch
+	if (AFuseBox* Box = GetFuseMinigame())
+	{
+		Box->FlipAimedSwitch();
+		return;
+	}
+
 	// hiding: LMB peeks through the gap
 	if (Hiding && Hiding->IsBusy())
 	{
@@ -439,7 +470,7 @@ void AHorrorPlayerPawn::DoUseLeftHand()
 
 void AHorrorPlayerPawn::DoUseRightHand()
 {
-	if (Hiding && Hiding->IsBusy())
+	if ((Hiding && Hiding->IsBusy()) || GetFuseMinigame())
 	{
 		return;
 	}
@@ -487,6 +518,13 @@ void AHorrorPlayerPawn::DoUseRightHand()
 
 void AHorrorPlayerPawn::DoCancel()
 {
+	// at a fuse box: Esc steps back (no pause)
+	if (AFuseBox* Box = GetFuseMinigame())
+	{
+		Box->ExitMinigame();
+		return;
+	}
+
 	AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController());
 	UJournalComponent* Journal = PlayerController ? PlayerController->GetJournal() : nullptr;
 
@@ -520,6 +558,11 @@ void AHorrorPlayerPawn::DoCancel()
 
 void AHorrorPlayerPawn::DoToggleJournal()
 {
+	if (GetFuseMinigame())
+	{
+		return;
+	}
+
 	if (const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetController()))
 	{
 		if (UJournalComponent* Journal = PlayerController->GetJournal())
@@ -535,7 +578,7 @@ void AHorrorPlayerPawn::DoZoomPressed()
 	const UJournalComponent* Journal = PlayerController ? PlayerController->GetJournal() : nullptr;
 
 	const UHorrorPhoneComponent* PhoneComp = GetPhoneComponent();
-	if (!FocusZoom || (Interaction && Interaction->IsInspecting()) || (Journal && Journal->IsJournalOpen()) || (PhoneComp && PhoneComp->IsUIOpen()))
+	if (!FocusZoom || GetFuseMinigame() || (Interaction && Interaction->IsInspecting()) || (Journal && Journal->IsJournalOpen()) || (PhoneComp && PhoneComp->IsUIOpen()))
 	{
 		return;
 	}
@@ -553,6 +596,11 @@ void AHorrorPlayerPawn::DoZoomReleased()
 
 void AHorrorPlayerPawn::DoCrouchPressed()
 {
+	if (GetFuseMinigame())
+	{
+		return;
+	}
+
 	const UCharacterMovementComponent* Movement = GetCharacterMovement();
 	const bool bWantsCrouch = Movement && Movement->bWantsToCrouch;
 
@@ -588,6 +636,12 @@ void AHorrorPlayerPawn::SetCrouching(bool bCrouch)
 
 void AHorrorPlayerPawn::DoDropPressed()
 {
+	if (GetFuseMinigame())
+	{
+		DropPressTime = -1.0;
+		return;
+	}
+
 	DropPressTime = GetWorld() ? GetWorld()->GetTimeSeconds() : -1.0;
 }
 
@@ -706,6 +760,12 @@ UHorrorPhoneComponent* AHorrorPlayerPawn::GetPhoneComponent() const
 
 void AHorrorPlayerPawn::DoPhonePressed()
 {
+	// the phone stays away at a fuse box
+	if (GetFuseMinigame())
+	{
+		return;
+	}
+
 	if (UHorrorPhoneComponent* PhoneComp = GetPhoneComponent())
 	{
 		PhoneComp->PhonePressed();

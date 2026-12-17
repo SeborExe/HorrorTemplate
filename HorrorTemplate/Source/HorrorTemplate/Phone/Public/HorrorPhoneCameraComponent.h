@@ -165,9 +165,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Photo")
 	bool bPhotoLumen = true;
 
-	/** Saved photos only: brightness multiplier if they still differ from the viewfinder (1 = as captured) */
+	/** Saved photos only: brightness multiplier if they still differ from the viewfinder (1 = as captured; 1.3 matched the viewfinder in testing) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Photo", meta = (ClampMin = 0.25, ClampMax = 4))
-	float PhotoBrightness = 1.0f;
+	float PhotoBrightness = 1.3f;
 
 	/** Magnifications the zoom steps through (first = none) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom")

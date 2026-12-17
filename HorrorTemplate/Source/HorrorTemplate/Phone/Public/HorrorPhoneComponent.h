@@ -233,11 +233,12 @@ protected:
 	FTransform TorchPose = FTransform(FRotator(-4.0, -6.0, 0.0), FVector(32.0, 12.0, -15.0));
 
 	/**
-	 *  Phone transform relative to the camera while an app with Close Up (e.g. Messages) is open: close to the eyes and in
-	 *  the middle, so the screen fills much of the view and small text can be read
+	 *  Phone transform relative to the camera while an app with Close Up (e.g. Messages) is open: close to the eyes,
+	 *  a little below the middle and to the right, so the screen fills much of the view (small text can be read) while the
+	 *  thumb and fingers holding it stay visible
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Poses")
-	FTransform ReadPose = FTransform(FRotator(-4.0, 0.0, 0.0), FVector(19.0, 0.5, -1.5));
+	FTransform ReadPose = FTransform(FRotator(-8.0, 0.0, 0.0), FVector(20.0, 2.5, -4.5));
 
 	/**
 	 *  Phone transform relative to the camera during a call: at the ear, the screen towards the head (mostly out of view).

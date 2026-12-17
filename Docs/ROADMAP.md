@@ -1,6 +1,6 @@
 # Roadmapa mechanik — HorrorTemplate (styl Fears to Fathom)
 
-Silnik: **UE 5.9** (projekt przeniesiony z 5.8 dnia 2026-12-13). Stan na 2026-12-13. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
+Silnik: **UE 5.9** (projekt przeniesiony z 5.8 dnia 2026-12-13). Stan na 2026-12-17. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
 
 Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako kopia w Projekcie
 „Horrt Template UE5”. Po skończeniu punktu odhacz go w obu miejscach.
@@ -104,7 +104,12 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   hak pod minigierkę: `Fuse Box Used` + `Restore Power`), `UPowerSubsystem` (obwody jako tagi),
   `Event.Power.Lost` / `.Restored`; obiekty bez akcji nie łapią focusu (`Is Interaction Available`);
   testowe meshe `SourceArt/Power/`.
-- ❌ Minigierka przy skrzynce z bezpiecznikami (później; hak już jest).
+- ✅ Minigierka przy skrzynce z bezpiecznikami (test 2026-12-17, instrukcja `Docs/FuseBox_Minigame_Setup.md`):
+  przełączniki w BP (`Switch1`..`SwitchN`) trzeba podnieść we właściwej kolejności (`Solution Order`, wskazówka na
+  notatce `DA_Note_FuseBox`); kamera przy skrzynce z lekkim rozglądaniem i lampką, ruch zablokowany, przełącznik na
+  środku ekranu podświetlony, LPM / E przełącza, Esc wychodzi bez kary (bezpiecznik zostaje w środku); pomyłka =
+  iskra, hałas słyszalny dla stalkera, trochę strachu, wszystkie przełączniki w dół; dobra kolejność = prąd wraca,
+  kamera wraca sama. Rozwiązanie zapisywane; kolejny zanik prądu zbija przełączniki.
 - ❌ Okna (odłożone, brak konkretnej mechaniki).
 - ✅ Notatki i dziennik (test 2026-12-08): `ANoteItem` — E ogląda, E czyta (tekst na ekranie, strony LPM / PPM,
   E / Esc wraca), opcja od razu czytania; treść w Data Assecie `UNoteData` (`DA_Note_*`,
@@ -128,7 +133,7 @@ Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako
   (`UHorrorPhotoTargetComponent`: zawsze / tylko przez aparat / tylko na zdjęciu), galeria z usuwaniem, zapis zdjęć
   (JPEG), limit 30. Zdjęcia mają Lumen jak wizjer (przechwytywanie sceny domyślnie go wyłącza), Night rozjaśnia
   wzmocnieniem koloru, ukryte cele nie świecą przez Lumen.
-- 🔨 Telefon, etap 4: Dziennik i połączenia (kod 2026-12-14, `Docs/Phone_Calls_Setup.md`; setup w edytorze 2026-12-14, sprawdzony w PIE przez Claude, czeka na test użytkownika):
+- ✅ Telefon, etap 4: Dziennik i połączenia (2026-12-14, `Docs/Phone_Calls_Setup.md` + `Phone_Calls_Fix_1`, przetestowane przez użytkownika 2026-12-14):
   aplikacja Dziennik (te same wpisy co J, plakietka nowych wpisów); połączenia przychodzące
   (`UHorrorPhoneCallComponent` „Calls”: dzwonienie, odbierz / odrzuć / nieodebrane, telefon przy uchu, rozmowa na
   grafie dialogu bez obracania kamery, rejestr połączeń w aplikacji Telefon, zapis rejestru).
@@ -238,6 +243,19 @@ StateTree / AI Perception; złapanie = jumpscare + wczytanie zapisu; na począte
   przełączane, FOV, wstrząsy, bujanie), dźwięk i napisy (4 głośności przez sound mix, napisy, rozmiar), obraz
   (jasność, siła VHS + jakość / rozdzielczość / tryb okna / VSync / limit FPS z silnika). Mapy i assety:
   Project Settings → Game → Horror Template.
+
+## Polish (przed nowymi mechanikami)
+
+Audyt wszystkich systemów: `Docs/Polish_Audit.md` (ID punktów, priorytet, nakład, praca w edytorze). Kolejność:
+1 feel pass (sam C++) → 2 animacje UI (fade'y widgetów) → 3 dźwięk (potrzebna paczka dźwięków) → 4 placeholdery
+(grafika) → 5 telefon (rozładowana bateria, zegar) → 6 wydajność (wizjer aparatu) → 7 animacje.
+
+- 🔨 Feel pass (C++ 2026-12-17, bez kroków w edytorze): oddech kamery w miejscu, mocniejszy ze strachem i po
+  sprincie (PLR-1); płynny dolot / powrót przedmiotu przy oglądaniu 0,25 s (INT-1); wyciemnienie przy Nowej grze /
+  Kontynuuj / powrocie do menu i wejście z czerni na starcie mapy (HUD-2, czasy w Project Settings → Game → Horror
+  Template → Game Flow); błysk + migotanie lampki i lekki wstrząs przy pomyłce w skrzynce bezpieczników (PWR-2);
+  Photo Brightness 1.3 (CAM); telefon w aplikacjach z przybliżeniem (Wiadomości) niżej i w prawo, żeby
+  było widać dłoń (PHN-1, `ReadPose`).
 
 ## Kolejność
 
