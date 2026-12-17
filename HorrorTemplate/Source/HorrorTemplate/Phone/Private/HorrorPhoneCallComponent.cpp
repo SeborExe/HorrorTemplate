@@ -10,6 +10,7 @@
 #include "HorrorMainPlayerController.h"
 #include "HorrorConversationComponent.h"
 #include "HorrorHUDWidget.h"
+#include "HorrorSettings.h"
 #include "HorrorGameplayTags.h"
 #include "HorrorGameFlow.h"
 #include "HorrorNoise.h"
@@ -49,6 +50,11 @@ bool UHorrorPhoneCallComponent::StartPhoneCallForPlayer(const UObject* WorldCont
 void UHorrorPhoneCallComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(RingSound, &UHorrorProjectSettings::CallRingSound);
+	HorrorDefaultSounds::Fill(AnswerSound, &UHorrorProjectSettings::CallAnswerSound);
+	HorrorDefaultSounds::Fill(HangUpSound, &UHorrorProjectSettings::CallHangUpSound);
 
 	// the voice of every call: a dialogue speaker with no body (2D sounds, the view stays put)
 	AActor* OwnerActor = GetOwner();

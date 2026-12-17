@@ -7,6 +7,7 @@
 #include "GameplayTagContainer.h"
 #include "LampComponent.generated.h"
 
+class UAudioComponent;
 class ULightComponent;
 class UMaterialInstanceDynamic;
 class USoundBase;
@@ -107,6 +108,17 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lamp|Flicker")
 	TObjectPtr<USoundBase> FlickerSound;
 
+	/**
+	 *  Looping hum at the lamp while it glows; its volume follows the brightness (also while flickering), silent
+	 *  when dark. Give the sound asset an attenuation (a small radius), or every lamp hums everywhere. Empty = silent
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lamp|Sound")
+	TObjectPtr<USoundBase> HumSound;
+
+	/** Hum volume at full brightness */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lamp|Sound", meta = (ClampMin = 0))
+	float HumVolume = 1.0f;
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -120,6 +132,9 @@ private:
 
 	/** Light visibility / intensity and emissive at Brightness (0..1) */
 	void ApplyBrightness(float Brightness);
+
+	/** Starts / stops the hum and sets its volume for Brightness (0..1) */
+	void UpdateHum(float Brightness);
 
 	/** Duration < 0 = endless (broken lamp). bEndDark: dark when it ends */
 	void StartFlicker(float Duration, bool bEndDark);
@@ -143,6 +158,10 @@ private:
 	/** Materials owned by this lamp, kept alive */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> DynamicMaterials;
+
+	/** The hum, attached to the lamp actor (made the first time the lamp glows) */
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> HumComponent;
 
 	FDelegateHandle CircuitHandle;
 

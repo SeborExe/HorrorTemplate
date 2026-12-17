@@ -10,6 +10,7 @@
 #include "Sound/SoundBase.h"
 #include "HorrorNoise.h"
 #include "FearComponent.h"
+#include "HorrorSettings.h"
 
 UHeadBobComponent::UHeadBobComponent()
 {
@@ -34,6 +35,11 @@ void UHeadBobComponent::BeginPlay()
 	Camera = Character->FindComponentByClass<UCameraComponent>();
 	FearSource = Character->FindComponentByClass<UFearComponent>();
 	Character->LandedDelegate.AddUniqueDynamic(this, &ThisClass::HandleLanded);
+
+	// empty footstep slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::FillArray(FootstepVariants, &UHorrorProjectSettings::FootstepWalkSounds);
+	HorrorDefaultSounds::FillArray(SprintFootstepVariants, &UHorrorProjectSettings::FootstepSprintSounds);
+	HorrorDefaultSounds::Fill(LandingFootstepSound, &UHorrorProjectSettings::FootstepLandingSound);
 
 	// the camera sits on the arms mesh: lowering that keeps the arms in view while crouched
 	ViewRoot = Camera ? Camera->GetAttachParent() : nullptr;
@@ -111,7 +117,8 @@ void UHeadBobComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		if (FMath::FloorToInt(Phase / PI) != FMath::FloorToInt(OldPhase / PI))
 		{
 			const float CrouchScale = Character->bIsCrouched ? CrouchFootstepScale : 1.0f;
-			PlayFootstep(FMath::Lerp(WalkFootstepVolume, SprintFootstepVolume, SprintAlpha) * CrouchScale, FMath::Lerp(WalkNoiseLoudness, 1.0f, SprintAlpha) * CrouchScale);
+			PlayFootstep(FMath::Lerp(WalkFootstepVolume, SprintFootstepVolume, SprintAlpha) * CrouchScale, FMath::Lerp(WalkNoiseLoudness, 1.0f, SprintAlpha) * CrouchScale,
+				/*bSprint*/ SprintAlpha > 0.5f && !Character->bIsCrouched, /*bLanding*/ false);
 		}
 
 		// keep the number small; 2 PI = two steps, so the step test above still works
@@ -180,10 +187,11 @@ void UHeadBobComponent::HandleLanded(const FHitResult& Hit)
 	CurrentLandingDip = FMath::Max(CurrentLandingDip, LandingDip * FMath::Clamp(FallSpeed / LandingDipFallSpeed, 0.0f, 1.0f));
 
 	// a little hop is a step, a fall from a height is loud
-	PlayFootstep(LandingFootstepVolume, FMath::Lerp(WalkNoiseLoudness, 1.0f, FMath::Clamp(FallSpeed / LandingDipFallSpeed, 0.0f, 1.0f)));
+	PlayFootstep(LandingFootstepVolume, FMath::Lerp(WalkNoiseLoudness, 1.0f, FMath::Clamp(FallSpeed / LandingDipFallSpeed, 0.0f, 1.0f)),
+		/*bSprint*/ false, /*bLanding*/ true);
 }
 
-void UHeadBobComponent::PlayFootstep(float Volume, float Loudness)
+void UHeadBobComponent::PlayFootstep(float Volume, float Loudness, bool bSprint, bool bLanding)
 {
 	const ACharacter* Character = GetCharacter();
 	const UWorld* World = GetWorld();
@@ -208,13 +216,19 @@ void UHeadBobComponent::PlayFootstep(float Volume, float Loudness)
 
 	const EPhysicalSurface Surface = UGameplayStatics::GetSurfaceType(Hit);
 
+	// the surface's own sound, else a random variant (landing / sprint / walk), else the default one
 	const TObjectPtr<USoundBase>* Found = FootstepSounds.Find(Surface);
-	USoundBase* Sound = (Found && *Found) ? Found->Get() : DefaultFootstepSound.Get();
+	USoundBase* Sound = (Found && *Found) ? Found->Get() : PickFootstepVariant(bSprint, bLanding);
+	if (!Sound)
+	{
+		Sound = DefaultFootstepSound.Get();
+	}
 
 	if (Sound && Volume > 0.0f)
 	{
 		const float Pitch = 1.0f + FMath::FRandRange(-PitchVariation, PitchVariation);
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint, Volume, Pitch);
+		const float StepVolume = Volume * (1.0f + FMath::FRandRange(-VolumeVariation, VolumeVariation));
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint, StepVolume, Pitch);
 	}
 
 	OnFootstep.Broadcast(Surface, Hit.ImpactPoint, Loudness);
@@ -223,6 +237,30 @@ void UHeadBobComponent::PlayFootstep(float Volume, float Loudness)
 	{
 		UHorrorNoiseLibrary::ReportNoise(this, Hit.ImpactPoint, Loudness, GetOwner(), TEXT("Footstep"));
 	}
+}
+
+USoundBase* UHeadBobComponent::PickFootstepVariant(bool bSprint, bool bLanding)
+{
+	if (bLanding && LandingFootstepSound)
+	{
+		return LandingFootstepSound;
+	}
+
+	const TArray<TObjectPtr<USoundBase>>& Pool = (bSprint && !SprintFootstepVariants.IsEmpty()) ? SprintFootstepVariants : FootstepVariants;
+	if (Pool.IsEmpty())
+	{
+		return nullptr;
+	}
+
+	// random, but never the same one twice in a row
+	int32 Index = FMath::RandRange(0, Pool.Num() - 1);
+	if (Pool.Num() > 1 && Index == LastFootstepIndex)
+	{
+		Index = (Index + 1 + FMath::RandRange(0, Pool.Num() - 2)) % Pool.Num();
+	}
+	LastFootstepIndex = Index;
+
+	return Pool[Index];
 }
 
 ACharacter* UHeadBobComponent::GetCharacter() const

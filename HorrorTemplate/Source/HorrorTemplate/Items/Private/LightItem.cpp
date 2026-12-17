@@ -3,6 +3,9 @@
 
 #include "LightItem.h"
 #include "Components/PointLightComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "HorrorSettings.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
@@ -26,7 +29,20 @@ void ALightItem::EndPlay(EEndPlayReason::Type EndPlayReason)
 
 void ALightItem::UseItem()
 {
-	IsOn() ? TurnOff() : TurnOn();
+	const bool bWasOn = IsOn();
+	bWasOn ? TurnOff() : TurnOn();
+
+	// the player's click (not loads, stashing or a flat battery)
+	if (IsOn() != bWasOn)
+	{
+		HorrorDefaultSounds::Fill(TurnOnSound, &UHorrorProjectSettings::FlashlightOnSound);
+		HorrorDefaultSounds::Fill(TurnOffSound, &UHorrorProjectSettings::FlashlightOffSound);
+
+		if (USoundBase* ClickSound = IsOn() ? TurnOnSound : TurnOffSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, ClickSound, GetActorLocation());
+		}
+	}
 }
 
 void ALightItem::OnStashed()

@@ -7,6 +7,7 @@
 #include "HorrorPhoneWidget.h"
 #include "HorrorMainPlayerController.h"
 #include "HorrorHUDWidget.h"
+#include "HorrorSettings.h"
 #include "HorrorGameplayTags.h"
 #include "Dialogue/DialogueAction.h"
 #include "Dialogue/DialogueAsset.h"
@@ -43,6 +44,11 @@ bool UHorrorMessagesComponent::StartPhoneConversationForPlayer(const UObject* Wo
 void UHorrorMessagesComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(NotificationSound, &UHorrorProjectSettings::MessageNotificationSound);
+	HorrorDefaultSounds::Fill(ReceivedSound, &UHorrorProjectSettings::MessageReceivedSound);
+	HorrorDefaultSounds::Fill(SentSound, &UHorrorProjectSettings::MessageSentSound);
 
 	for (UHorrorPhoneContact* KnownContact : Contacts)
 	{

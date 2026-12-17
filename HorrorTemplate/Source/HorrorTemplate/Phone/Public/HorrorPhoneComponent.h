@@ -314,6 +314,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Sounds")
 	TObjectPtr<USoundBase> BackSound;
 
+	/** One vibration burst, played at the start of every 0.4 s buzz while the phone vibrates (incoming call) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Sounds")
+	TObjectPtr<USoundBase> BuzzSound;
+
 	/** The player has a phone. Saved */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, SaveGame, Category="Phone")
 	bool bPhoneAvailable = true;
@@ -352,6 +356,9 @@ private:
 
 	/** Buzzing (an incoming call) */
 	bool bVibrating = false;
+
+	/** Whole second of world time whose buzz already played its BuzzSound */
+	int64 LastBuzzSecond = -1;
 
 	/** What the apps' badges added up to when the widget was last told (BadgesChanged) */
 	int32 WidgetBadgeSum = -1;

@@ -198,7 +198,22 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps")
 	TMap<TEnumAsByte<EPhysicalSurface>, TObjectPtr<USoundBase>> FootstepSounds;
 
-	/** Used for surfaces without an entry. Empty = silent there */
+	/**
+	 *  Walking steps for surfaces without an entry in Footstep Sounds: one picked at random per step (never the same
+	 *  twice in a row). Empty = the Footstep Walk Sounds of Project Settings -> Horror Template -> Default Sounds
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps")
+	TArray<TObjectPtr<USoundBase>> FootstepVariants;
+
+	/** Sprinting steps, like Footstep Variants. Empty = the project default, else the walking ones */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps")
+	TArray<TObjectPtr<USoundBase>> SprintFootstepVariants;
+
+	/** Landing after a jump / fall (surfaces without an entry). Empty = the project default, else a step */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps")
+	TObjectPtr<USoundBase> LandingFootstepSound;
+
+	/** Last resort for surfaces without an entry when no variants are set. Empty = silent there */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps")
 	TObjectPtr<USoundBase> DefaultFootstepSound;
 
@@ -216,6 +231,10 @@ protected:
 	/** Random pitch range applied to each step, so repeats don't sound identical */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps", meta = (ClampMin = 0, ClampMax = 0.5))
 	float PitchVariation = 0.08f;
+
+	/** Random volume range of each step (share of its volume, ±) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps", meta = (ClampMin = 0, ClampMax = 0.5))
+	float VolumeVariation = 0.12f;
 
 	/** Noise loudness (0..1, for AI hearing) of a walking step; sprinting steps and hard landings are 1. Crouched × CrouchFootstepScale */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Head Bob|Footsteps", meta = (ClampMin = 0, ClampMax = 1))
@@ -239,7 +258,10 @@ private:
 	void HandleLanded(const FHitResult& Hit);
 
 	/** Traces under the feet, plays the surface's sound, broadcasts OnFootstep */
-	void PlayFootstep(float Volume, float Loudness);
+	void PlayFootstep(float Volume, float Loudness, bool bSprint, bool bLanding);
+
+	/** Landing sound or a random variant (sprint / walk); null when none is set */
+	USoundBase* PickFootstepVariant(bool bSprint, bool bLanding);
 
 	/** Owner as a character */
 	ACharacter* GetCharacter() const;
@@ -271,6 +293,9 @@ private:
 
 	/** Fall speed of the last frame in the air, for the landing dip */
 	float LastFallSpeed = 0.0f;
+
+	/** Index of the last variant played, so the next one differs */
+	int32 LastFootstepIndex = INDEX_NONE;
 
 	/** The owner's fear, for the breathing (may be null) */
 	UPROPERTY(Transient)

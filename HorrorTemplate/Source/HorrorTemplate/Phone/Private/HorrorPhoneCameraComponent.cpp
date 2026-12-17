@@ -8,6 +8,7 @@
 #include "HorrorPhone.h"
 #include "HorrorMainPlayerController.h"
 #include "HorrorHUDWidget.h"
+#include "HorrorSettings.h"
 #include "HorrorNoise.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
@@ -52,6 +53,12 @@ UHorrorPhoneComponent* UHorrorPhoneCameraComponent::GetPhoneComponent() const
 void UHorrorPhoneCameraComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(ShutterSound, &UHorrorProjectSettings::CameraShutterSound);
+	HorrorDefaultSounds::Fill(ZoomSound, &UHorrorProjectSettings::CameraZoomSound);
+	HorrorDefaultSounds::Fill(ModeSound, &UHorrorProjectSettings::CameraModeSound);
+	HorrorDefaultSounds::Fill(ErrorSound, &UHorrorProjectSettings::CameraErrorSound);
 
 	PhotoTextures.SetNum(Photos.Num());
 

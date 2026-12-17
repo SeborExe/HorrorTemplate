@@ -9,6 +9,7 @@
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Sound/SoundBase.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
 #include "FocusZoomComponent.h"
@@ -67,6 +68,51 @@ bool FHorrorSettingsData::Sanitize()
 
 	return bChanged;
 }
+
+// ---------- default sounds (Project Settings -> Horror Template)
+
+void HorrorDefaultSounds::Fill(TObjectPtr<USoundBase>& Slot, FSetting Default)
+{
+	if (Slot || !Default)
+	{
+		return;
+	}
+
+	const TSoftObjectPtr<USoundBase>& DefaultSound = UHorrorProjectSettings::Get()->*Default;
+	if (!DefaultSound.IsNull())
+	{
+		Slot = DefaultSound.LoadSynchronous();
+	}
+}
+
+void HorrorDefaultSounds::FillArray(TArray<TObjectPtr<USoundBase>>& Slots, FSettingList Default)
+{
+	if (!Slots.IsEmpty() || !Default)
+	{
+		return;
+	}
+
+	for (const TSoftObjectPtr<USoundBase>& DefaultSound : UHorrorProjectSettings::Get()->*Default)
+	{
+		if (USoundBase* Loaded = DefaultSound.IsNull() ? nullptr : DefaultSound.LoadSynchronous())
+		{
+			Slots.Add(Loaded);
+		}
+	}
+}
+
+void HorrorDefaultSounds::PlayUI(const UObject* WorldContextObject, FSetting Sound)
+{
+	TObjectPtr<USoundBase> Loaded;
+	Fill(Loaded, Sound);
+	if (Loaded)
+	{
+		// UI sound: plays while the game is paused
+		UGameplayStatics::PlaySound2D(WorldContextObject, Loaded, 1.0f, 1.0f, 0.0f, nullptr, nullptr, /*bIsUISound*/ true);
+	}
+}
+
+// ---------- settings subsystem
 
 void UHorrorSettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {

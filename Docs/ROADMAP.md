@@ -256,6 +256,14 @@ Audyt wszystkich systemów: `Docs/Polish_Audit.md` (ID punktów, priorytet, nak�
   Template → Game Flow); błysk + migotanie lampki i lekki wstrząs przy pomyłce w skrzynce bezpieczników (PWR-2);
   Photo Brightness 1.3 (CAM); telefon w aplikacjach z przybliżeniem (Wiadomości) niżej i w prawo, żeby
   było widać dłoń (PHN-1, `ReadPose`).
+- 🔨 Dźwięk, wersja syntetyczna (2026-12-17): generator `SourceArt/Audio/gen_audio.py` i 40 WAV-ów (UI menu,
+  telefon, wiadomości, dzwonek, aparat, skrzynka bezpieczników, włącznik, migotanie i brzęczenie lampy, latarka,
+  podniesienie przedmiotu, serce, room tone, dron, tymczasowe napięcie / pościg / sting / jumpscare). Domyślne
+  dźwięki w Project Settings → Game → Horror Template → Default Sounds (slot w BP ma pierwszeństwo). Nowe sloty:
+  buzz wibracji telefonu, brzęczenie lampy (cichnie bez prądu), klik latarki, podniesienie przedmiotu, Play Menu
+  Sound + „wstecz” na Esc. Instrukcja edytora `Docs/Audio_Setup.md`. Kroki gracza też syntetyczne (drewno: 8 chodu,
+  6 biegu, lądowanie, losowane bez powtórki; beton na później; wersja 2 tego samego dnia: model kontaktu buta, rezonansu deski i pokoju), do podmiany na nagrania. Głosy, oddech stalkera,
+  drzwi, kartka i kryjówka czekają na prawdziwe nagrania (AUD-1 częściowo, AUD-3, AUD-5, AUD-6, INT-4, STK-2 tymczasowo).
 
 ## Kolejność
 

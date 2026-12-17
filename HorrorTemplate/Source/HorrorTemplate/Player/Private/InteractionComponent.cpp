@@ -422,6 +422,8 @@ void UInteractionComponent::ConfirmPickup()
 
 	if (HeldItem)
 	{
+		HeldItem->PlayPickupSound();
+
 		// equippable items drop straight into a free matching hand
 		Inventory->AutoEquipItemActor(HeldItem);
 

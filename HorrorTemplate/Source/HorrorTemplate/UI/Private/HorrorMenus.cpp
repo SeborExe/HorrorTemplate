@@ -21,11 +21,28 @@ FReply UHorrorMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKe
 	const FKey Key = InKeyEvent.GetKey();
 	if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Gamepad_Special_Right)
 	{
+		PlayMenuSound(this, EHorrorMenuSound::Back);
 		Back();
 		return FReply::Handled();
 	}
 
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+void UHorrorMenuWidget::PlayMenuSound(const UObject* WorldContextObject, EHorrorMenuSound MenuSound)
+{
+	switch (MenuSound)
+	{
+	case EHorrorMenuSound::Hover:
+		HorrorDefaultSounds::PlayUI(WorldContextObject, &UHorrorProjectSettings::MenuHoverSound);
+		break;
+	case EHorrorMenuSound::Click:
+		HorrorDefaultSounds::PlayUI(WorldContextObject, &UHorrorProjectSettings::MenuClickSound);
+		break;
+	case EHorrorMenuSound::Back:
+		HorrorDefaultSounds::PlayUI(WorldContextObject, &UHorrorProjectSettings::MenuBackSound);
+		break;
+	}
 }
 
 // ---------------------------------------------------------------- menu controller

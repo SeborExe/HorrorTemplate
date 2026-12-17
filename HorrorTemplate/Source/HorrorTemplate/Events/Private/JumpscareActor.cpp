@@ -10,6 +10,7 @@
 #include "HorrorCameraLibrary.h"
 #include "HorrorCameraShakes.h"
 #include "HorrorGameplayTags.h"
+#include "HorrorSettings.h"
 #include "FearComponent.h"
 #include "HorrorVisionLibrary.h"
 #include "QuestFunctionLibrary.h"
@@ -39,6 +40,9 @@ AJumpscareActor::AJumpscareActor()
 void AJumpscareActor::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(Sound, &UHorrorProjectSettings::JumpscareSound);
 
 	if (bTriggerOnOverlap)
 	{

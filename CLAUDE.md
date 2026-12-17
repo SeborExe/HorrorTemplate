@@ -1496,6 +1496,65 @@ Journal app next to J, incoming calls through the dialogue system.
     looping, z -88 / yaw -90, no collision), `Dialogue` (`DLG_Test`, "Stranger", `head`, no babble sound - none in
     the project). Placed in `Lvl_StalkerTest` as `TestTalker` at (400, 800, 90) facing the PlayerStart; the
     stalker stays active (its route is in rooms B / C).
+- Default sounds (Dec 17 2026, audio pass; editor spec `Docs/Audio_Setup.md`; user picked "synthetic + hook-up") —
+  `UHorrorProjectSettings` category **Default Sounds** (Phone / Messages / Calls / Camera / Power / Items / Player /
+  Menu / Scares): 35 `TSoftObjectPtr<USoundBase>` (PhoneRaise / Stow / Navigate / Select / Back / BuzzSound,
+  MessageNotification / Received / SentSound, CallRing / Answer / HangUpSound, CameraShutter / Zoom / Mode /
+  ErrorSound, FuseLidOpen / LidClose, PowerDown / PowerUp, FuseSwitchFlip / Mistake / SwitchReset / SolvedSound,
+  LightSwitchClickSound, LampFlicker / LampHumSound, FlashlightOn / OffSound, ItemPickupSound, HeartbeatSound,
+  MenuHover / Click / BackSound, JumpscareSound). Free functions in `namespace HorrorDefaultSounds` (HorrorSettings.h,
+  outside the UCLASS so UHT never sees the member pointers): `Fill(TObjectPtr<USoundBase>& Slot, FSetting Default)`
+  (`FSetting` = `TSoftObjectPtr<USoundBase> UHorrorProjectSettings::*`; only fills an EMPTY slot, `LoadSynchronous`)
+  and `PlayUI(ctx, FSetting)` (PlaySound2D, bIsUISound true). Filled in BeginPlay of `UHorrorPhoneComponent`,
+  `UHorrorMessagesComponent`, `UHorrorPhoneCallComponent`, `UHorrorPhoneCameraComponent`, `AFuseBox`, `ALightSwitch`,
+  `ULampComponent`, `UFearComponent`, `AStalkerCharacter` (first line, before the preset), `AJumpscareActor`; lazily in
+  `ALightItem::UseItem` and `AItemBase::PlayPickupSound`. A sound set on the BP / instance always wins; there is
+  no per-instance opt-out (set a silent sound). New slots:
+  - `UHorrorPhoneComponent::BuzzSound`: TickComponent plays it (2D) once per vibration second, when
+    `Fmod(WorldTime, 1) < 0.15` and the second changed (`LastBuzzSecond`) - same clock as the 0.4 s shake in the pose.
+  - `ULampComponent::HumSound` + `HumVolume` 1 (category Lamp|Sound): `UpdateHum(Brightness)` from `ApplyBrightness`;
+    `SpawnSoundAttached` on the owner's root (bAutoDestroy false, `HumComponent` Transient) the first time it glows,
+    volume = HumVolume × brightness (min 0.01 while flickering, so dark flicker steps keep the loop), Stop when dark
+    and not flickering, Stop in EndPlay. The asset needs an attenuation (ATT_Synth_Hum).
+  - `ALightItem::TurnOnSound` / `TurnOffSound` (Item|Sound): only from `UseItem` when the state really changed
+    (not loads, stashing, flat battery), `PlaySoundAtLocation` at the item. Phone LED (flashlight app) stays silent
+    apart from the app's Select sound.
+  - `AItemBase::PickupSound` (Item|Sound) + `PlayPickupSound()` (2D, not UI), called by
+    `UInteractionComponent::ConfirmPickup` right after `AddItemActor` succeeds (not on load restores).
+  - `UHorrorMenuWidget::PlayMenuSound(ctx, EHorrorMenuSound Hover / Click / Back)` (static BlueprintCallable);
+    `NativeOnKeyDown` plays Back before calling `Back()`.
+  - Footsteps (added the same day): `UHeadBobComponent` slots `FootstepVariants` / `SprintFootstepVariants`
+    (TArray) + `LandingFootstepSound` + `VolumeVariation` 0.12; settings `FootstepWalkSounds` / `FootstepSprintSounds`
+    (TArray of soft refs, `HorrorDefaultSounds::FillArray` - fills only an EMPTY array, skips missing) +
+    `FootstepLandingSound`. `PlayFootstep(Volume, Loudness, bSprint, bLanding)`: the surface's `FootstepSounds` entry
+    wins, else `PickFootstepVariant` (landing sound; sprint pool when SprintAlpha > 0.5 and not crouched, else walk
+    pool; random, never the same index twice - `LastFootstepIndex`), else `DefaultFootstepSound`. Pitch ± PitchVariation,
+    volume ± VolumeVariation. No physical surface types exist yet, so every floor uses the variants.
+- Synthetic sounds (Dec 17 2026): `SourceArt/Audio/gen_audio.py` (numpy only, fixed seeds,
+  `python gen_audio.py [out_dir] [S_Name ...]`) writes 40 WAVs (44.1 kHz 16-bit) to
+  `SourceArt/Audio/<Category>/S_<Category>_<Name>.wav`: Phone (Raise, Stow, Navigate, Select, Back, Buzz), Msg
+  (Notification, Received, Sent), Call (Ring - one ~2 s ring, the component repeats it every RingInterval 3.5 s;
+  Answer, HangUp), Cam (Shutter, Zoom, Mode, Error), Fuse (LidOpen, LidClose, PowerDown, PowerUp, SwitchFlip,
+  Mistake, SwitchReset, Solved), Light (SwitchClick, Flicker, Hum_Loop, FlashlightOn / Off), Item (Pickup), UI
+  (Hover, Click, Back), Player (Heartbeat_Loop, 75 bpm), Amb (RoomTone_Loop 30 s, Drone_Loop 40 s, stereo), Music
+  (Tension_Loop 24 s, Chase_Loop 8 s at 120 bpm, ChaseSting), Stalker (Jumpscare). Loops are seamless: noise is
+  shaped circularly in the FFT domain, tones snapped to whole periods (`loop_freq`), hits wrapped (`place_wrap`).
+  Step (synthetic stand-ins: `Wood_Walk_01..08`, `Wood_Run_01..06`, `Wood_Land`, `Concrete_Walk_01..06`,
+  `Concrete_Run_01..04`, `Concrete_Land`; v2 of the same day, physically inspired: contact force pulse (sharp heel
+  rise, then the weight) convolved with a floor impulse response (`Floor`: board modes + decaying noise bands, poor
+  low radiation), heel click, grainy sole scuff (grit on concrete), 30 % of wood walks with a stick-slip creak, then
+  a small room (`Room`: early reflections + tail, 22 % wet); heel then toe; 0.6 s, landing 0.9 s). Wood is the default set; concrete is
+  imported for a later surface setup. Voices, breathing, door creaks, paper, hiding are NOT generated (need
+  recordings; their slots are unchanged). Imported to `/Game/Audio/Synth/<Category>/` (SC_Effects, Music → SC_Music; Fuse / light
+  switch / flicker / flashlight → `ATT_Synth_Small`, hum → `ATT_Synth_Hum`, the rest 2D), ambience as Ambient Sound
+  actors in `Lvl_StalkerTest` / `Lvl_MainMenu`.
+  Editor setup done Dec 17 2026 (saved, not tested in PIE yet): 35 Default Sounds + the 3 Threat Music sounds set in
+  `DefaultGame.ini`; `WBP_MenuButton` plays Hover / Click first; `Amb_RoomTone` (1.0) + `Amb_Drone` (0.5) in
+  `Lvl_StalkerTest`, `Amb_Drone` (0.6, not spatially loaded) in `Lvl_MainMenu`. Only slot overriding a default:
+  `BP_Jumpscare_Test` Sound = engine `EndPlayInEditor`.
+  Footsteps (same day, not tested in PIE yet): 26 sounds in `/Game/Audio/Synth/Step/` (`ATT_Synth_Small`); defaults = `S_Step_Wood_*`
+  (8 walk, 6 sprint, landing); `S_Step_Concrete_*` unassigned (for a later surface type). `BP_HorrorPlayerPawn` HeadBob:
+  the engine test sounds in Footstep Sounds / Default Footstep Sound were cleared.
 - `HorrorMenus.h` (Dec 10 2026) — `UHorrorMenuWidget` (abstract; `SetIsFocusable(true)` in the constructor;
   `NativeOnKeyDown` Escape / `Gamepad_FaceButton_Right` / `Gamepad_Special_Right` → BlueprintNativeEvent
   `Back`, Handled - nested menus handle their own Back first because key events bubble up from the focus),
@@ -1509,8 +1568,9 @@ Journal app next to J, incoming calls through the dialogue system.
   Editor setup done Dec 10 2026 (compiled + saved). The settings-saved-as-zeros bug is fixed per
   `Docs/Settings_Widget_Fix.md` and tested in PIE the same day (defaults, change + reload, tabs / reopen, reset,
   New Game FOV 90):
-  - Audio `/Game/Audio/Mix/`: `SC_Master` (children `SC_Music` / `SC_Effects` / `SC_Voice`), `SCM_Settings`. The only
-    sound asset in the project (`FirstPersonTemplateWeaponFire02`) has `SC_Effects`. No UI click sound exists.
+  - Audio `/Game/Audio/Mix/`: `SC_Master` (children `SC_Music` / `SC_Effects` / `SC_Voice`), `SCM_Settings`. Until the Dec 17 2026
+    audio pass the only sound asset was `FirstPersonTemplateWeaponFire02` (`SC_Effects`); synthetic sounds now in
+    `/Game/Audio/Synth/` (see "Default sounds" above).
   - `MPC_Horror.VhsStrength` (default 1). `M_PP_VHS`: Emissive = Lerp(clean PostProcessInput0 RGB, VHS_Post, VhsStrength).
   - Project Settings → Horror Template filled (MainMenuMap `Lvl_MainMenu`, NewGameMap `Lvl_StalkerTest`).
   - `/Game/UI/Menu/`:

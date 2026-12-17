@@ -7,6 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "HorrorNoise.h"
+#include "HorrorSettings.h"
 
 AItemBase::AItemBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -132,4 +133,13 @@ void AItemBase::Unhighlight()
 	Mesh->SetRenderCustomDepth(false);
 
 	BP_OnHighlightChanged(false);
+}
+
+void AItemBase::PlayPickupSound()
+{
+	HorrorDefaultSounds::Fill(PickupSound, &UHorrorProjectSettings::ItemPickupSound);
+	if (PickupSound)
+	{
+		UGameplayStatics::PlaySound2D(this, PickupSound, 1.0f, 1.0f, 0.0f, nullptr, nullptr, /*bIsUISound*/ false);
+	}
 }

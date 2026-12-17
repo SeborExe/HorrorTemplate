@@ -8,6 +8,15 @@
 #include "GameFramework/PlayerController.h"
 #include "HorrorMenus.generated.h"
 
+/** The menu sounds of Project Settings -> Horror Template -> Default Sounds -> Menu */
+UENUM(BlueprintType)
+enum class EHorrorMenuSound : uint8
+{
+	Hover,
+	Click,
+	Back
+};
+
 /**
  *  Base for menu screens (main menu, pause, settings, confirm boxes). Takes keyboard focus; Escape fires
  *  "Back" (default: nothing - the screen decides: close the settings, resume from pause...).
@@ -25,6 +34,10 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Menu")
 	void Back();
 	virtual void Back_Implementation() {}
+
+	/** Plays a menu sound (2D, also while paused) - for buttons: On Hovered -> Hover, On Clicked -> Click. Escape already plays Back */
+	UFUNCTION(BlueprintCallable, Category = "Menu", meta = (WorldContext = "WorldContextObject"))
+	static void PlayMenuSound(const UObject* WorldContextObject, EHorrorMenuSound MenuSound);
 
 protected:
 

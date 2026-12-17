@@ -7,6 +7,7 @@
 #include "LightItem.generated.h"
 
 class UPointLightComponent;
+class USoundBase;
 
 /**
  *  Base class for every carryable light source, e.g. a flashlight or an oil lamp.
@@ -48,6 +49,14 @@ protected:
 	/** Time interval for battery drain ticks */
 	UPROPERTY(EditAnywhere, Category="Item|Battery", meta = (EditCondition = "!bIsInfinite", ClampMin = 0.05, ClampMax = 5, Units = "s"))
 	float BatteryDrainTickInterval = 0.5f;
+
+	/** Played at the item when the player switches it on (Use). Empty = the default from Project Settings -> Horror Template */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Sound")
+	TObjectPtr<USoundBase> TurnOnSound;
+
+	/** Played at the item when the player switches it off (Use). Empty = the default from Project Settings -> Horror Template */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Sound")
+	TObjectPtr<USoundBase> TurnOffSound;
 
 	/** True while the light is switched on. Saved; OnItemStateRestored switches the light back on */
 	UPROPERTY(SaveGame)

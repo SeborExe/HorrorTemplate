@@ -87,6 +87,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Comments")
 	FMonologueComment PickupComment;
 
+	/** Played (2D) when the player takes the item. Empty = the default from Project Settings -> Horror Template */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item|Sound")
+	TObjectPtr<USoundBase> PickupSound;
+
 	/** The item's scale in the world, recorded when picked up and restored when dropped (hands use their own). Saved */
 	UPROPERTY(SaveGame)
 	FVector WorldScale = FVector::OneVector;
@@ -172,6 +176,9 @@ public:
 
 	const FMonologueComment& GetInspectComment() const { return InspectComment; }
 	const FMonologueComment& GetPickupComment() const { return PickupComment; }
+
+	/** The player took the item: PickupSound (or the default one), 2D */
+	void PlayPickupSound();
 
 	/** Returns the mesh component */
 	UFUNCTION(BlueprintPure, Category="Item")

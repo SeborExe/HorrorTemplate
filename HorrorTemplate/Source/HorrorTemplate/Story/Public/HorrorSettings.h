@@ -199,7 +199,164 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Threat Music", meta = (ClampMin = 0, Units = "s"))
 	float ChaseFadeOut = 3.0f;
+
+	// ---------- default sounds. A component / actor whose own sound slot is empty takes the sound from here
+	// when it begins play (HorrorDefaultSounds::Fill; a sound set in the Blueprint or on the instance always wins).
+	// Empty here = silent.
+
+	// phone (UHorrorPhoneComponent, 2D)
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneRaiseSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneStowSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneNavigateSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneSelectSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneBackSound;
+
+	/** One 0.4 s vibration burst, played at the start of every buzz while the phone vibrates (incoming call) */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneBuzzSound;
+
+	// messages (UHorrorMessagesComponent, 2D)
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Messages")
+	TSoftObjectPtr<USoundBase> MessageNotificationSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Messages")
+	TSoftObjectPtr<USoundBase> MessageReceivedSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Messages")
+	TSoftObjectPtr<USoundBase> MessageSentSound;
+
+	// calls (UHorrorPhoneCallComponent, 2D)
+	/** One ring (about 2 s), repeated every Ring Interval */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Calls")
+	TSoftObjectPtr<USoundBase> CallRingSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Calls")
+	TSoftObjectPtr<USoundBase> CallAnswerSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Calls")
+	TSoftObjectPtr<USoundBase> CallHangUpSound;
+
+	// camera app (UHorrorPhoneCameraComponent, 2D)
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Camera")
+	TSoftObjectPtr<USoundBase> CameraShutterSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Camera")
+	TSoftObjectPtr<USoundBase> CameraZoomSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Camera")
+	TSoftObjectPtr<USoundBase> CameraModeSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Camera")
+	TSoftObjectPtr<USoundBase> CameraErrorSound;
+
+	// power (AFuseBox, ALightSwitch, ULampComponent; 3D at the actor - the sound asset needs an attenuation)
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> FuseLidOpenSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> FuseLidCloseSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> PowerDownSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> PowerUpSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> FuseSwitchFlipSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> FuseMistakeSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> FuseSwitchResetSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> FuseSolvedSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> LightSwitchClickSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> LampFlickerSound;
+
+	/** Looping hum of a lit lamp (follows its brightness, silent without power) */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Power")
+	TSoftObjectPtr<USoundBase> LampHumSound;
+
+	// items
+	/** A light item (flashlight) switched on / off by the player */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Items")
+	TSoftObjectPtr<USoundBase> FlashlightOnSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Items")
+	TSoftObjectPtr<USoundBase> FlashlightOffSound;
+
+	/** The player picks an item up (2D) */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Items")
+	TSoftObjectPtr<USoundBase> ItemPickupSound;
+
+	// footsteps (UHeadBobComponent on the player pawn; synthetic stand-ins until recorded steps exist)
+	/** Walking steps, one picked at random per step. Used on surfaces without their own sound (Footstep Sounds map) */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Footsteps")
+	TArray<TSoftObjectPtr<USoundBase>> FootstepWalkSounds;
+
+	/** Sprinting steps. Empty = the walking ones */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Footsteps")
+	TArray<TSoftObjectPtr<USoundBase>> FootstepSprintSounds;
+
+	/** Landing after a jump / fall. Empty = a step */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Footsteps")
+	TSoftObjectPtr<USoundBase> FootstepLandingSound;
+
+	// player
+	/** Looping heartbeat (UFearComponent) */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Player")
+	TSoftObjectPtr<USoundBase> HeartbeatSound;
+
+	// menus (UHorrorMenuWidget: Back on Escape; Play Menu Sound for buttons)
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Menu")
+	TSoftObjectPtr<USoundBase> MenuHoverSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Menu")
+	TSoftObjectPtr<USoundBase> MenuClickSound;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Menu")
+	TSoftObjectPtr<USoundBase> MenuBackSound;
+
+	// scares
+	/** Stalker catch (AStalkerCharacter Jumpscare Sound) and AJumpscareActor Sound */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Scares")
+	TSoftObjectPtr<USoundBase> JumpscareSound;
 };
+
+/** The Default Sounds of Project Settings -> Horror Template */
+namespace HorrorDefaultSounds
+{
+	/** A default sound setting, e.g. &UHorrorProjectSettings::PhoneRaiseSound */
+	using FSetting = TSoftObjectPtr<USoundBase> UHorrorProjectSettings::*;
+
+	/** Fills an empty sound slot with the default (loaded now). A slot that is already set is kept */
+	HORRORTEMPLATE_API void Fill(TObjectPtr<USoundBase>& Slot, FSetting Default);
+
+	/** A default list of sounds, e.g. &UHorrorProjectSettings::FootstepWalkSounds */
+	using FSettingList = TArray<TSoftObjectPtr<USoundBase>> UHorrorProjectSettings::*;
+
+	/** Fills an empty list with the defaults (loaded now; missing ones skipped). A list that has entries is kept */
+	HORRORTEMPLATE_API void FillArray(TArray<TObjectPtr<USoundBase>>& Slots, FSettingList Default);
+
+	/** Plays a default sound 2D as a UI sound (also while paused), e.g. the menu sounds */
+	HORRORTEMPLATE_API void PlayUI(const UObject* WorldContextObject, FSetting Sound);
+}
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHorrorSettingsChangedSignature, const FHorrorSettingsData&, Settings);
 

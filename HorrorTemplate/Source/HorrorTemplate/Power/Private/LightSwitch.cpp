@@ -3,6 +3,7 @@
 #include "LightSwitch.h"
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "HorrorSettings.h"
 #include "LampComponent.h"
 
 #define LOCTEXT_NAMESPACE "LightSwitch"
@@ -19,6 +20,9 @@ ALightSwitch::ALightSwitch()
 void ALightSwitch::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(ClickSound, &UHorrorProjectSettings::LightSwitchClickSound);
 
 	ApplyToLamps(true);
 	BP_OnSwitchToggled(bIsOn, true);

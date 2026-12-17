@@ -49,6 +49,14 @@ void UHorrorPhoneComponent::BeginPlay()
 	// after the controller's tick: the view rotation is this frame's
 	AddTickPrerequisiteActor(GetOwner());
 
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(RaiseSound, &UHorrorProjectSettings::PhoneRaiseSound);
+	HorrorDefaultSounds::Fill(StowSound, &UHorrorProjectSettings::PhoneStowSound);
+	HorrorDefaultSounds::Fill(NavigateSound, &UHorrorProjectSettings::PhoneNavigateSound);
+	HorrorDefaultSounds::Fill(SelectSound, &UHorrorProjectSettings::PhoneSelectSound);
+	HorrorDefaultSounds::Fill(BackSound, &UHorrorProjectSettings::PhoneBackSound);
+	HorrorDefaultSounds::Fill(BuzzSound, &UHorrorProjectSettings::PhoneBuzzSound);
+
 	// works out of the box: one flashlight app when nothing was set up
 	if (Apps.IsEmpty())
 	{
@@ -114,6 +122,17 @@ void UHorrorPhoneComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	if (Mode != EHorrorPhoneMode::Stowed && !CanUsePhone())
 	{
 		StowPhone();
+	}
+
+	// vibration sound: one 0.4 s burst as each buzz starts (same clock as the shake in the pose)
+	if (bVibrating && BuzzSound && FMath::Fmod(Now, 1.0) < 0.15)
+	{
+		const int64 BuzzSecond = static_cast<int64>(Now);
+		if (BuzzSecond != LastBuzzSecond)
+		{
+			LastBuzzSecond = BuzzSecond;
+			PlayPhoneSound(BuzzSound);
+		}
 	}
 
 	// procedural raise / lower and pose change

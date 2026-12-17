@@ -1,11 +1,13 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "LampComponent.h"
+#include "Components/AudioComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "HorrorSettings.h"
 #include "PowerSubsystem.h"
 
 ULampComponent::ULampComponent()
@@ -18,6 +20,10 @@ ULampComponent::ULampComponent()
 void ULampComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(FlickerSound, &UHorrorProjectSettings::LampFlickerSound);
+	HorrorDefaultSounds::Fill(HumSound, &UHorrorProjectSettings::LampHumSound);
 
 	AActor* Owner = GetOwner();
 
@@ -71,6 +77,11 @@ void ULampComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UPowerSubsystem* Power = UPowerSubsystem::Get(this))
 	{
 		Power->OnCircuitPowerChanged.Remove(CircuitHandle);
+	}
+
+	if (HumComponent)
+	{
+		HumComponent->Stop();
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -275,5 +286,44 @@ void ULampComponent::ApplyBrightness(float Brightness)
 		{
 			Material->SetScalarParameterValue(EmissiveParameterName, Entry.Value * Brightness);
 		}
+	}
+
+	UpdateHum(Brightness);
+}
+
+void ULampComponent::UpdateHum(float Brightness)
+{
+	if (!HumSound)
+	{
+		return;
+	}
+
+	// a dark flicker step keeps the loop running (quiet); dark for good stops it
+	const float Volume = HumVolume * FMath::Clamp(Brightness, 0.0f, 1.0f);
+	if (Volume <= KINDA_SMALL_NUMBER && !bFlickering)
+	{
+		if (HumComponent && HumComponent->IsPlaying())
+		{
+			HumComponent->Stop();
+		}
+		return;
+	}
+
+	if (!HumComponent)
+	{
+		const AActor* LampActor = GetOwner();
+		USceneComponent* Root = LampActor ? LampActor->GetRootComponent() : nullptr;
+		if (Root)
+		{
+			HumComponent = UGameplayStatics::SpawnSoundAttached(HumSound, Root, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset,
+				/*bStopWhenAttachedToDestroyed*/ true, FMath::Max(Volume, 0.01f), 1.0f, 0.0f, nullptr, nullptr, /*bAutoDestroy*/ false);
+		}
+		return;
+	}
+
+	HumComponent->SetVolumeMultiplier(FMath::Max(Volume, 0.01f));
+	if (!HumComponent->IsPlaying())
+	{
+		HumComponent->Play();
 	}
 }

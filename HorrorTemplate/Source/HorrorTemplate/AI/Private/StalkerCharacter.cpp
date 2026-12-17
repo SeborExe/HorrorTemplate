@@ -12,6 +12,7 @@
 #include "StalkerAIController.h"
 #include "StalkerSoundComponent.h"
 #include "HorrorThreatMusic.h"
+#include "HorrorSettings.h"
 #include "HorrorTemplate.h"
 
 #define LOCTEXT_NAMESPACE "StalkerCharacter"
@@ -108,6 +109,9 @@ AStalkerCharacter::AStalkerCharacter()
 
 void AStalkerCharacter::BeginPlay()
 {
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(JumpscareSound, &UHorrorProjectSettings::JumpscareSound);
+
 	// the preset (shifted by the difficulty) wins over values changed by hand while it was picked
 	ApplyIntelligencePreset();
 

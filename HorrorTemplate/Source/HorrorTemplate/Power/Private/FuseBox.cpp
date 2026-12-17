@@ -18,6 +18,7 @@
 #include "HorrorPhone.h"
 #include "HorrorPhoneComponent.h"
 #include "HorrorPlayerPawn.h"
+#include "HorrorSettings.h"
 #include "HorrorTemplate.h"
 #include "InteractionComponent.h"
 #include "PowerSubsystem.h"
@@ -87,6 +88,16 @@ void AFuseBox::PostInitializeComponents()
 void AFuseBox::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(LidOpenSound, &UHorrorProjectSettings::FuseLidOpenSound);
+	HorrorDefaultSounds::Fill(LidCloseSound, &UHorrorProjectSettings::FuseLidCloseSound);
+	HorrorDefaultSounds::Fill(PowerDownSound, &UHorrorProjectSettings::PowerDownSound);
+	HorrorDefaultSounds::Fill(PowerUpSound, &UHorrorProjectSettings::PowerUpSound);
+	HorrorDefaultSounds::Fill(SwitchFlipSound, &UHorrorProjectSettings::FuseSwitchFlipSound);
+	HorrorDefaultSounds::Fill(MistakeSound, &UHorrorProjectSettings::FuseMistakeSound);
+	HorrorDefaultSounds::Fill(SwitchResetSound, &UHorrorProjectSettings::FuseSwitchResetSound);
+	HorrorDefaultSounds::Fill(SolvedSound, &UHorrorProjectSettings::FuseSolvedSound);
 
 	ApplyPowerState(true);
 	SetLidOpen(bLidOpen, true);

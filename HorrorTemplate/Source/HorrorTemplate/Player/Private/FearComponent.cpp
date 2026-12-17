@@ -11,6 +11,7 @@
 #include "Sound/SoundBase.h"
 #include "HorrorCameraLibrary.h"
 #include "HorrorCameraShakes.h"
+#include "HorrorSettings.h"
 
 UFearComponent::UFearComponent()
 {
@@ -43,6 +44,9 @@ UFearComponent* UFearComponent::GetPlayerFear(const UObject* WorldContextObject,
 void UFearComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// empty sound slots: the defaults from Project Settings -> Horror Template
+	HorrorDefaultSounds::Fill(HeartbeatSound, &UHorrorProjectSettings::HeartbeatSound);
 
 	AActor* Owner = GetOwner();
 
