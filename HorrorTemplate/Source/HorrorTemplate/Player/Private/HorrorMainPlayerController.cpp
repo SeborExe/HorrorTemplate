@@ -175,7 +175,16 @@ void AHorrorMainPlayerController::OpenPauseMenu()
 	// held keys (sprint, zoom, crouch) get their release now - the game won't see them while paused
 	FlushPressedKeys();
 
-	PauseMenu->AddToPlayerScreen(PauseMenuZOrder);
+	if (PauseMenu->IsClosing())
+	{
+		// opened again while it was still fading out
+		PauseMenu->CancelClose();
+	}
+	else
+	{
+		PauseMenu->AddToPlayerScreen(PauseMenuZOrder);
+		PauseMenu->PlayFadeIn();
+	}
 	SetPause(true);
 
 	FInputModeUIOnly InputMode;
@@ -192,7 +201,8 @@ void AHorrorMainPlayerController::ClosePauseMenu()
 		return;
 	}
 
-	PauseMenu->RemoveFromParent();
+	// the game goes on at once; the menu fades out without input (UI Fades -> Menu Fade Time)
+	PauseMenu->FadeOutAndRemove();
 	SetPause(false);
 
 	// back into the dialogue (it keeps the UI-only input and the cursor)
@@ -237,7 +247,7 @@ void AHorrorMainPlayerController::SetModalWidget(UUserWidget* InWidget)
 
 bool AHorrorMainPlayerController::IsPauseMenuOpen() const
 {
-	return PauseMenu && PauseMenu->IsInViewport();
+	return PauseMenu && PauseMenu->IsInViewport() && !PauseMenu->IsClosing();
 }
 
 void AHorrorMainPlayerController::OnUnPossess()

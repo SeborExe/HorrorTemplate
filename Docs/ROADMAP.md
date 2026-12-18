@@ -256,7 +256,13 @@ Audyt wszystkich systemów: `Docs/Polish_Audit.md` (ID punktów, priorytet, nak�
   Template → Game Flow); błysk + migotanie lampki i lekki wstrząs przy pomyłce w skrzynce bezpieczników (PWR-2);
   Photo Brightness 1.3 (CAM); telefon w aplikacjach z przybliżeniem (Wiadomości) niżej i w prawo, żeby
   było widać dłoń (PHN-1, `ReadPose`).
-- 🔨 Dźwięk, wersja syntetyczna (2026-12-17): generator `SourceArt/Audio/gen_audio.py` i 40 WAV-ów (UI menu,
+- 🔨 Animacje UI i fade'y (C++ 2026-12-18, w edytorze tylko sprawdzenie nazw: `Docs/UIAnim_Setup.md`): elementy HUD
+  (napis, podpowiedź interakcji, bannery telefonu i połączeń, toast dziennika, notatka, dziennik, podpowiedzi kryjówki,
+  pasek oddechu, podpowiedź sterowania, Game Over 1,5 s) pojawiają się i znikają płynnie same z siebie (lista nazw w
+  HUD, grafy BP bez zmian); menu i pauza z fade'em (gra rusza od razu, menu znika w 0,2 s); przejścia stron w telefonie;
+  dialog wchodzi z fade'em, ▼ miga. Czasy w Project Settings → Game → Horror Template → UI Fades; węzły BP Fade In /
+  Fade Out Widget (UIX-1, DLG-2, HUD-3). Podświetlenie fokusu w menu (UIX-2) jeszcze nie.
+- ✅ Dźwięk, wersja syntetyczna (2026-12-17, test 2026-12-17): generator `SourceArt/Audio/gen_audio.py` i 40 WAV-ów (UI menu,
   telefon, wiadomości, dzwonek, aparat, skrzynka bezpieczników, włącznik, migotanie i brzęczenie lampy, latarka,
   podniesienie przedmiotu, serce, room tone, dron, tymczasowe napięcie / pościg / sting / jumpscare). Domyślne
   dźwięki w Project Settings → Game → Horror Template → Default Sounds (slot w BP ma pierwszeństwo). Nowe sloty:

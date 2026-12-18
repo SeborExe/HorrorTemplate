@@ -107,6 +107,8 @@ void UHorrorPhoneApp_Journal::ShowEntry()
 
 	if (UHorrorPhoneWidget* Widget = GetScreen())
 	{
+		// opened, or a page turned
+		Widget->PlayPageTransition();
 		Widget->JournalShowEntry(ShownEntries[EntryIndex], PageIndex, GetPageCount());
 	}
 }
@@ -191,6 +193,10 @@ bool UHorrorPhoneApp_Journal::HandleBack_Implementation()
 	}
 
 	// the same entry stays highlighted on the list
+	if (UHorrorPhoneWidget* Widget = GetScreen())
+	{
+		Widget->PlayPageTransition();
+	}
 	ShowList();
 	return true;
 }

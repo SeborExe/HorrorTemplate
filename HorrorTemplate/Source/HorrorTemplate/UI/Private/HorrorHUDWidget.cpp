@@ -13,6 +13,84 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 
+UHorrorHUDWidget::UHorrorHUDWidget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	// WBP_HUD's children (CLAUDE.md); a name the HUD doesn't have is skipped
+	FadedWidgets = {
+		FHorrorFadedWidget(TEXT("SubtitlePanel")),
+		FHorrorFadedWidget(TEXT("WBP_PickupItemInfo"), 0.1f, 0.12f),
+		FHorrorFadedWidget(TEXT("HidingHints")),
+		FHorrorFadedWidget(TEXT("BreathBar")),
+		FHorrorFadedWidget(TEXT("ControlHintText")),
+		FHorrorFadedWidget(TEXT("PhoneBanner")),
+		FHorrorFadedWidget(TEXT("CallBanner")),
+		FHorrorFadedWidget(TEXT("JournalToast")),
+		FHorrorFadedWidget(TEXT("ReadingPanel")),
+		FHorrorFadedWidget(TEXT("JournalPanel")),
+		FHorrorFadedWidget(TEXT("SceneText"), 0.6f, 0.8f),
+		// over the black screen, slowly; gone with the level reload
+		FHorrorFadedWidget(TEXT("GameOverPanel"), 1.5f, 0.0f)
+	};
+}
+
+void UHorrorHUDWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	FadeWatch.Init(this, FadedWidgets);
+}
+
+void UHorrorHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	// before the children paint: a child the Blueprint just showed starts at 0 opacity, no flash
+	FadeWatch.Refresh();
+}
+
+void UHorrorHUDWidget::ShowSceneText(const FText& Text)
+{
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+	BP_ShowSceneText(Text);
+}
+
+void UHorrorHUDWidget::HideSceneText()
+{
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+	BP_HideSceneText();
+}
+
+void UHorrorHUDWidget::ShowControlHint(const FText& HintText)
+{
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+	BP_ControlHintChanged(true, HintText);
+}
+
+void UHorrorHUDWidget::HideControlHint()
+{
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+	BP_ControlHintChanged(false, FText::GetEmpty());
+}
+
+void UHorrorHUDWidget::ShowSubtitle(const FText& Speaker, const FText& Text, float Duration)
+{
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+	BP_ShowSubtitle(Speaker, Text, Duration);
+}
+
+void UHorrorHUDWidget::HideSubtitle()
+{
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+	BP_HideSubtitle();
+}
+
+void UHorrorHUDWidget::ShowGameOver(const FText& Message)
+{
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+	BP_ShowGameOver(Message);
+}
+
 void UHorrorHUDWidget::SetupInventory(UInventoryComponent* InInventory)
 {
 	if (Inventory == InInventory)
@@ -148,11 +226,15 @@ void UHorrorHUDWidget::NativeDestruct()
 	ShownPhoneBanner = FHorrorHUDPhoneBanner();
 	bPhoneBannerGap = false;
 
+	FadeWatch.Reset();
+
 	Super::NativeDestruct();
 }
 
 void UHorrorHUDWidget::RefreshPrompt()
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+
 	if (!Interaction || Interaction->IsInspecting())
 	{
 		BP_InteractionPromptChanged(false, FText::GetEmpty(), false);
@@ -189,6 +271,8 @@ void UHorrorHUDWidget::HandleFocusedInteractableChanged(AActor* Interactable)
 
 void UHorrorHUDWidget::HandleInspectStateChanged(bool bInspecting)
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+
 	AItemBase* Item = (bInspecting && Interaction) ? Interaction->GetInspectedItem() : nullptr;
 
 	BP_InspectionChanged(bInspecting, Item, Item && Item->CanBePickedUp());
@@ -198,6 +282,8 @@ void UHorrorHUDWidget::HandleInspectStateChanged(bool bInspecting)
 
 void UHorrorHUDWidget::HandleReadingChanged(bool bReading, ANoteItem* Note, int32 Page)
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+
 	if (bReading && Note)
 	{
 		BP_NoteReadingChanged(true, Note->GetNoteContent(), Page, Note->GetPageCount());
@@ -210,21 +296,25 @@ void UHorrorHUDWidget::HandleReadingChanged(bool bReading, ANoteItem* Note, int3
 
 void UHorrorHUDWidget::HandleJournalToggled(bool bOpen)
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
 	BP_JournalToggled(bOpen, Journal ? Journal->GetEntries() : TArray<FJournalEntry>());
 }
 
 void UHorrorHUDWidget::HandleJournalEntryAdded(const FJournalEntry& Entry)
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
 	BP_JournalEntryAdded(Entry);
 }
 
 void UHorrorHUDWidget::HandleHiddenChanged(bool bHidden)
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
 	BP_HiddenChanged(bHidden);
 }
 
 void UHorrorHUDWidget::HandleBreathChanged(float Breath, bool bHoldingBreath)
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
 	BP_BreathChanged(Breath, bHoldingBreath);
 }
 
@@ -332,6 +422,8 @@ void UHorrorHUDWidget::EnqueuePhoneBanner(const FHorrorHUDPhoneBanner& Banner)
 
 void UHorrorHUDWidget::ShowPhoneBanner(const FHorrorHUDPhoneBanner& Banner)
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+
 	ShownPhoneBanner = Banner;
 
 	switch (Banner.Kind)
@@ -360,6 +452,8 @@ void UHorrorHUDWidget::ShowPhoneBanner(const FHorrorHUDPhoneBanner& Banner)
 
 void UHorrorHUDWidget::HideShownPhoneBanner()
 {
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+
 	const EHorrorHUDPhoneBanner ShownKind = ShownPhoneBanner.Kind;
 	ShownPhoneBanner = FHorrorHUDPhoneBanner();
 	ClearPhoneBannerTimer();

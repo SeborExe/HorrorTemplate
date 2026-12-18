@@ -185,6 +185,10 @@ bool UHorrorPhoneApp_Gallery::HandleSelect_Implementation()
 	if (!bViewing)
 	{
 		bViewing = true;
+		if (UHorrorPhoneWidget* Widget = GetScreen())
+		{
+			Widget->PlayPageTransition();
+		}
 		ShowPhoto();
 		return true;
 	}
@@ -215,6 +219,10 @@ bool UHorrorPhoneApp_Gallery::HandleBack_Implementation()
 	if (bViewing)
 	{
 		bViewing = false;
+		if (UHorrorPhoneWidget* Widget = GetScreen())
+		{
+			Widget->PlayPageTransition();
+		}
 		ShowGrid();
 		return true;
 	}

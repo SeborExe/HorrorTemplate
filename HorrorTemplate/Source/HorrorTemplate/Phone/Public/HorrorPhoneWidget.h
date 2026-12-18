@@ -8,6 +8,7 @@
 #include "HorrorPhoneMessageTypes.h"
 #include "HorrorPhoneCallTypes.h"
 #include "NoteTypes.h"
+#include "HorrorUIFade.h"
 #include "HorrorPhoneWidget.generated.h"
 
 class UHorrorPhoneApp;
@@ -18,6 +19,8 @@ class UTexture2D;
  *  Base class of the phone's screen UI (WBP_Phone), shown by the phone actor's Screen widget component.
  *  Draws only: UHorrorPhoneComponent owns the state and calls the events below whenever something changes
  *  (and all of them once when the phone is first raised). 540 x 960 px, portrait.
+ *  Fades: Play Page Transition (called by the phone and its apps on a new page) dips the screen and lets it settle;
+ *  Faded Widgets (by name) fade in / out whenever the Blueprint shows / hides them.
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorPhoneWidget : public UUserWidget
@@ -25,6 +28,12 @@ class HORRORTEMPLATE_API UHorrorPhoneWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
+
+	UHorrorPhoneWidget(const FObjectInitializer& ObjectInitializer);
+
+	/** A new page is on the screen: it starts dim and settles (UI Fades -> Phone Page Fade Time / Start Opacity) */
+	UFUNCTION(BlueprintCallable, Category="Phone")
+	void PlayPageTransition();
 
 	/** Set by the phone component when it first finds the widget */
 	void SetPhoneComponent(UHorrorPhoneComponent* InPhoneComponent);
@@ -155,7 +164,23 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Call")
 	void CallScreen(bool bInCall, const FHorrorPhoneCallView& Caller);
 
+protected:
+
+	/** Children that fade in / out when the Blueprint shows / hides them. Times below 0 = UI Fades in Project Settings */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Fades")
+	TArray<FHorrorFadedWidget> FadedWidgets;
+
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
 private:
 
 	TWeakObjectPtr<UHorrorPhoneComponent> PhoneComponent;
+
+	/** The whole screen's page transition */
+	FHorrorUIFader PageFader;
+
+	/** Fades of the Faded Widgets */
+	FHorrorUIFadeWatch FadeWatch;
 };

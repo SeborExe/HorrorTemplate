@@ -9,6 +9,7 @@
 #include "NoteTypes.h"
 #include "QuestSystemTypes.h"
 #include "HorrorSettings.h"
+#include "HorrorUIFade.h"
 #include "HorrorHUDWidget.generated.h"
 
 class AItemBase;
@@ -59,6 +60,8 @@ struct FHorrorHUDPhoneBanner
  *   - Hide Phone Notification     - its time is up (or a call needs the slot)
  *   - Phone Call                  - "Incoming call" / "Missed call" banner, or hide it
  *  Phone banners go through one queue here: one at a time, never on top of each other.
+ *  Faded Widgets: children (by name) that fade in / out by themselves whenever the Blueprint shows / hides them,
+ *  so the graphs only set visibility (UI Fades in Project Settings -> Horror Template).
  */
 UCLASS(abstract)
 class HORRORTEMPLATE_API UHorrorHUDWidget : public UUserWidget
@@ -103,7 +106,16 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Phone", meta = (ClampMin = 1))
 	int32 MaxQueuedPhoneBanners = 4;
 
+	/**
+	 *  Children that fade in when shown and fade out when hidden (Collapsed / Hidden), found by name when the HUD is
+	 *  built; missing names are skipped (listed once in the log). Times below 0 = UI Fades in Project Settings
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Fades")
+	TArray<FHorrorFadedWidget> FadedWidgets;
+
 public:
+
+	UHorrorHUDWidget(const FObjectInitializer& ObjectInitializer);
 
 	/** Binds to an inventory and pushes its current state to Blueprint. Call once after creation */
 	void SetupInventory(UInventoryComponent* InInventory);
@@ -125,25 +137,25 @@ public:
 	UJournalComponent* GetJournal() const { return Journal; }
 
 	/** Shows a line of scene text (USceneControlComponent, Time Skip) */
-	void ShowSceneText(const FText& Text) { BP_ShowSceneText(Text); }
+	void ShowSceneText(const FText& Text);
 
 	/** Hides the scene text */
-	void HideSceneText() { BP_HideSceneText(); }
+	void HideSceneText();
 
 	/** Shows a small control hint at the bottom (e.g. the fuse box minigame keys) */
-	void ShowControlHint(const FText& HintText) { BP_ControlHintChanged(true, HintText); }
+	void ShowControlHint(const FText& HintText);
 
 	/** Hides the control hint */
-	void HideControlHint() { BP_ControlHintChanged(false, FText::GetEmpty()); }
+	void HideControlHint();
 
 	/** Shows a monologue line (UMonologueComponent). Speaker empty = the player character */
-	void ShowSubtitle(const FText& Speaker, const FText& Text, float Duration) { BP_ShowSubtitle(Speaker, Text, Duration); }
+	void ShowSubtitle(const FText& Speaker, const FText& Text, float Duration);
 
 	/** Hides the monologue line */
-	void HideSubtitle() { BP_HideSubtitle(); }
+	void HideSubtitle();
 
 	/** Shows the game over screen (UHorrorGameFlowSubsystem) */
-	void ShowGameOver(const FText& Message) { BP_ShowGameOver(Message); }
+	void ShowGameOver(const FText& Message);
 
 	/** The player's options (UHorrorSettingsSubsystem): at the start and after every change */
 	void ApplySettings(const FHorrorSettingsData& Settings) { BP_SettingsChanged(Settings); }
@@ -166,8 +178,14 @@ public:
 
 protected:
 
+	/** Finds the Faded Widgets */
+	virtual void NativeConstruct() override;
+
 	/** Unbinds from everything */
 	virtual void NativeDestruct() override;
+
+	/** Fades the Faded Widgets the Blueprint showed / hid on its own (timers, clicks) */
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	/** Works out the current prompt from the interaction component and sends it to Blueprint */
 	void RefreshPrompt();
@@ -306,6 +324,9 @@ protected:
 	void BP_PhoneCall(const FText& Caller, const FText& Status, bool bShow);
 
 private:
+
+	/** Fades of the Faded Widgets */
+	FHorrorUIFadeWatch FadeWatch;
 
 	/** The phone banner on screen (Kind None = nothing) and the ones waiting, oldest first */
 	FHorrorHUDPhoneBanner ShownPhoneBanner;

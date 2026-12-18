@@ -1548,13 +1548,55 @@ Journal app next to J, incoming calls through the dialogue system.
   recordings; their slots are unchanged). Imported to `/Game/Audio/Synth/<Category>/` (SC_Effects, Music → SC_Music; Fuse / light
   switch / flicker / flashlight → `ATT_Synth_Small`, hum → `ATT_Synth_Hum`, the rest 2D), ambience as Ambient Sound
   actors in `Lvl_StalkerTest` / `Lvl_MainMenu`.
-  Editor setup done Dec 17 2026 (saved, not tested in PIE yet): 35 Default Sounds + the 3 Threat Music sounds set in
+  Editor setup done Dec 17 2026 (tested in PIE the same day, OK): 35 Default Sounds + the 3 Threat Music sounds set in
   `DefaultGame.ini`; `WBP_MenuButton` plays Hover / Click first; `Amb_RoomTone` (1.0) + `Amb_Drone` (0.5) in
   `Lvl_StalkerTest`, `Amb_Drone` (0.6, not spatially loaded) in `Lvl_MainMenu`. Only slot overriding a default:
   `BP_Jumpscare_Test` Sound = engine `EndPlayInEditor`.
-  Footsteps (same day, not tested in PIE yet): 26 sounds in `/Game/Audio/Synth/Step/` (`ATT_Synth_Small`); defaults = `S_Step_Wood_*`
+  Footsteps (same day; v2 WAVs reimported, tested in PIE, OK): 26 sounds in `/Game/Audio/Synth/Step/` (`ATT_Synth_Small`); defaults = `S_Step_Wood_*`
   (8 walk, 6 sprint, landing); `S_Step_Concrete_*` unassigned (for a later surface type). `BP_HorrorPlayerPawn` HeadBob:
   the engine test sounds in Footstep Sounds / Default Footstep Sound were cleared.
+- UI fades (Dec 18 2026, polish stage 2 / audit UIX-1, DLG-2, HUD-3, STK-3 panel; editor check `Docs/UIAnim_Setup.md`;
+  code done, not built / tested yet) — `UI/HorrorUIFade.h`:
+  - `FHorrorUIFader` (plain C++ member): `FadeTo(Widget, Target, Duration, FinalVisibility?, OnFinished)` on Render
+    Opacity with smooth step, on `FTSTicker::GetCoreTicker()` (real delta clamped to 1/15 s, so it runs while paused
+    and ignores dilation); end visibility / callbacks run after the loop (a callback may remove the widget);
+    `IsFading` / `IsFadingOut` / `Cancel` / `SetFinalVisibility` / `StopAll(bApplyEnd)`. Ticker removed when idle and
+    in the destructor.
+  - `FHorrorUIFadeWatch`: `Init(Owner, TArray<FHorrorFadedWidget>)` finds children by name (`WidgetTree->FindWidget`,
+    missing names logged once at Log), `Refresh()` from the owner's `NativeTick` (runs before the children paint, so
+    a child the BP just showed starts at 0 - no flash), `FScope` (RAII, nestable) around C++ → BP event calls:
+    children fading out are snapped to their real hidden visibility during the call (BP checks see the truth) and
+    put back if the call didn't touch them. Shown → opacity 0 (or where a fade-out left it) → designer opacity.
+    Hidden → the old visibility is held as HitTestInvisible (SelfHitTestInvisible if it was HitTestInvisible, so a
+    re-show with the BP's usual value is detected), fade to 0, then the hidden visibility the BP set, opacity back.
+    Known limit: a hide done inside a BP timer / click is caught in `NativeTick`, after the layout prepass, so an
+    auto-sized parent may be one frame off.
+  - `FHorrorFadedWidget` (USTRUCT: WidgetName, ShowTime, HideTime; < 0 = settings). `UHorrorUIFadeLibrary::FadeInWidget`
+    / `FadeOutWidget` (BP, shared never-destroyed fader; fade-out restores opacity 1 at the end).
+  - `UHorrorProjectSettings` **UI Fades**: `bUIFades`, `UIShowTime` 0.15, `UIHideTime` 0.25, `MenuFadeTime` 0.2,
+    `PhonePageFadeTime` 0.12, `PhonePageStartOpacity` 0.3, `DialogueFadeInTime` 0.25, `ContinueHintBlinkTime` 1.0,
+    `ContinueHintMinOpacity` 0.25.
+  - `UHorrorHUDWidget`: ctor, `FadedWidgets` (HUD|Fades) default SubtitlePanel, WBP_PickupItemInfo 0.1 / 0.12,
+    HidingHints, BreathBar, ControlHintText, PhoneBanner, CallBanner, JournalToast, ReadingPanel, JournalPanel,
+    SceneText 0.6 / 0.8 (`WBP_HUD` class default: the real widget, `FadeInfo_Text`), GameOverPanel 1.5 / 0 (the "1.5 s fade by hand" is now C++). Every BP event call
+    is wrapped in a scope (the formerly inline Show/Hide Scene Text, Control Hint, Subtitle, Game Over moved to the .cpp).
+  - `UHorrorMenuWidget`: overrides virtual `UWidget::SetVisibility` (no UFUNCTION on the override): show → fade in;
+    hide → `HitTestInvisible` + fade out, then `Super::SetVisibility(pending)`; nothing fades in the frame the screen
+    was built (`ConstructedFrame` = `GFrameCounter` set before the Construct graph). `PlayFadeIn` (also in
+    `NativeConstruct`), `FadeOutAndRemove`, `IsClosing`, `CancelClose`, class default `bFadeScreen`.
+    `AHorrorMainPlayerController`: Close Pause Menu → `FadeOutAndRemove` + unpause at once; `IsPauseMenuOpen` is false
+    while closing; Open while closing → `CancelClose`; Open → `PlayFadeIn`.
+  - `UHorrorPhoneWidget`: ctor, `FadedWidgets` (Phone|Fades: NotificationBanner, InCallOverlay, TorchDim 0.2 / 0.2),
+    `PlayPageTransition()` (whole screen opacity min(current, start) → 1). Called in `UHorrorPhoneComponent::OpenAppAt`
+    / `CloseApp`, Messages `OpenChat` / Back to contacts, Gallery photo open / back, Journal `ShowEntry` (open + page
+    turn) / Back. Not on list refreshes.
+  - `UHorrorDialogueWidget`: `NativeOnActivated` fades the view in; `BindWidgetOptional` `ContinueHint` (UWidget, `BlueprintReadOnly` because the WBP graph reads it)
+    blinks (cosine, real time) while shown, opacity 1 when hidden / deactivated.
+  - UMG facts checked in 5.9 source: `UWidget::SetVisibility` / `RemoveFromParent` virtual (`UUserWidget` overrides
+    SetVisibility and broadcasts OnVisibilityChanged); `UUserWidget` has class meta `DisableNativeTick`, a WBP ticks
+    natively only per `ClassRequiresNativeTick` / BP Tick / latent actions / animations (WBP_HUD, WBP_Phone have a BP
+    Tick); frame order: world tick → Slate input → Slate widget tick + paint → FTSTicker; `NativeConstruct` runs after
+    the cached Slate widget is set (`IsConstructed()` true).
 - `HorrorMenus.h` (Dec 10 2026) — `UHorrorMenuWidget` (abstract; `SetIsFocusable(true)` in the constructor;
   `NativeOnKeyDown` Escape / `Gamepad_FaceButton_Right` / `Gamepad_Special_Right` → BlueprintNativeEvent
   `Back`, Handled - nested menus handle their own Back first because key events bubble up from the focus),

@@ -142,6 +142,10 @@ bool UHorrorPhoneApp_Messages::HandleBack_Implementation()
 		Messages->SetViewedContact(nullptr);
 	}
 
+	if (UHorrorPhoneWidget* Widget = GetScreen())
+	{
+		Widget->PlayPageTransition();
+	}
 	ShowContacts();
 
 	const int32 LeftIndex = ShownContacts.IndexOfByPredicate([LeftContact](const FHorrorPhoneContactView& View) { return View.Contact == LeftContact; });
@@ -189,6 +193,10 @@ bool UHorrorPhoneApp_Messages::OpenChat(UHorrorPhoneContact* Contact)
 
 	Messages->SetViewedContact(Contact);
 	MarkChatRead();
+	if (UHorrorPhoneWidget* Widget = GetScreen())
+	{
+		Widget->PlayPageTransition();
+	}
 	ShowChat();
 	PushChatStatus();
 	return true;

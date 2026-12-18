@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Dialogue/UI/DialogueMainWidget.h"
+#include "HorrorUIFade.h"
 #include "HorrorDialogueWidget.generated.h"
 
 class UAudioComponent;
@@ -26,6 +27,8 @@ class UTextBlock;
  *
  *  The Blueprint lays it out: optional text blocks named SpeakerText and LineText are filled here; everything
  *  else goes through the events below. Make the answer buttons not focusable (keys go to this widget).
+ *  Fades (UI Fades in Project Settings): the view fades in when a talk starts; an optional widget named ContinueHint
+ *  (the "continue" marker) blinks while it is shown.
  */
 UCLASS(Abstract)
 class HORRORTEMPLATE_API UHorrorDialogueWidget : public UDialogueMainWidget
@@ -113,6 +116,12 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> LineText;
 
+	/** The "continue" marker (e.g. a small triangle): blinks while shown */
+	UPROPERTY(BlueprintReadOnly, Category = "Dialogue", meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> ContinueHint;
+
+	virtual void NativeOnActivated() override;
+
 	virtual void NativeShowNode(const FDialogueNode& Node, const TArray<FDialogueOptionView>& Options) override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
@@ -150,4 +159,12 @@ private:
 	bool bOptionsShown = false;
 	bool bVoicedLine = false;
 	bool bHasNode = false;
+
+	/** The view's fade-in */
+	FHorrorUIFader ViewFader;
+
+	/** Seconds the continue hint has been shown (its blink phase); below 0 = hidden */
+	float ContinueHintShownTime = -1.0f;
+
+	void UpdateContinueHintBlink(float DeltaTime);
 };

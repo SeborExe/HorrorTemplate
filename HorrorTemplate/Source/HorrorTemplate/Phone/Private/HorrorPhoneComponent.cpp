@@ -595,6 +595,7 @@ void UHorrorPhoneComponent::OpenAppAt(int32 AppIndex)
 
 	if (UHorrorPhoneWidget* Widget = GetWidget())
 	{
+		Widget->PlayPageTransition();
 		Widget->AppOpened(App);
 	}
 
@@ -615,6 +616,7 @@ void UHorrorPhoneComponent::CloseApp()
 
 	if (UHorrorPhoneWidget* Widget = GetWidget())
 	{
+		Widget->PlayPageTransition();
 		Widget->AppClosed(App);
 	}
 }

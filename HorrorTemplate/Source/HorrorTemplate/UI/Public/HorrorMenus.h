@@ -6,6 +6,7 @@
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
+#include "HorrorUIFade.h"
 #include "HorrorMenus.generated.h"
 
 /** The menu sounds of Project Settings -> Horror Template -> Default Sounds -> Menu */
@@ -20,6 +21,8 @@ enum class EHorrorMenuSound : uint8
 /**
  *  Base for menu screens (main menu, pause, settings, confirm boxes). Takes keyboard focus; Escape fires
  *  "Back" (default: nothing - the screen decides: close the settings, resume from pause...).
+ *  Fades (UI Fades -> Menu Fade Time): the screen fades in when built and whenever Set Visibility shows it, and
+ *  fades out (no input meanwhile) before a hide takes effect. The pause menu fades out on close (Fade Out And Remove).
  */
 UCLASS(Abstract)
 class HORRORTEMPLATE_API UHorrorMenuWidget : public UUserWidget
@@ -39,9 +42,51 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Menu", meta = (WorldContext = "WorldContextObject"))
 	static void PlayMenuSound(const UObject* WorldContextObject, EHorrorMenuSound MenuSound);
 
+	/** Shown: fades in. Hidden (Collapsed / Hidden): fades out first, then hides */
+	virtual void SetVisibility(ESlateVisibility InVisibility) override;
+
+	/** Fades the whole screen in from 0 (done by itself when the screen is built) */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void PlayFadeIn();
+
+	/** Fades out (no input meanwhile), then Remove From Parent. At once when fades are off */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void FadeOutAndRemove();
+
+	/** Fading out before Remove From Parent */
+	UFUNCTION(BlueprintPure, Category = "Menu")
+	bool IsClosing() const { return bClosing; }
+
+	/** Stops a Fade Out And Remove and fades back in (e.g. the pause menu opened again while it was closing) */
+	void CancelClose();
+
 protected:
 
+	/** This screen fades (UI Fades in Project Settings). Off = it pops as before */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Menu")
+	bool bFadeScreen = true;
+
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
+
+private:
+
+	FHorrorUIFader ScreenFader;
+
+	/** Fading out before a hide (Set Visibility) / before Remove From Parent */
+	bool bHiding = false;
+	bool bClosing = false;
+	ESlateVisibility PendingVisibility = ESlateVisibility::Collapsed;
+	ESlateVisibility VisibilityBeforeClose = ESlateVisibility::SelfHitTestInvisible;
+
+	/** Frame the screen was built in: visibility set up while building (Construct graphs) is applied at once */
+	uint64 ConstructedFrame = MAX_uint64;
+
+	bool CanFade() const;
+	float GetScreenFadeTime() const;
+	void FinishHide();
+	void FinishClose();
 };
 
 /**

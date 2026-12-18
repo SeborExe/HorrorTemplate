@@ -9,6 +9,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "HorrorMainPlayerController.h"
+#include "HorrorSettings.h"
 
 UHorrorDialogueWidget::UHorrorDialogueWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -221,6 +222,8 @@ void UHorrorDialogueWidget::NativeTick(const FGeometry& MyGeometry, float InDelt
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
+	UpdateContinueHintBlink(InDeltaTime);
+
 	// the pause menu: everything waits (the voice is paused by the engine)
 	if (!bHasNode || UGameplayStatics::IsGamePaused(this))
 	{
@@ -363,12 +366,64 @@ void UHorrorDialogueWidget::OpenPauseMenu()
 	}
 }
 
+void UHorrorDialogueWidget::NativeOnActivated()
+{
+	Super::NativeOnActivated();
+
+	const UHorrorProjectSettings* ProjectSettings = UHorrorProjectSettings::Get();
+	const float FadeTime = ProjectSettings ? ProjectSettings->DialogueFadeInTime : 0.25f;
+	if (HorrorUIFade::AreEnabled() && FadeTime > KINDA_SMALL_NUMBER)
+	{
+		SetRenderOpacity(0.0f);
+		ViewFader.FadeTo(this, 1.0f, FadeTime);
+	}
+	else
+	{
+		ViewFader.StopAll(false);
+		SetRenderOpacity(1.0f);
+	}
+}
+
+void UHorrorDialogueWidget::UpdateContinueHintBlink(float DeltaTime)
+{
+	if (!ContinueHint)
+	{
+		return;
+	}
+
+	const UHorrorProjectSettings* ProjectSettings = UHorrorProjectSettings::Get();
+	const float BlinkTime = ProjectSettings ? ProjectSettings->ContinueHintBlinkTime : 1.0f;
+	const float MinOpacity = ProjectSettings ? FMath::Clamp(ProjectSettings->ContinueHintMinOpacity, 0.0f, 1.0f) : 0.25f;
+
+	if (!HorrorUIFade::IsShown(ContinueHint->GetVisibility()) || !HorrorUIFade::AreEnabled() || BlinkTime <= KINDA_SMALL_NUMBER)
+	{
+		if (ContinueHintShownTime >= 0.0f)
+		{
+			ContinueHintShownTime = -1.0f;
+			ContinueHint->SetRenderOpacity(1.0f);
+		}
+		return;
+	}
+
+	// starts bright when it appears, then pulses (real time: keeps blinking in the pause menu's background)
+	ContinueHintShownTime = FMath::Max(ContinueHintShownTime, 0.0f) + DeltaTime;
+	const float Wave = 0.5f + 0.5f * FMath::Cos(ContinueHintShownTime * UE_TWO_PI / BlinkTime);
+	ContinueHint->SetRenderOpacity(FMath::Lerp(MinOpacity, 1.0f, Wave));
+}
+
 void UHorrorDialogueWidget::NativeOnDeactivated()
 {
 	StopVoice();
 	bHasNode = false;
 	bTyping = false;
 	HideOptions();
+
+	ViewFader.StopAll(true);
+	if (ContinueHint)
+	{
+		ContinueHintShownTime = -1.0f;
+		ContinueHint->SetRenderOpacity(1.0f);
+	}
 
 	Super::NativeOnDeactivated();
 }

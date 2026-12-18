@@ -154,6 +154,44 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Game Flow", meta = (ClampMin = 0, Units = "s"))
 	float LevelFadeInTime = 1.0f;
 
+	// ---------- UI fades (HorrorUIFade.h)
+
+	/** HUD elements, menus, phone pages and the dialogue fade instead of popping. Off = instant, as before */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (DisplayName = "Enable UI Fades"))
+	bool bUIFades = true;
+
+	/** Seconds a HUD element (subtitle, prompt, banners, toast...) fades in when shown. Per element in the HUD's Faded Widgets */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (ClampMin = 0, Units = "s"))
+	float UIShowTime = 0.15f;
+
+	/** Seconds a HUD element fades out when hidden */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (ClampMin = 0, Units = "s"))
+	float UIHideTime = 0.25f;
+
+	/** Seconds a menu screen (main menu, pause, settings, confirm) fades in / out */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (ClampMin = 0, Units = "s"))
+	float MenuFadeTime = 0.2f;
+
+	/** Seconds the phone screen takes to settle on a new page (app opened / closed, chat, photo, journal entry) */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (ClampMin = 0, Units = "s"))
+	float PhonePageFadeTime = 0.12f;
+
+	/** Screen opacity a new phone page starts from (0 = from black, 1 = no fade) */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (ClampMin = 0, ClampMax = 1))
+	float PhonePageStartOpacity = 0.3f;
+
+	/** Seconds the dialogue view fades in when a conversation starts */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (ClampMin = 0, Units = "s"))
+	float DialogueFadeInTime = 0.25f;
+
+	/** One blink of the dialogue's "continue" hint (ContinueHint), in seconds. 0 = no blink */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (ClampMin = 0, Units = "s"))
+	float ContinueHintBlinkTime = 1.0f;
+
+	/** Lowest opacity of the blinking continue hint */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Fades", meta = (ClampMin = 0, ClampMax = 1))
+	float ContinueHintMinOpacity = 0.25f;
+
 	// ---------- dialogue
 
 	/** The dialogue view used by Start Conversation (WBP_Dialogue, parent HorrorDialogueWidget) */

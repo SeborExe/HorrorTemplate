@@ -2,11 +2,13 @@
 
 #include "HorrorMenus.h"
 #include "Camera/CameraActor.h"
+#include "CoreGlobals.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
 #include "HorrorSettings.h"
 #include "HorrorGameFlow.h"
 #include "HorrorTemplate.h"
+#include "HorrorUIFade.h"
 
 // ---------------------------------------------------------------- menu widget
 
@@ -14,6 +16,195 @@ UHorrorMenuWidget::UHorrorMenuWidget(const FObjectInitializer& ObjectInitializer
 	: Super(ObjectInitializer)
 {
 	SetIsFocusable(true);
+}
+
+void UHorrorMenuWidget::NativeConstruct()
+{
+	// before the Construct graph: it may hide child screens, which must not fade out on the first frame
+	ConstructedFrame = GFrameCounter;
+
+	Super::NativeConstruct();
+
+	PlayFadeIn();
+}
+
+void UHorrorMenuWidget::NativeDestruct()
+{
+	// gone from the screen: end in the state that was asked for
+	ScreenFader.StopAll(false);
+	if (bHiding)
+	{
+		bHiding = false;
+		Super::SetVisibility(PendingVisibility);
+	}
+	if (bClosing)
+	{
+		bClosing = false;
+		Super::SetVisibility(VisibilityBeforeClose);
+	}
+	SetRenderOpacity(1.0f);
+
+	Super::NativeDestruct();
+}
+
+bool UHorrorMenuWidget::CanFade() const
+{
+	return bFadeScreen && HorrorUIFade::AreEnabled() && !IsDesignTime() && IsConstructed() && GetScreenFadeTime() > KINDA_SMALL_NUMBER;
+}
+
+float UHorrorMenuWidget::GetScreenFadeTime() const
+{
+	const UHorrorProjectSettings* ProjectSettings = UHorrorProjectSettings::Get();
+	return ProjectSettings ? ProjectSettings->MenuFadeTime : 0.2f;
+}
+
+void UHorrorMenuWidget::SetVisibility(ESlateVisibility InVisibility)
+{
+	// while the screen (or its parent) is being built nothing is on screen yet: no fade
+	if (!CanFade() || GFrameCounter == ConstructedFrame)
+	{
+		if (bHiding)
+		{
+			bHiding = false;
+			ScreenFader.Cancel(this);
+			SetRenderOpacity(1.0f);
+		}
+		Super::SetVisibility(InVisibility);
+		return;
+	}
+
+	if (HorrorUIFade::IsShown(InVisibility))
+	{
+		const bool bWasHidden = bHiding || !HorrorUIFade::IsShown(GetVisibility());
+		const bool bWasFading = bHiding;
+		bHiding = false;
+		Super::SetVisibility(InVisibility);
+
+		if (bWasHidden)
+		{
+			// from where a fade-out left it
+			if (!bWasFading)
+			{
+				SetRenderOpacity(0.0f);
+			}
+			ScreenFader.FadeTo(this, 1.0f, GetScreenFadeTime());
+		}
+		return;
+	}
+
+	if (bHiding)
+	{
+		PendingVisibility = InVisibility;
+		return;
+	}
+
+	if (!HorrorUIFade::IsShown(GetVisibility()))
+	{
+		Super::SetVisibility(InVisibility);
+		return;
+	}
+
+	// stays drawn without input while it fades, then the hidden visibility
+	bHiding = true;
+	PendingVisibility = InVisibility;
+	Super::SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	TWeakObjectPtr<UHorrorMenuWidget> WeakMenu(this);
+	ScreenFader.FadeTo(this, 0.0f, GetScreenFadeTime(), TOptional<ESlateVisibility>(), [WeakMenu]()
+	{
+		if (UHorrorMenuWidget* Menu = WeakMenu.Get())
+		{
+			Menu->FinishHide();
+		}
+	});
+}
+
+void UHorrorMenuWidget::FinishHide()
+{
+	if (!bHiding)
+	{
+		return;
+	}
+
+	bHiding = false;
+	Super::SetVisibility(PendingVisibility);
+	SetRenderOpacity(1.0f);
+}
+
+void UHorrorMenuWidget::PlayFadeIn()
+{
+	if (!CanFade() || !HorrorUIFade::IsShown(GetVisibility()) || bHiding)
+	{
+		if (!bHiding)
+		{
+			SetRenderOpacity(1.0f);
+		}
+		return;
+	}
+
+	SetRenderOpacity(0.0f);
+	ScreenFader.FadeTo(this, 1.0f, GetScreenFadeTime());
+}
+
+void UHorrorMenuWidget::FadeOutAndRemove()
+{
+	if (bClosing)
+	{
+		return;
+	}
+
+	if (!CanFade() || !IsInViewport())
+	{
+		RemoveFromParent();
+		return;
+	}
+
+	// a hide in progress: the screen goes away anyway
+	if (bHiding)
+	{
+		bHiding = false;
+		Super::SetVisibility(PendingVisibility);
+		RemoveFromParent();
+		return;
+	}
+
+	bClosing = true;
+	VisibilityBeforeClose = GetVisibility();
+	Super::SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	TWeakObjectPtr<UHorrorMenuWidget> WeakMenu(this);
+	ScreenFader.FadeTo(this, 0.0f, GetScreenFadeTime(), TOptional<ESlateVisibility>(), [WeakMenu]()
+	{
+		if (UHorrorMenuWidget* Menu = WeakMenu.Get())
+		{
+			Menu->FinishClose();
+		}
+	});
+}
+
+void UHorrorMenuWidget::FinishClose()
+{
+	if (!bClosing)
+	{
+		return;
+	}
+
+	bClosing = false;
+	RemoveFromParent();
+	Super::SetVisibility(VisibilityBeforeClose);
+	SetRenderOpacity(1.0f);
+}
+
+void UHorrorMenuWidget::CancelClose()
+{
+	if (!bClosing)
+	{
+		return;
+	}
+
+	bClosing = false;
+	Super::SetVisibility(VisibilityBeforeClose);
+	ScreenFader.FadeTo(this, 1.0f, GetScreenFadeTime());
 }
 
 FReply UHorrorMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
