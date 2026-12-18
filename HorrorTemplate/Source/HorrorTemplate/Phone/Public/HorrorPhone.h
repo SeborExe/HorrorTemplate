@@ -44,6 +44,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone", meta = (ClampMin = 0, ClampMax = 4))
 	float ScreenBrightness = 1.0f;
 
+	/** Screen Brightness is multiplied by this while the battery is low (power saving) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone", meta = (ClampMin = 0, ClampMax = 1))
+	float LowBatteryScreenScale = 0.75f;
+
 	/**
 	 *  Where the right hand's fingers point while holding the phone, in the Grip's space (phone axes: X = out of the
 	 *  back, Y = right, Z = up). Default: up and to the left edge
@@ -81,6 +85,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Phone")
 	void SetScreenBrightness(float NewBrightness);
 
+	/** Dims the screen to Low Battery Screen Scale (the phone component calls it with the low battery state) */
+	void SetLowPowerDim(bool bDim);
+
+	/** Shows / hides the screen UI. Off = the dark glass of the mesh (a dead phone) */
+	UFUNCTION(BlueprintCallable, Category="Phone")
+	void SetScreenOn(bool bOn);
+
+	UFUNCTION(BlueprintPure, Category="Phone")
+	bool IsScreenOn() const { return bScreenOn; }
+
 	/** The screen's user widget (WBP_Phone), or null before the widget component created it */
 	UFUNCTION(BlueprintPure, Category="Phone")
 	UUserWidget* GetScreenWidget() const;
@@ -93,4 +107,12 @@ public:
 
 	// ISaveKitSaveable: the phone component saves the battery, the spawned actor itself is never saved
 	virtual FSaveKitPolicy GetSavePolicy_Implementation() const override;
+
+private:
+
+	bool bScreenOn = true;
+	bool bLowPowerDim = false;
+
+	/** Screen Brightness (x Low Battery Screen Scale while dimmed) onto the screen's tint */
+	void ApplyScreenTint();
 };

@@ -115,6 +115,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Item|Battery")
 	float GetBatteryLevel() const { return BatteryLevel; }
 
+	/** Adds charge (percent, e.g. 100 = full from empty), clamped to 0-100. E.g. new batteries (AHorrorBatteryPickup) */
+	UFUNCTION(BlueprintCallable, Category="Item|Battery")
+	void RechargeBattery(float Amount);
+
 	/** Returns whether the battery is at or below the low battery threshold */
 	UFUNCTION(BlueprintPure, Category="Item|Battery")
 	bool IsBatteryLow() const { return !bIsInfinite && BatteryLevel <= LowBatteryThreshold; }

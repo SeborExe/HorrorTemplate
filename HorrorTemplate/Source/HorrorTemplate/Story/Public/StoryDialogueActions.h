@@ -154,6 +154,34 @@ protected:
 	virtual void Execute_Implementation(APlayerController* PlayerController, AActor* Speaker) override;
 };
 
+/** Sets the phone's clock (UHorrorPhoneComponent) or moves it on: a time skip after this option, e.g. "Two hours later" */
+UCLASS(meta = (DisplayName = "Set Phone Time"))
+class HORRORTEMPLATE_API UDialogueAction_SetPhoneTime : public UDialogueAction
+{
+	GENERATED_BODY()
+
+public:
+
+	/** On: the clock moves on by Advance Minutes. Off: it is set to Hour : Minute */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone")
+	bool bAdvance = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone", meta = (EditCondition = "!bAdvance", ClampMin = 0, ClampMax = 23))
+	int32 Hour = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone", meta = (EditCondition = "!bAdvance", ClampMin = 0, ClampMax = 59))
+	int32 Minute = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Phone", meta = (EditCondition = "bAdvance"))
+	float AdvanceMinutes = 60.0f;
+
+	virtual FText GetDescription_Implementation() const override;
+
+protected:
+
+	virtual void Execute_Implementation(APlayerController* PlayerController, AActor* Speaker) override;
+};
+
 /** A contact calls the player (UHorrorPhoneCallComponent): the phone rings at once and can be answered when this talk is over. Not from inside a call */
 UCLASS(meta = (DisplayName = "Start Phone Call"))
 class HORRORTEMPLATE_API UDialogueAction_StartPhoneCall : public UDialogueAction

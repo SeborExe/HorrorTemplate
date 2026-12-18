@@ -204,6 +204,22 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Phone")
 	TSoftClassPtr<AHorrorPhone> PhoneClass;
 
+	/** The phone's clock at the start of a new game (hour, 0-23). It runs from here; a save keeps its time */
+	UPROPERTY(Config, EditAnywhere, Category = "Phone|Clock", meta = (ClampMin = 0, ClampMax = 23))
+	int32 PhoneClockStartHour = 23;
+
+	/** The phone's clock at the start of a new game (minute) */
+	UPROPERTY(Config, EditAnywhere, Category = "Phone|Clock", meta = (ClampMin = 0, ClampMax = 59))
+	int32 PhoneClockStartMinute = 40;
+
+	/** Clock minutes per real minute: 1 = real time, 0 = it only changes from scripts (Set / Advance Phone Time) */
+	UPROPERTY(Config, EditAnywhere, Category = "Phone|Clock", meta = (ClampMin = 0, ClampMax = 60))
+	float PhoneClockSpeed = 1.0f;
+
+	/** 23:47 (on) or 11:47 PM (off) */
+	UPROPERTY(Config, EditAnywhere, Category = "Phone|Clock", meta = (DisplayName = "24 Hour Clock"))
+	bool bPhoneClock24Hour = true;
+
 	// ---------- threat music (UHorrorThreatMusicSubsystem). Looping sounds, Sound Class = Music
 
 	/** Low tension loop while a stalker near the player checks a noise, searches or looks into a hiding spot */
@@ -261,6 +277,18 @@ public:
 	/** One 0.4 s vibration burst, played at the start of every buzz while the phone vibrates (incoming call) */
 	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
 	TSoftObjectPtr<USoundBase> PhoneBuzzSound;
+
+	/** The battery fell below a warning level (Low Battery Warnings on the phone component, 15% / 5%) */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneLowBatterySound;
+
+	/** The battery ran out: the phone switches off */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneShutdownSound;
+
+	/** The phone is put on / taken off a charger (AHorrorPhoneCharger, at the charger) */
+	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Phone")
+	TSoftObjectPtr<USoundBase> PhoneChargerSound;
 
 	// messages (UHorrorMessagesComponent, 2D)
 	UPROPERTY(Config, EditAnywhere, Category = "Default Sounds|Messages")

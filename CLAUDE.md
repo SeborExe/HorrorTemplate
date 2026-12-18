@@ -130,7 +130,8 @@ tell me to close the editor rather than killing the process yourself.
 - `TObjectPtr<>` for UPROPERTY object references; raw pointers only for locals.
 - Forward-declare in headers, include in `.cpp`. Keep headers lean.
 - `check()` for programmer errors that must abort, `ensure()` for recoverable ones.
-- `UE_LOG` with a project log category — no `AddOnScreenDebugMessage` in committed code.
+- `UE_LOG` with a project log category — no `AddOnScreenDebugMessage` in committed code. One documented exception
+  (audit PHN-4): the debug lines of `Horror.Phone.Debug 1` in `UHorrorPhoneComponent::DrawDebug` (debug only, behind the CVar).
 - Designer-facing values: `UPROPERTY(EditAnywhere, BlueprintReadWrite)` with a `Category`.
 - Replicated state needs `GetLifetimeReplicatedProps`.
 - Warnings are errors, including C4458 (a local hides a member): in controller / actor / component
@@ -969,10 +970,11 @@ Journal app next to J, incoming calls through the dialogue system.
     everything (ShowHome, AppOpened, FlashlightChanged, BatteryChanged, ClockChanged, ModeChanged); then only
     changes (LED, battery whole %, low flag).
   - Scripting: `RaisePhone`, `StowPhone`, `SetFlashlightOn` / `ToggleFlashlight`, `SetPhoneAvailable`,
-    `SetClockText` (default "23:47"), `SetBatteryLevel`, `OnModeChanged`. Sounds (optional, 2D): Raise, Stow,
+    `SetClockText` (running clock since the phone polish, see below), `SetBatteryLevel`, `OnModeChanged`. Sounds (optional, 2D): Raise, Stow,
     Navigate, Select, Back.
   - Save (ISaveKitSaveable, with the controller's `Player` record): `bPhoneAvailable`, `BatteryLevel` (synced from
-    the phone every tick and in `OnPreSave`), `ClockText`. `OnSaveDataLoaded` → snapped stowed, battery applied.
+    the phone every tick and in `OnPreSave`), `ClockMinutes` / `bClockRunning` / `ClockOverride` (`ClockText` is now
+    Transient, built from them). `OnSaveDataLoaded` → snapped stowed, battery applied.
   - Console `Horror.Phone.Debug 1`: hand target axes (6 cm) and `hand_r` axes (3 cm), foreground; on-screen lines:
     hand-to-target distance (socket / Grip mode), shoulder in camera space, arm length, reach %, pull %, wrist bend;
     without the socket also the cyan "same hold as a hand_r socket" values.
@@ -1555,8 +1557,8 @@ Journal app next to J, incoming calls through the dialogue system.
   Footsteps (same day; v2 WAVs reimported, tested in PIE, OK): 26 sounds in `/Game/Audio/Synth/Step/` (`ATT_Synth_Small`); defaults = `S_Step_Wood_*`
   (8 walk, 6 sprint, landing); `S_Step_Concrete_*` unassigned (for a later surface type). `BP_HorrorPlayerPawn` HeadBob:
   the engine test sounds in Footstep Sounds / Default Footstep Sound were cleared.
-- UI fades (Dec 18 2026, polish stage 2 / audit UIX-1, DLG-2, HUD-3, STK-3 panel; editor check `Docs/UIAnim_Setup.md`;
-  code done, not built / tested yet) — `UI/HorrorUIFade.h`:
+- UI fades (Dec 18 2026, polish stage 2 / audit UIX-1, DLG-2, HUD-3, STK-3 panel; editor check `Docs/UIAnim_Setup.md`
+  done by Rider; built and tested in PIE by the user Dec 18 2026: "jest dobrze") — `UI/HorrorUIFade.h`:
   - `FHorrorUIFader` (plain C++ member): `FadeTo(Widget, Target, Duration, FinalVisibility?, OnFinished)` on Render
     Opacity with smooth step, on `FTSTicker::GetCoreTicker()` (real delta clamped to 1/15 s, so it runs while paused
     and ignores dilation); end visibility / callbacks run after the loop (a callback may remove the widget);
@@ -1597,6 +1599,67 @@ Journal app next to J, incoming calls through the dialogue system.
     natively only per `ClassRequiresNativeTick` / BP Tick / latent actions / animations (WBP_HUD, WBP_Phone have a BP
     Tick); frame order: world tick → Slate input → Slate widget tick + paint → FTSTicker; `NativeConstruct` runs after
     the cached Slate widget is set (`IsConstructed()` true).
+- Phone polish: battery and clock (Dec 18 2026, polish stage 5 / audit PHN-2, PHN-3, PHN-4, MSG-1; user's picks =
+  the recommended options; editor setup `Docs/PhonePolish_Setup.md`; built and set up in the editor Dec 18 2026, see "Editor setup" below; waiting for the user's PIE test):
+  - `UHorrorPhoneComponent` battery: `ScreenBatteryDrain` 0.05 %/s while Using / Call (on top of the LED timer, the
+    camera's Night drain and flash cost). `UpdatePower` (each tick with the phone actor): battery ≤ 0 (not infinite) →
+    `EnterDeadState` (CloseApp, LED off, a call leaves the ear via `EndCallHold`, Using → `ShowDeadScreen` else the
+    screen off, `ShutdownSound`, `OnBatteryDeadChanged(true)`); dead and ≥ `MinBootBattery` 2 → `LeaveDeadState`
+    (screen on, `PushAllToWidget`, broadcast false). `ShowDeadScreen`: `AHorrorPhone::SetScreenOn(true)` + widget
+    `ShowBatteryEmpty(true)` for `DeadScreenTime` 1.5 s, then `ShowBatteryEmpty(false)` + `SetScreenOn(false)` (the widget
+    component hidden = the dark glass of SM_Phone). Raising a dead phone (SetMode Stowed → Using) shows it again;
+    stowing hides it. Dead: Navigate / Select / OpenApp / OpenAppAt / SetFlashlightOn(true) / BeginCallHold refused,
+    Back / TAB stow as usual. `LowBatteryWarnings` {15, 5}: crossing a level downwards → `LowBatterySound` + widget
+    `ShowLowBatteryWarning(true, Percent)` for `LowBatteryPopupTime` 3 s; `AHorrorPhone::SetLowPowerDim(IsBatteryLow)`
+    multiplies the screen tint by `LowBatteryScreenScale` 0.75. `bBatteryDead` is derived (BeginPlay / load: battery ≤ 0).
+    API: `IsBatteryDead`, `CanReceiveCalls` (available, not dead, not on a charger), `IsOnCharger`, `GetCharger`,
+    `PlaceOnCharger(Charger, bInstant)`, `TakeFromCharger`, delegate `OnBatteryDeadChanged(bDead)`. `CanUsePhone` is
+    false while on a charger. `UpdateClock` + `UpdateCharging` run before `EnsurePhone` (work without a pawn).
+  - Clock: `ClockMinutes` (0..1440, SaveGame), `bClockRunning` (SaveGame), `ClockOverride` (SaveGame). BeginPlay sets the
+    start time from `UHorrorProjectSettings` **Phone|Clock** (`PhoneClockStartHour` 23, `PhoneClockStartMinute` 40,
+    `PhoneClockSpeed` 1 clock min per real min, 0 = scripts only, `bPhoneClock24Hour`) unless a load came first
+    (`bClockFromSave`). `UpdateClockText` on a new minute → `ClockText` ("%02d:%02d" or "h:mm AM/PM", or the override)
+    → widget `ClockChanged`. `SetPhoneTime(H, M)`, `AdvancePhoneTime(Minutes)` (wraps, negative ok), `SetClockRunning`,
+    `GetPhoneTime`; `SetClockText` parses "H:MM"/"HH:MM" (24 h) into `SetPhoneTime`, other text = override, empty =
+    clear. Messages / calls / photos still read `GetClockText()` when they happen. Dialogue action
+    `UDialogueAction_SetPhoneTime` ("Set Phone Time": bAdvance, Hour, Minute, AdvanceMinutes) in StoryDialogueActions.
+    Console: `Horror.Phone.SetBattery <0-100>`, `Horror.Phone.SetTime <text>` (FAutoConsoleCommandWithWorldAndArgs).
+  - `AHorrorPhone`: `SetScreenOn` / `IsScreenOn` (Screen `SetVisibility`), `SetLowPowerDim`, `LowBatteryScreenScale`;
+    tint applied in `ApplyScreenTint`.
+  - `UHorrorPhoneWidget`: events `ShowBatteryEmpty(bShow)`, `ShowLowBatteryWarning(bShow, Percent)`; Faded Widgets
+    defaults + `LowBatteryPopup`, `BatteryEmptyPanel` (0.15 / 0). `PushAllToWidget` also sends ShowBatteryEmpty.
+  - `UHorrorPhoneCallComponent`: `StartPhoneCall` while `!CanReceiveCalls()` → `QueueCall` (one pending call: contact,
+    conversation, ring time, can decline; a newer one replaces it; Transient, not saved), returns true. Idle tick rings
+    it when the phone can. Ringing and the phone can't receive any more → back to pending with the remaining ring time
+    (no log entry). Connecting with a dead phone → `CancelCall`. `ResetCall` clears the pending call.
+  - `UHorrorMessagesComponent`: the whole tick pauses while the phone is dead (chats wait). MSG-1: at the end of
+    ContactTyping, `TypingPauseChance` 0.3 (at most `MaxTypingPauses` 1 per node, `FHorrorPhoneThread::TypingPauses`,
+    reset in `ResetRunningState`) → back to Waiting for `TypingPauseMin..Max` 1.5..4 s, then typing again.
+  - `AHorrorPhoneCharger` (`Phone/`, `: AInteractiveObject`, ticks every 0.25 s): `ChargerMesh` root, `PhoneMesh`
+    (NoCollision, visible = `bHoldsPhone`), `StatusLight` (point light, radius 40, no shadows; `ChargingColor` /
+    `FullColor` at 100 %, on only while `IsCharging` = holds + `UPowerSubsystem::IsCircuitPowered(PowerCircuit)`).
+    `ChargeRate` 1 %/s (the phone component charges in `UpdateCharging`). `bHoldsPhone` EditAnywhere + SaveGame; Tick
+    claims the phone when it should hold it and the component has no charger (start state / load; a phone on another
+    charger clears it). Prompts `PlaceText` "Charge phone", `TakeText` "Take phone ({0}%)", `TakeNoPowerText`.
+    `IsInteractionAvailable`: holds, or the player has the phone and it isn't on a charger. `SetPhoneOnCharger(bool)`
+    (script, no sound), BP event `Phone Changed(bPhoneHere)`, `PlugSound` (default `PhoneChargerSound`).
+    `OnSaveDataLoaded`: not holding but the component points here → `TakeFromCharger`.
+  - `AHorrorBatteryPickup` (`Items/`, `: AInteractiveObject`): `BatteryMesh`, `ChargeAmount` 100, `bChargesFlashlight`
+    (emptiest non-infinite `ALightItem` below 100 in `UInventoryComponent::GetItems`), `bChargesPhone` (off),
+    `bUsedUp` SaveGame (hidden, no collision, no highlight). `IsInteractionRefused` when nothing needs it →
+    Denied Comment "I don't need these yet." (bOnlyOnce off). `ALightItem::RechargeBattery(Amount)` (new).
+  - Settings Default Sounds|Phone: `PhoneLowBatterySound`, `PhoneShutdownSound`, `PhoneChargerSound`.
+  - Editor setup (Dec 18 2026, compiled + saved, checked in PIE by Claude):
+    - `WBP_Phone` (`RootOverlay`): `LowBatteryPopup` (top centre, 64 px, 460 × 120; `LowBatteryTitle`, `LowBatteryText`
+      "{Percent}% remaining") and, topmost, `BatteryEmptyPanel` (black; red battery icon + `BatteryEmptyText`). Both
+      Collapsed by default, toggled by the two events.
+    - `/Game/Blueprints/InteractablePlace/BP_PhoneCharger`: plug = engine Cube 4 × 6 × 8 cm (the scaled root, so
+      `PhoneMesh` / `StatusLight` carry the inverse scale / divided offsets), front = local +X, phone flat with the
+      screen up 12 cm in front; `StatusLight` **0.02 cd** (the spec's 0.5 cd lit up the wall).
+    - `/Game/Blueprints/Item/BP_BatteryPickup`: engine Cylinder, `M_FuseBox_Accent`.
+    - `Lvl_StalkerTest`: `Charger_B` (1440, 12.2, 4.6) yaw 90, Power Circuit `Power.House` (= `FuseBox_B`);
+      `Battery_Test` (440, 465, 0.75).
+    - Sounds: low battery `S_Phone_Buzz`, shutdown `S_Cam_Error`, charger `S_Light_SwitchClick`.
 - `HorrorMenus.h` (Dec 10 2026) — `UHorrorMenuWidget` (abstract; `SetIsFocusable(true)` in the constructor;
   `NativeOnKeyDown` Escape / `Gamepad_FaceButton_Right` / `Gamepad_Special_Right` → BlueprintNativeEvent
   `Back`, Handled - nested menus handle their own Back first because key events bubble up from the focus),

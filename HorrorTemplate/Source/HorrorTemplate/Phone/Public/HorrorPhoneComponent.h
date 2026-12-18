@@ -9,6 +9,7 @@
 #include "HorrorPhoneComponent.generated.h"
 
 class AHorrorPhone;
+class AHorrorPhoneCharger;
 class AHorrorPlayerPawn;
 class AItemBase;
 class UHorrorPhoneApp;
@@ -19,6 +20,7 @@ class USkeletalMeshComponent;
 class USoundBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHorrorPhoneModeChangedSignature, EHorrorPhoneMode, Mode);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHorrorPhoneBatteryDeadSignature, bool, bDead);
 
 /**
  *  The player's phone. Lives on the player controller ("Phone"), spawns the phone actor (AHorrorPhone, class from
@@ -39,6 +41,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHorrorPhoneModeChangedSignature, EH
  *  Call mode (UHorrorPhoneCallComponent): the phone at the ear (CallPose) while the call's dialogue runs; it only goes
  *  away with the call, a lost pawn or Game Over.
  *
+ *  Battery: drained by the LED, the screen (Screen Battery Drain while the UI is up or in a call), the camera's Night mode
+ *  and flash. At 0 the phone is dead: the screen goes black (Battery Empty panel for Dead Screen Time when it is up),
+ *  no apps, no LED, no calls (they wait, UHorrorPhoneCallComponent), no messages (UHorrorMessagesComponent waits).
+ *  It wakes up again at Min Boot Battery: on a charger (AHorrorPhoneCharger, the phone is off the player meanwhile)
+ *  or from Set Battery Level. Low Battery Warnings: a sound + the screen's popup, the screen dims while low.
+ *  Clock: runs from Project Settings -> Horror Template -> Phone|Clock (start time, speed, 24 h), Set / Advance Phone
+ *  Time for time skips; messages, calls and photos take their time from it.
  *  Saving (SaveKit, with the controller's "Player" record): the battery, whether the player has the phone and the clock.
  *  The poses are wishes: each frame the held pose is fitted to the arm (UpdateHeldPose). A phone the wrist can't reach
  *  comfortably (MaxReach) slides towards the camera, and the phone tilts about the wrist so the hand bends at most
@@ -173,19 +182,65 @@ public:
 	UFUNCTION(BlueprintPure, Category="Phone")
 	bool IsPhoneAvailable() const { return bPhoneAvailable; }
 
-	/** The time shown on the screen, e.g. 23:47. Saved */
-	UFUNCTION(BlueprintCallable, Category="Phone")
+	/**
+	 *  "23:05" (24 h, also "7:05") sets the running clock like Set Phone Time. Any other text is shown instead of the
+	 *  time (e.g. "??:??") until Set Phone Time or an empty text; the clock keeps running underneath. Saved
+	 */
+	UFUNCTION(BlueprintCallable, Category="Phone|Clock")
 	void SetClockText(FText NewTime);
 
-	UFUNCTION(BlueprintPure, Category="Phone")
+	/** The time on the screen, e.g. 23:47 (what messages, calls and photos are stamped with) */
+	UFUNCTION(BlueprintPure, Category="Phone|Clock")
 	FText GetClockText() const { return ClockText; }
 
-	/** Battery 0-100 (drained by the LED) */
-	UFUNCTION(BlueprintPure, Category="Phone")
+	/** Sets the clock (24 h). It keeps running from there. Saved */
+	UFUNCTION(BlueprintCallable, Category="Phone|Clock")
+	void SetPhoneTime(int32 Hour, int32 Minute);
+
+	/** Moves the clock on by Minutes (a time skip; negative goes back), past midnight too */
+	UFUNCTION(BlueprintCallable, Category="Phone|Clock")
+	void AdvancePhoneTime(float Minutes);
+
+	/** Stops / starts the clock (Phone Clock Speed in Project Settings sets how fast it runs). Saved */
+	UFUNCTION(BlueprintCallable, Category="Phone|Clock")
+	void SetClockRunning(bool bRunning);
+
+	UFUNCTION(BlueprintPure, Category="Phone|Clock")
+	bool IsClockRunning() const { return bClockRunning; }
+
+	/** The clock's time (24 h) */
+	UFUNCTION(BlueprintPure, Category="Phone|Clock")
+	void GetPhoneTime(int32& OutHour, int32& OutMinute) const;
+
+	/** Battery 0-100 */
+	UFUNCTION(BlueprintPure, Category="Phone|Battery")
 	float GetBatteryLevel() const { return BatteryLevel; }
 
-	UFUNCTION(BlueprintCallable, Category="Phone")
+	/** Sets the battery (0-100). A dead phone wakes up at Min Boot Battery */
+	UFUNCTION(BlueprintCallable, Category="Phone|Battery")
 	void SetBatteryLevel(float NewLevel);
+
+	/** The battery ran out: black screen, no apps / LED / calls / messages until it is charged to Min Boot Battery */
+	UFUNCTION(BlueprintPure, Category="Phone|Battery")
+	bool IsBatteryDead() const { return bBatteryDead; }
+
+	/** Calls can ring now: the player has the phone, it isn't dead and isn't on a charger (else they wait) */
+	UFUNCTION(BlueprintPure, Category="Phone|Battery")
+	bool CanReceiveCalls() const;
+
+	/** The phone lies on a charger (not in the player's pocket) */
+	UFUNCTION(BlueprintPure, Category="Phone|Battery")
+	bool IsOnCharger() const;
+
+	/** The charger holding the phone, or null */
+	UFUNCTION(BlueprintPure, Category="Phone|Battery")
+	AHorrorPhoneCharger* GetCharger() const;
+
+	/** Puts the phone on NewCharger (called by the charger): it goes away (bInstant = at once, a load). False in a call / without the phone */
+	bool PlaceOnCharger(AHorrorPhoneCharger* NewCharger, bool bInstant);
+
+	/** The player takes the phone back from the charger (called by the charger) */
+	void TakeFromCharger();
 
 	/** Rebuilds the home screen (an app was shown / hidden) */
 	void RefreshHomeScreen();
@@ -205,6 +260,10 @@ public:
 	/** Stowed / Using / Torch changed */
 	UPROPERTY(BlueprintAssignable, Category="Phone")
 	FHorrorPhoneModeChangedSignature OnModeChanged;
+
+	/** The battery ran out (true) / the phone woke up again after charging (false), e.g. a "find a charger" objective */
+	UPROPERTY(BlueprintAssignable, Category="Phone|Battery")
+	FHorrorPhoneBatteryDeadSignature OnBatteryDeadChanged;
 
 	// ISaveKitSaveable
 	virtual void OnPreSave_Implementation() override;
@@ -318,6 +377,34 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Sounds")
 	TObjectPtr<USoundBase> BuzzSound;
 
+	/** The battery fell below one of the Low Battery Warnings */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Sounds")
+	TObjectPtr<USoundBase> LowBatterySound;
+
+	/** The battery ran out */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Sounds")
+	TObjectPtr<USoundBase> ShutdownSound;
+
+	/** Battery percent per second while the screen is in use (UI up or in a call), on top of the LED. 0.05 = 33 min of screen */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Battery", meta = (ClampMin = 0))
+	float ScreenBatteryDrain = 0.05f;
+
+	/** A dead phone switches on again once charged to this */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Battery", meta = (ClampMin = 0.1, ClampMax = 100))
+	float MinBootBattery = 2.0f;
+
+	/** How long a dead phone shows the Battery Empty panel when it dies in the hand or is taken out, before the screen goes black */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Battery", meta = (ClampMin = 0, Units = "s"))
+	float DeadScreenTime = 1.5f;
+
+	/** Battery levels that warn once on the way down (sound + the screen's Low Battery popup) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Battery")
+	TArray<float> LowBatteryWarnings;
+
+	/** How long the Low Battery popup stays on the screen */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Phone|Battery", meta = (ClampMin = 0.5, Units = "s"))
+	float LowBatteryPopupTime = 3.0f;
+
 	/** The player has a phone. Saved */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, SaveGame, Category="Phone")
 	bool bPhoneAvailable = true;
@@ -326,9 +413,21 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, SaveGame, Category="Phone", meta = (ClampMin = 0, ClampMax = 100))
 	float BatteryLevel = 100.0f;
 
-	/** Time on the screen. Saved */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, SaveGame, Category="Phone")
+	/** Time on the screen (from ClockMinutes, or the Clock Override) */
+	UPROPERTY(Transient, BlueprintReadOnly, Category="Phone|Clock")
 	FText ClockText;
+
+	/** The clock: minutes since midnight (0 .. 1440). Starts at Project Settings -> Horror Template -> Phone|Clock. Saved */
+	UPROPERTY(SaveGame)
+	float ClockMinutes = 0.0f;
+
+	/** The clock runs (Set Clock Running). Saved */
+	UPROPERTY(SaveGame)
+	bool bClockRunning = true;
+
+	/** Shown instead of the time while set (Set Clock Text with a text that isn't a time). Saved */
+	UPROPERTY(SaveGame)
+	FText ClockOverride;
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -412,6 +511,50 @@ private:
 
 	/** Shown the "no Phone Class" error once */
 	bool bReportedMissingClass = false;
+
+	/** The battery ran out and the phone hasn't been charged to Min Boot Battery yet */
+	bool bBatteryDead = false;
+
+	/** Seconds the Battery Empty panel stays up before the screen goes black (0 = not showing) */
+	float DeadScreenTimeLeft = 0.0f;
+
+	/** The battery last tick (Low Battery Warnings fire on the way down past a level) */
+	float LastWarningBattery = 100.0f;
+
+	/** Seconds the Low Battery popup stays up, and the level it shows */
+	float LowBatteryPopupLeft = 0.0f;
+	int32 LowBatteryPopupPercent = 0;
+
+	/** The charger holding the phone */
+	TWeakObjectPtr<AHorrorPhoneCharger> CurrentCharger;
+
+	/** The clock's minute on the screen now (-1 = not shown yet) */
+	int32 ShownClockMinute = -1;
+
+	/** A save put its clock in (BeginPlay then leaves the start time alone) */
+	bool bClockFromSave = false;
+
+	/** Runs the clock, updates the text when the minute changes */
+	void UpdateClock(float DeltaTime);
+
+	/** ClockText from ClockMinutes / the override; tells the widget when it changed (bForce: always) */
+	void UpdateClockText(bool bForce);
+
+	/** Charges the phone on a powered charger (also without a pawn) */
+	void UpdateCharging(float DeltaTime);
+
+	/** Adds Delta (percent) to the battery, on the phone actor too */
+	void ChangeBattery(float Delta);
+
+	/** Screen drain, dead / alive, the dead screen, low battery warnings and dimming (phone actor present) */
+	void UpdatePower(float DeltaTime);
+
+	/** The battery ran out / the phone wakes up */
+	void EnterDeadState();
+	void LeaveDeadState();
+
+	/** The screen comes on with the Battery Empty panel for Dead Screen Time, then goes black */
+	void ShowDeadScreen();
 
 	AHorrorPlayerPawn* GetPlayerPawn() const;
 	UInventoryComponent* GetInventory() const;

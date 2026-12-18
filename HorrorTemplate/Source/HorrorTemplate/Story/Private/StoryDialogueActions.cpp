@@ -9,6 +9,7 @@
 #include "QuestManagerComponent.h"
 #include "HorrorMessagesComponent.h"
 #include "HorrorPhoneCallComponent.h"
+#include "HorrorPhoneComponent.h"
 #include "Dialogue/DialogueAsset.h"
 #include "HorrorTemplate.h"
 
@@ -159,6 +160,37 @@ FText UDialogueAction_StartPhoneCall::GetDescription_Implementation() const
 {
 	return FText::Format(LOCTEXT("CallDesc", "Phone: {0} calls ({1})"),
 		FText::FromString(GetNameSafe(Contact)), FText::FromString(GetNameSafe(Conversation)));
+}
+
+// ---------------------------------------------------------------- Set Phone Time
+
+void UDialogueAction_SetPhoneTime::Execute_Implementation(APlayerController* PlayerController, AActor* Speaker)
+{
+	UHorrorPhoneComponent* PhoneComponent = PlayerController ? PlayerController->FindComponentByClass<UHorrorPhoneComponent>() : nullptr;
+	if (!PhoneComponent)
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("Dialogue action '%s': no phone component on the player controller."), *GetNameSafe(this));
+		return;
+	}
+
+	if (bAdvance)
+	{
+		PhoneComponent->AdvancePhoneTime(AdvanceMinutes);
+	}
+	else
+	{
+		PhoneComponent->SetPhoneTime(Hour, Minute);
+	}
+}
+
+FText UDialogueAction_SetPhoneTime::GetDescription_Implementation() const
+{
+	if (bAdvance)
+	{
+		return FText::Format(LOCTEXT("AdvanceTimeDesc", "Phone clock +{0} min"), FText::AsNumber(AdvanceMinutes));
+	}
+
+	return FText::FromString(FString::Printf(TEXT("Phone clock %02d:%02d"), Hour, Minute));
 }
 
 #undef LOCTEXT_NAMESPACE

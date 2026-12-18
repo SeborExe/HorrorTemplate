@@ -100,6 +100,12 @@ void ALightItem::TurnOff()
 	GetWorld()->GetTimerManager().ClearTimer(BatteryDrainTimer);
 }
 
+void ALightItem::RechargeBattery(float Amount)
+{
+	// a flat light is already off (BatteryDrainTick), so the next TurnOn starts the drain timer again
+	BatteryLevel = FMath::Clamp(BatteryLevel + Amount, 0.0f, 100.0f);
+}
+
 void ALightItem::BatteryDrainTick()
 {
 	const float DrainThisTick = (100.0f / BatteryLifeSeconds) * BatteryDrainTickInterval;

@@ -111,6 +111,13 @@ bool UHorrorPhoneCallComponent::StartPhoneCall(UHorrorPhoneContact* Contact, UDi
 		return false;
 	}
 
+	// a dead phone or one on a charger: it rings once the phone can (Tick)
+	if (PhoneComponent && !PhoneComponent->CanReceiveCalls())
+	{
+		QueueCall(Contact, Conversation, RingTime, bCanDecline);
+		return true;
+	}
+
 	CurrentContact = Contact;
 	CurrentConversation = Conversation;
 	bCurrentCanDecline = bCanDecline;
@@ -223,6 +230,24 @@ void UHorrorPhoneCallComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			return;
 		}
 
+		// the battery died / the phone went onto a charger while it rang: it rings again later
+		if (PhoneComponent && !PhoneComponent->CanReceiveCalls())
+		{
+			UHorrorPhoneContact* WaitingContact = CurrentContact;
+			UDialogueAsset* WaitingConversation = CurrentConversation;
+			const float WaitingRingTime = FMath::Max(RingTimeLeft, 0.0f);
+			const bool bWaitingCanDecline = bCurrentCanDecline;
+
+			HideHUDBanner();
+			PhoneComponent->SetVibrating(false);
+			CurrentContact = nullptr;
+			CurrentConversation = nullptr;
+			SetState(EHorrorCallState::Idle);
+
+			QueueCall(WaitingContact, WaitingConversation, WaitingRingTime, bWaitingCanDecline);
+			return;
+		}
+
 		NextRingIn -= DeltaTime;
 		if (NextRingIn <= 0.0f)
 		{
@@ -259,6 +284,13 @@ void UHorrorPhoneCallComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	}
 
 	case EHorrorCallState::Connecting:
+		// the battery died before the first line
+		if (PhoneComponent && PhoneComponent->IsBatteryDead())
+		{
+			CancelCall();
+			break;
+		}
+
 		ConnectTimeLeft -= DeltaTime;
 		if (ConnectTimeLeft <= 0.0f)
 		{
@@ -275,9 +307,35 @@ void UHorrorPhoneCallComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		break;
 
 	case EHorrorCallState::Idle:
+		// a call waiting for the phone: it rings as soon as the phone can
+		if (PendingContact && PendingConversation)
+		{
+			if (PhoneComponent && PhoneComponent->CanReceiveCalls() && !UHorrorGameFlowLibrary::IsGameOver(this))
+			{
+				UHorrorPhoneContact* WaitingContact = PendingContact;
+				UDialogueAsset* WaitingConversation = PendingConversation;
+				PendingContact = nullptr;
+				PendingConversation = nullptr;
+
+				StartPhoneCall(WaitingContact, WaitingConversation, PendingRingTime, bPendingCanDecline);
+			}
+			break;
+		}
+
 		SetComponentTickEnabled(false);
 		break;
 	}
+}
+
+void UHorrorPhoneCallComponent::QueueCall(UHorrorPhoneContact* Contact, UDialogueAsset* Conversation, float RingTime, bool bCanDecline)
+{
+	PendingContact = Contact;
+	PendingConversation = Conversation;
+	PendingRingTime = RingTime;
+	bPendingCanDecline = bCanDecline;
+
+	// Idle ticks only while something waits
+	SetComponentTickEnabled(true);
 }
 
 void UHorrorPhoneCallComponent::Ring()
@@ -441,6 +499,8 @@ void UHorrorPhoneCallComponent::ResetCall()
 
 	CurrentContact = nullptr;
 	CurrentConversation = nullptr;
+	PendingContact = nullptr;
+	PendingConversation = nullptr;
 	State = EHorrorCallState::Idle;
 	SetComponentTickEnabled(false);
 }

@@ -194,6 +194,9 @@ struct HORRORTEMPLATE_API FHorrorPhoneThread
 	float TypedProgress = 0.0f;
 	int32 TypedLength = 0;
 
+	/** Times the contact stopped typing and started again before this node's message */
+	int32 TypingPauses = 0;
+
 	void ResetRunningState()
 	{
 		Phase = EHorrorPhoneChatPhase::Idle;
@@ -203,5 +206,6 @@ struct HORRORTEMPLATE_API FHorrorPhoneThread
 		PendingText = FText::GetEmpty();
 		TypedProgress = 0.0f;
 		TypedLength = 0;
+		TypingPauses = 0;
 	}
 };

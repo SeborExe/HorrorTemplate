@@ -181,6 +181,21 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Messages|Timing", meta = (ClampMin = 0, Units = "s"))
 	float MaxTypingTime = 7.0f;
 
+	/** Chance that the contact's "typing..." stops before the message and starts again after a pause (hesitation) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Messages|Timing", meta = (ClampMin = 0, ClampMax = 1))
+	float TypingPauseChance = 0.3f;
+
+	/** The most such pauses before one message */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Messages|Timing", meta = (ClampMin = 0, ClampMax = 5))
+	int32 MaxTypingPauses = 1;
+
+	/** Seconds of silence in a typing pause (random between Min and Max) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Messages|Timing", meta = (ClampMin = 0, Units = "s"))
+	float TypingPauseMin = 1.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Messages|Timing", meta = (ClampMin = 0, Units = "s"))
+	float TypingPauseMax = 4.0f;
+
 	/** Letters per second the player's message goes into the input field */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Messages|Timing", meta = (ClampMin = 1))
 	float PlayerTypingSpeed = 24.0f;

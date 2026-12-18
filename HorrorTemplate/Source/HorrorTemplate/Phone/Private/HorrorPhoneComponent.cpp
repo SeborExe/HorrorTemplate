@@ -3,6 +3,7 @@
 
 #include "HorrorPhoneComponent.h"
 #include "HorrorPhone.h"
+#include "HorrorPhoneCharger.h"
 #include "HorrorPhoneApp.h"
 #include "HorrorPhoneWidget.h"
 #include "HorrorPlayerPawn.h"
@@ -31,6 +32,43 @@ static TAutoConsoleVariable<int32> CVarHorrorPhoneDebug(
 	0,
 	TEXT("1 = draw the phone's hand target (Grip, long axes) and the hand_r bone (short axes), and print their distance"));
 
+namespace HorrorPhoneConsole
+{
+	static UHorrorPhoneComponent* FindPlayerPhone(const UWorld* World)
+	{
+		const APlayerController* PlayerController = World ? World->GetFirstPlayerController() : nullptr;
+		return PlayerController ? PlayerController->FindComponentByClass<UHorrorPhoneComponent>() : nullptr;
+	}
+
+	static void SetBattery(const TArray<FString>& Args, UWorld* World)
+	{
+		UHorrorPhoneComponent* PhoneComponent = FindPlayerPhone(World);
+		if (PhoneComponent && Args.Num() > 0)
+		{
+			PhoneComponent->SetBatteryLevel(FCString::Atof(*Args[0]));
+		}
+	}
+
+	static void SetTime(const TArray<FString>& Args, UWorld* World)
+	{
+		UHorrorPhoneComponent* PhoneComponent = FindPlayerPhone(World);
+		if (PhoneComponent && Args.Num() > 0)
+		{
+			PhoneComponent->SetClockText(FText::FromString(Args[0]));
+		}
+	}
+}
+
+static FAutoConsoleCommandWithWorldAndArgs CmdHorrorPhoneSetBattery(
+	TEXT("Horror.Phone.SetBattery"),
+	TEXT("Horror.Phone.SetBattery <0-100>: sets the player's phone battery (test the low battery warnings, a dead phone, charging)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&HorrorPhoneConsole::SetBattery));
+
+static FAutoConsoleCommandWithWorldAndArgs CmdHorrorPhoneSetTime(
+	TEXT("Horror.Phone.SetTime"),
+	TEXT("Horror.Phone.SetTime <HH:MM>: sets the phone clock (any other text is shown instead of the time, e.g. ??:??)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&HorrorPhoneConsole::SetTime));
+
 UHorrorPhoneComponent::UHorrorPhoneComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -40,6 +78,7 @@ UHorrorPhoneComponent::UHorrorPhoneComponent()
 	PrimaryComponentTick.TickGroup = TG_PrePhysics;
 
 	ClockText = NSLOCTEXT("HorrorPhone", "DefaultClock", "23:47");
+	LowBatteryWarnings = { 15.0f, 5.0f };
 }
 
 void UHorrorPhoneComponent::BeginPlay()
@@ -56,6 +95,19 @@ void UHorrorPhoneComponent::BeginPlay()
 	HorrorDefaultSounds::Fill(SelectSound, &UHorrorProjectSettings::PhoneSelectSound);
 	HorrorDefaultSounds::Fill(BackSound, &UHorrorProjectSettings::PhoneBackSound);
 	HorrorDefaultSounds::Fill(BuzzSound, &UHorrorProjectSettings::PhoneBuzzSound);
+	HorrorDefaultSounds::Fill(LowBatterySound, &UHorrorProjectSettings::PhoneLowBatterySound);
+	HorrorDefaultSounds::Fill(ShutdownSound, &UHorrorProjectSettings::PhoneShutdownSound);
+
+	// the clock starts at the project's start time, unless a save already put its own time in
+	if (!bClockFromSave)
+	{
+		const UHorrorProjectSettings* ProjectSettings = UHorrorProjectSettings::Get();
+		ClockMinutes = ProjectSettings ? static_cast<float>(ProjectSettings->PhoneClockStartHour * 60 + ProjectSettings->PhoneClockStartMinute) : 0.0f;
+	}
+	UpdateClockText(true);
+
+	bBatteryDead = BatteryLevel <= 0.0f;
+	LastWarningBattery = BatteryLevel;
 
 	// works out of the box: one flashlight app when nothing was set up
 	if (Apps.IsEmpty())
@@ -102,6 +154,10 @@ UInventoryComponent* UHorrorPhoneComponent::GetInventory() const
 void UHorrorPhoneComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// the clock and a charger work without a pawn too
+	UpdateClock(DeltaTime);
+	UpdateCharging(DeltaTime);
 
 	if (!EnsurePhone())
 	{
@@ -161,7 +217,7 @@ void UHorrorPhoneComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		RestoreHandItem();
 	}
 
-	BatteryLevel = Phone->GetBatteryLevel();
+	UpdatePower(DeltaTime);
 
 	UpdateWidget();
 
@@ -221,6 +277,7 @@ bool UHorrorPhoneComponent::EnsurePhone()
 		}
 
 		Phone->SetBatteryLevel(BatteryLevel);
+		Phone->SetScreenOn(!bBatteryDead);
 		Phone->SetActorHiddenInGame(true);
 	}
 
@@ -238,7 +295,8 @@ bool UHorrorPhoneComponent::EnsurePhone()
 
 bool UHorrorPhoneComponent::CanUsePhone() const
 {
-	if (!bPhoneAvailable)
+	// no phone, or it lies on a charger
+	if (!bPhoneAvailable || CurrentCharger.IsValid())
 	{
 		return false;
 	}
@@ -381,7 +439,8 @@ void UHorrorPhoneComponent::Navigate(const FVector2D& Value)
 	}
 	LastNavDirection = Direction;
 
-	if (Direction == FIntPoint::ZeroValue || !IsUIOpen())
+	// a dead phone shows nothing to navigate
+	if (Direction == FIntPoint::ZeroValue || !IsUIOpen() || bBatteryDead)
 	{
 		return;
 	}
@@ -425,7 +484,7 @@ void UHorrorPhoneComponent::NavigateReleased()
 
 void UHorrorPhoneComponent::Select()
 {
-	if (!IsUIOpen())
+	if (!IsUIOpen() || bBatteryDead)
 	{
 		return;
 	}
@@ -564,7 +623,7 @@ void UHorrorPhoneComponent::StowPhone()
 bool UHorrorPhoneComponent::OpenApp(FName AppId)
 {
 	UHorrorPhoneApp* App = FindApp(AppId);
-	if (!App || !App->IsAppVisible() || !RaisePhone())
+	if (!App || !App->IsAppVisible() || bBatteryDead || !RaisePhone())
 	{
 		return false;
 	}
@@ -581,7 +640,7 @@ bool UHorrorPhoneComponent::OpenApp(FName AppId)
 
 void UHorrorPhoneComponent::OpenAppAt(int32 AppIndex)
 {
-	if (!Apps.IsValidIndex(AppIndex) || !Apps[AppIndex] || AppIndex == OpenAppIndex)
+	if (!Apps.IsValidIndex(AppIndex) || !Apps[AppIndex] || AppIndex == OpenAppIndex || bBatteryDead)
 	{
 		return;
 	}
@@ -630,7 +689,11 @@ void UHorrorPhoneComponent::SetFlashlightOn(bool bOn)
 
 	if (bOn)
 	{
-		Phone->TurnOn();
+		// a dead phone stays dark until it booted again (Min Boot Battery)
+		if (!bBatteryDead)
+		{
+			Phone->TurnOn();
+		}
 	}
 	else
 	{
@@ -660,7 +723,98 @@ void UHorrorPhoneComponent::SetPhoneAvailable(bool bAvailable)
 
 void UHorrorPhoneComponent::SetClockText(FText NewTime)
 {
-	ClockText = NewTime;
+	// "23:05" / "7:05" = a time: the running clock is set
+	const FString Typed = NewTime.ToString().TrimStartAndEnd();
+	FString HourPart;
+	FString MinutePart;
+	if (Typed.Split(TEXT(":"), &HourPart, &MinutePart) && HourPart.Len() >= 1 && HourPart.Len() <= 2 && MinutePart.Len() == 2
+		&& HourPart.IsNumeric() && MinutePart.IsNumeric())
+	{
+		const int32 TypedHour = FCString::Atoi(*HourPart);
+		const int32 TypedMinute = FCString::Atoi(*MinutePart);
+		if (TypedHour >= 0 && TypedHour < 24 && TypedMinute >= 0 && TypedMinute < 60)
+		{
+			SetPhoneTime(TypedHour, TypedMinute);
+			return;
+		}
+	}
+
+	// anything else is shown instead of the time (empty = back to the clock)
+	ClockOverride = Typed.IsEmpty() ? FText::GetEmpty() : NewTime;
+	UpdateClockText(true);
+}
+
+void UHorrorPhoneComponent::SetPhoneTime(int32 Hour, int32 Minute)
+{
+	ClockMinutes = static_cast<float>(FMath::Clamp(Hour, 0, 23) * 60 + FMath::Clamp(Minute, 0, 59));
+	ClockOverride = FText::GetEmpty();
+	UpdateClockText(true);
+}
+
+void UHorrorPhoneComponent::AdvancePhoneTime(float Minutes)
+{
+	ClockMinutes = FMath::Fmod(ClockMinutes + Minutes, 1440.0f);
+	if (ClockMinutes < 0.0f)
+	{
+		ClockMinutes += 1440.0f;
+	}
+	UpdateClockText(true);
+}
+
+void UHorrorPhoneComponent::SetClockRunning(bool bRunning)
+{
+	bClockRunning = bRunning;
+}
+
+void UHorrorPhoneComponent::GetPhoneTime(int32& OutHour, int32& OutMinute) const
+{
+	const int32 Total = FMath::Clamp(FMath::FloorToInt(ClockMinutes), 0, 1439);
+	OutHour = Total / 60;
+	OutMinute = Total % 60;
+}
+
+void UHorrorPhoneComponent::UpdateClock(float DeltaTime)
+{
+	const UHorrorProjectSettings* ProjectSettings = UHorrorProjectSettings::Get();
+	const float Speed = ProjectSettings ? ProjectSettings->PhoneClockSpeed : 1.0f;
+
+	if (bClockRunning && Speed > 0.0f)
+	{
+		ClockMinutes = FMath::Fmod(ClockMinutes + DeltaTime * Speed / 60.0f, 1440.0f);
+	}
+
+	UpdateClockText(false);
+}
+
+void UHorrorPhoneComponent::UpdateClockText(bool bForce)
+{
+	const int32 Total = FMath::Clamp(FMath::FloorToInt(ClockMinutes), 0, 1439);
+	if (!bForce && Total == ShownClockMinute)
+	{
+		return;
+	}
+	ShownClockMinute = Total;
+
+	if (!ClockOverride.IsEmpty())
+	{
+		ClockText = ClockOverride;
+	}
+	else
+	{
+		const int32 ClockHour = Total / 60;
+		const int32 ClockMinute = Total % 60;
+		const UHorrorProjectSettings* ProjectSettings = UHorrorProjectSettings::Get();
+
+		if (!ProjectSettings || ProjectSettings->bPhoneClock24Hour)
+		{
+			ClockText = FText::FromString(FString::Printf(TEXT("%02d:%02d"), ClockHour, ClockMinute));
+		}
+		else
+		{
+			const int32 Hour12 = ClockHour % 12 == 0 ? 12 : ClockHour % 12;
+			ClockText = FText::FromString(FString::Printf(TEXT("%d:%02d %s"), Hour12, ClockMinute, ClockHour < 12 ? TEXT("AM") : TEXT("PM")));
+		}
+	}
 
 	if (UHorrorPhoneWidget* Widget = GetWidget())
 	{
@@ -678,6 +832,206 @@ void UHorrorPhoneComponent::SetBatteryLevel(float NewLevel)
 	}
 }
 
+void UHorrorPhoneComponent::ChangeBattery(float Delta)
+{
+	SetBatteryLevel((Phone ? Phone->GetBatteryLevel() : BatteryLevel) + Delta);
+}
+
+bool UHorrorPhoneComponent::CanReceiveCalls() const
+{
+	return bPhoneAvailable && !bBatteryDead && !CurrentCharger.IsValid();
+}
+
+bool UHorrorPhoneComponent::IsOnCharger() const
+{
+	return CurrentCharger.IsValid();
+}
+
+AHorrorPhoneCharger* UHorrorPhoneComponent::GetCharger() const
+{
+	return CurrentCharger.Get();
+}
+
+bool UHorrorPhoneComponent::PlaceOnCharger(AHorrorPhoneCharger* NewCharger, bool bInstant)
+{
+	if (!NewCharger || !bPhoneAvailable)
+	{
+		return false;
+	}
+
+	if (CurrentCharger.Get() == NewCharger)
+	{
+		return true;
+	}
+
+	// at the ear: the call ends first
+	if (Mode == EHorrorPhoneMode::Call)
+	{
+		return false;
+	}
+
+	if (bInstant)
+	{
+		SnapStowed();
+	}
+	else
+	{
+		StowPhone();
+	}
+
+	CurrentCharger = NewCharger;
+	return true;
+}
+
+void UHorrorPhoneComponent::TakeFromCharger()
+{
+	CurrentCharger.Reset();
+}
+
+void UHorrorPhoneComponent::UpdateCharging(float DeltaTime)
+{
+	AHorrorPhoneCharger* Charger = CurrentCharger.Get();
+	if (!Charger)
+	{
+		return;
+	}
+
+	if (Charger->IsCharging() && BatteryLevel < 100.0f)
+	{
+		ChangeBattery(Charger->GetChargeRate() * DeltaTime);
+	}
+}
+
+void UHorrorPhoneComponent::UpdatePower(float DeltaTime)
+{
+	// the screen eats the battery while it is used (the LED drains on its own timer)
+	if ((Mode == EHorrorPhoneMode::Using || Mode == EHorrorPhoneMode::Call) && !bBatteryDead && ScreenBatteryDrain > 0.0f && !Phone->IsInfinite())
+	{
+		Phone->SetBatteryLevel(Phone->GetBatteryLevel() - ScreenBatteryDrain * DeltaTime);
+	}
+
+	BatteryLevel = Phone->GetBatteryLevel();
+
+	if (!bBatteryDead && BatteryLevel <= 0.0f && !Phone->IsInfinite())
+	{
+		EnterDeadState();
+	}
+	else if (bBatteryDead && (BatteryLevel >= MinBootBattery || Phone->IsInfinite()))
+	{
+		LeaveDeadState();
+	}
+
+	// Battery Empty panel, then a black screen
+	if (DeadScreenTimeLeft > 0.0f)
+	{
+		DeadScreenTimeLeft -= DeltaTime;
+		if (DeadScreenTimeLeft <= 0.0f)
+		{
+			DeadScreenTimeLeft = 0.0f;
+			if (UHorrorPhoneWidget* Widget = GetWidget())
+			{
+				Widget->ShowBatteryEmpty(false);
+			}
+			Phone->SetScreenOn(false);
+		}
+	}
+
+	// warnings on the way down past a level (not again until charged above it)
+	if (!bBatteryDead && BatteryLevel < LastWarningBattery)
+	{
+		for (const float WarningLevel : LowBatteryWarnings)
+		{
+			if (LastWarningBattery > WarningLevel && BatteryLevel <= WarningLevel && BatteryLevel > 0.0f)
+			{
+				PlayPhoneSound(LowBatterySound);
+
+				LowBatteryPopupPercent = FMath::RoundToInt(WarningLevel);
+				LowBatteryPopupLeft = LowBatteryPopupTime;
+				if (UHorrorPhoneWidget* Widget = GetWidget())
+				{
+					Widget->ShowLowBatteryWarning(true, LowBatteryPopupPercent);
+				}
+				break;
+			}
+		}
+	}
+	LastWarningBattery = BatteryLevel;
+
+	if (LowBatteryPopupLeft > 0.0f)
+	{
+		LowBatteryPopupLeft -= DeltaTime;
+		if (LowBatteryPopupLeft <= 0.0f || bBatteryDead)
+		{
+			LowBatteryPopupLeft = 0.0f;
+			if (UHorrorPhoneWidget* Widget = GetWidget())
+			{
+				Widget->ShowLowBatteryWarning(false, LowBatteryPopupPercent);
+			}
+		}
+	}
+
+	// power saving: a dimmer screen while low
+	Phone->SetLowPowerDim(Phone->IsBatteryLow() && !bBatteryDead);
+}
+
+void UHorrorPhoneComponent::EnterDeadState()
+{
+	bBatteryDead = true;
+
+	CloseApp();
+	Phone->TurnOff();
+
+	// a call ends with the phone (the call component sees the phone leave the ear)
+	if (Mode == EHorrorPhoneMode::Call)
+	{
+		EndCallHold();
+	}
+
+	if (Mode == EHorrorPhoneMode::Using)
+	{
+		ShowDeadScreen();
+	}
+	else
+	{
+		Phone->SetScreenOn(false);
+	}
+
+	PlayPhoneSound(ShutdownSound);
+	OnBatteryDeadChanged.Broadcast(true);
+}
+
+void UHorrorPhoneComponent::LeaveDeadState()
+{
+	bBatteryDead = false;
+	DeadScreenTimeLeft = 0.0f;
+	LastWarningBattery = BatteryLevel;
+
+	Phone->SetScreenOn(true);
+	if (UHorrorPhoneWidget* Widget = GetWidget())
+	{
+		Widget->ShowBatteryEmpty(false);
+	}
+	PushAllToWidget();
+
+	OnBatteryDeadChanged.Broadcast(false);
+}
+
+void UHorrorPhoneComponent::ShowDeadScreen()
+{
+	if (!Phone)
+	{
+		return;
+	}
+
+	Phone->SetScreenOn(true);
+	DeadScreenTimeLeft = FMath::Max(DeadScreenTime, KINDA_SMALL_NUMBER);
+
+	if (UHorrorPhoneWidget* Widget = GetWidget())
+	{
+		Widget->ShowBatteryEmpty(true);
+	}
+}
+
 bool UHorrorPhoneComponent::BeginCallHold()
 {
 	if (Mode == EHorrorPhoneMode::Call)
@@ -685,7 +1039,7 @@ bool UHorrorPhoneComponent::BeginCallHold()
 		return true;
 	}
 
-	if (!bPhoneAvailable || !EnsurePhone() || UHorrorGameFlowLibrary::IsGameOver(this))
+	if (!bPhoneAvailable || bBatteryDead || CurrentCharger.IsValid() || !EnsurePhone() || UHorrorGameFlowLibrary::IsGameOver(this))
 	{
 		return false;
 	}
@@ -760,6 +1114,12 @@ void UHorrorPhoneComponent::SetMode(EHorrorPhoneMode NewMode)
 		}
 		UpdateHandItem();
 		PlayPhoneSound(RaiseSound);
+
+		// a dead phone: the empty battery for a moment, then black
+		if (bBatteryDead && Mode == EHorrorPhoneMode::Using)
+		{
+			ShowDeadScreen();
+		}
 	}
 
 	if (Mode == EHorrorPhoneMode::Stowed)
@@ -768,6 +1128,16 @@ void UHorrorPhoneComponent::SetMode(EHorrorPhoneMode NewMode)
 		PressTime = -1.0;
 		LastNavDirection = FIntPoint::ZeroValue;
 		PlayPhoneSound(StowSound);
+
+		if (bBatteryDead && Phone)
+		{
+			DeadScreenTimeLeft = 0.0f;
+			Phone->SetScreenOn(false);
+			if (UHorrorPhoneWidget* Widget = GetWidget())
+			{
+				Widget->ShowBatteryEmpty(false);
+			}
+		}
 	}
 
 	if (UHorrorPhoneWidget* Widget = GetWidget())
@@ -1208,6 +1578,7 @@ void UHorrorPhoneComponent::PushAllToWidget()
 
 	Widget->ClockChanged(ClockText);
 	Widget->ModeChanged(Mode);
+	Widget->ShowBatteryEmpty(DeadScreenTimeLeft > 0.0f);
 
 	WidgetBadgeSum = GetBadgeSum();
 	Widget->BadgesChanged();
@@ -1292,15 +1663,20 @@ void UHorrorPhoneComponent::OnSaveDataLoaded_Implementation()
 	// a loaded game starts with the phone in the pocket
 	SnapStowed();
 
+	bBatteryDead = BatteryLevel <= 0.0f;
+	LastWarningBattery = BatteryLevel;
+	DeadScreenTimeLeft = 0.0f;
+
 	if (Phone)
 	{
 		Phone->SetBatteryLevel(BatteryLevel);
+		Phone->SetScreenOn(!bBatteryDead);
 	}
 
-	if (UHorrorPhoneWidget* Widget = GetWidget())
-	{
-		Widget->ClockChanged(ClockText);
-	}
+	// the saved clock (BeginPlay, if it comes later, keeps it)
+	bClockFromSave = true;
+	ClockMinutes = FMath::Clamp(ClockMinutes, 0.0f, 1439.99f);
+	UpdateClockText(true);
 }
 
 // ---------- debug
@@ -1329,7 +1705,8 @@ void UHorrorPhoneComponent::DrawDebug() const
 		const FTransform Hand = ArmsMesh->GetSocketTransform(TEXT("hand_r"));
 		DrawDebugCoordinateSystem(MyWorld, Hand.GetLocation(), Hand.Rotator(), 3.0f, false, -1.0f, SDPG_Foreground, 0.4f);
 
-		// the bones are last frame's here: read it while standing still
+		// the bones are last frame's here: read it while standing still.
+		// On-screen text is the documented exception to "no AddOnScreenDebugMessage": debug only, behind Horror.Phone.Debug
 		if (bHasTarget && GEngine)
 		{
 			const double Distance = FVector::Dist(Target.GetLocation(), Hand.GetLocation());

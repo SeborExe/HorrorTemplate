@@ -55,7 +55,31 @@ void AHorrorPhone::BeginPlay()
 void AHorrorPhone::SetScreenBrightness(float NewBrightness)
 {
 	ScreenBrightness = FMath::Max(NewBrightness, 0.0f);
-	Screen->SetTintColorAndOpacity(FLinearColor(ScreenBrightness, ScreenBrightness, ScreenBrightness, 1.0f));
+	ApplyScreenTint();
+}
+
+void AHorrorPhone::SetLowPowerDim(bool bDim)
+{
+	if (bLowPowerDim != bDim)
+	{
+		bLowPowerDim = bDim;
+		ApplyScreenTint();
+	}
+}
+
+void AHorrorPhone::ApplyScreenTint()
+{
+	const float Brightness = ScreenBrightness * (bLowPowerDim ? LowBatteryScreenScale : 1.0f);
+	Screen->SetTintColorAndOpacity(FLinearColor(Brightness, Brightness, Brightness, 1.0f));
+}
+
+void AHorrorPhone::SetScreenOn(bool bOn)
+{
+	if (bScreenOn != bOn)
+	{
+		bScreenOn = bOn;
+		Screen->SetVisibility(bOn);
+	}
 }
 
 void AHorrorPhone::TurnOn()

@@ -196,6 +196,19 @@ private:
 	/** The HUD banner is up */
 	bool bHUDBannerShown = false;
 
+	/** A call that came while the phone couldn't ring (dead battery, on a charger): it rings once the phone can. Not saved */
+	UPROPERTY(Transient)
+	TObjectPtr<UHorrorPhoneContact> PendingContact;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDialogueAsset> PendingConversation;
+
+	float PendingRingTime = 0.0f;
+	bool bPendingCanDecline = true;
+
+	/** Keeps the call for later (a newer one replaces a waiting one) */
+	void QueueCall(UHorrorPhoneContact* Contact, UDialogueAsset* Conversation, float RingTime, bool bCanDecline);
+
 	UHorrorPhoneComponent* GetPhoneComponent() const;
 	UHorrorPhoneWidget* GetScreen() const;
 

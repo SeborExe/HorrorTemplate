@@ -82,6 +82,14 @@ void UHorrorMessagesComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	// a dead phone gets nothing: every chat waits until it is charged again
+	const AHorrorMainPlayerController* PlayerController = Cast<AHorrorMainPlayerController>(GetOwner());
+	const UHorrorPhoneComponent* PhoneComponent = PlayerController ? PlayerController->GetPhone() : nullptr;
+	if (PhoneComponent && PhoneComponent->IsBatteryDead())
+	{
+		return;
+	}
+
 	// by index: the flow may add chats (an option's action starting another conversation)
 	for (int32 Index = 0; Index < Threads.Num(); ++Index)
 	{
@@ -104,7 +112,18 @@ void UHorrorMessagesComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 			Threads[Index].Timer -= DeltaTime;
 			if (Threads[Index].Timer <= 0.0f)
 			{
-				DeliverNode(Index);
+				// hesitation: "typing..." goes away, then comes back (Waiting types the message again)
+				if (Threads[Index].TypingPauses < MaxTypingPauses && FMath::FRand() < TypingPauseChance)
+				{
+					++Threads[Index].TypingPauses;
+					Threads[Index].Phase = EHorrorPhoneChatPhase::Waiting;
+					Threads[Index].Timer = FMath::FRandRange(TypingPauseMin, FMath::Max(TypingPauseMin, TypingPauseMax));
+					NotifyChatChanged(Index);
+				}
+				else
+				{
+					DeliverNode(Index);
+				}
 			}
 			break;
 

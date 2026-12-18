@@ -65,9 +65,20 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category="Phone")
 	void BatteryChanged(float Percent, bool bLow);
 
-	/** The clock text changed (Set Clock Text on the phone component) */
+	/** The clock text changed (the running clock's minute, Set / Advance Phone Time, Set Clock Text) */
 	UFUNCTION(BlueprintImplementableEvent, Category="Phone")
 	void ClockChanged(const FText& Time);
+
+	/**
+	 *  The battery ran out (or the phone was raised while dead): show / hide BatteryEmptyPanel (black, an empty battery
+	 *  icon). The phone hides the whole screen Dead Screen Time after bShow, so the panel is only seen that long
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Battery")
+	void ShowBatteryEmpty(bool bShow);
+
+	/** The battery fell below a warning level: show LowBatteryPopup ("Battery low", Percent %) / hide it again */
+	UFUNCTION(BlueprintImplementableEvent, Category="Phone|Battery")
+	void ShowLowBatteryWarning(bool bShow, int32 Percent);
 
 	/** Stowed / Using / Torch, e.g. dim the screen while the phone is held as a flashlight */
 	UFUNCTION(BlueprintImplementableEvent, Category="Phone")

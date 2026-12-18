@@ -12,7 +12,9 @@ UHorrorPhoneWidget::UHorrorPhoneWidget(const FObjectInitializer& ObjectInitializ
 	FadedWidgets = {
 		FHorrorFadedWidget(TEXT("NotificationBanner")),
 		FHorrorFadedWidget(TEXT("InCallOverlay")),
-		FHorrorFadedWidget(TEXT("TorchDim"), 0.2f, 0.2f)
+		FHorrorFadedWidget(TEXT("TorchDim"), 0.2f, 0.2f),
+		FHorrorFadedWidget(TEXT("LowBatteryPopup")),
+		FHorrorFadedWidget(TEXT("BatteryEmptyPanel"), 0.15f, 0.0f)
 	};
 }
 
