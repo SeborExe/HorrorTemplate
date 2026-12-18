@@ -331,6 +331,7 @@ void UInteractionComponent::BeginInspect()
 
 	InspectedItem = Item;
 	bIsInspecting = true;
+	bInspectDragging = false;
 
 	OnInspectStateChanged.Broadcast(true);
 
@@ -367,6 +368,9 @@ void UInteractionComponent::StartReading()
 
 	bIsReading = true;
 	ReadPage = 0;
+
+	// LMB turns pages now; a drag held into reading must not carry on afterwards
+	bInspectDragging = false;
 
 	Note->NotifyRead(ResolveInteractingController());
 	OnReadingChanged.Broadcast(true, Note, ReadPage);
@@ -413,6 +417,7 @@ void UInteractionComponent::ConfirmPickup()
 
 	InspectedItem = nullptr;
 	bIsInspecting = false;
+	bInspectDragging = false;
 
 	UInventoryComponent* Inventory = GetInventory();
 
@@ -494,6 +499,7 @@ void UInteractionComponent::CancelInspect()
 
 	InspectedItem = nullptr;
 	bIsInspecting = false;
+	bInspectDragging = false;
 	InspectFlightAlpha = 1.0f;
 
 	if (InspectBlendTime > 0.0f && IsValid(Item))
@@ -523,12 +529,23 @@ void UInteractionComponent::AddInspectRotation(float Yaw, float Pitch)
 		return;
 	}
 
+	// like most games: hold LMB and move the mouse to turn it
+	if (bRequireDragToRotate && !bInspectDragging)
+	{
+		return;
+	}
+
 	// rotate about the camera axes so dragging feels the same whatever way the item faces
 	const FVector UpAxis = Camera->GetUpVector();
 	const FVector RightAxis = Camera->GetRightVector();
 
 	InspectedItem->AddActorWorldRotation(FQuat(UpAxis, FMath::DegreesToRadians(-Yaw * InspectRotationSpeed)));
 	InspectedItem->AddActorWorldRotation(FQuat(RightAxis, FMath::DegreesToRadians(Pitch * InspectRotationSpeed)));
+}
+
+void UInteractionComponent::SetInspectDragging(bool bDragging)
+{
+	bInspectDragging = bDragging && bIsInspecting && !bIsReading;
 }
 
 void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

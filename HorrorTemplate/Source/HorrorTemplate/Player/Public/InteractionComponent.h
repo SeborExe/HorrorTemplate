@@ -32,7 +32,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFocusedInteractableChangedDelegate,
  *  Runs a periodic line trace from the camera; the AItemBase under the crosshair
  *  is highlighted (AItemBase::Highlight / Unhighlight).
  *  Interact (E) with a focused item lifts it in front of the camera for inspection;
- *  while inspecting, look input rotates the item instead of the player.
+ *  while inspecting, look input rotates the item instead of the player - only while
+ *  the rotate key (LMB) is held when bRequireDragToRotate is on (SetInspectDragging).
  *  Interact again picks the item up into the inventory; Cancel (Esc) puts it back.
  *  When no item is focused, an actor implementing IInteractableInterface (C++ or
  *  Blueprint) under the crosshair is focused instead: highlighted through
@@ -92,6 +93,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction", meta = (ClampMin = 0, ClampMax = 20))
 	float InspectRotationSpeed = 1.0f;
 
+	/** Inspected items only turn while the rotate key (LMB) is held - SetInspectDragging. Off = any look input turns them */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction")
+	bool bRequireDragToRotate = true;
+
 	/** Camera the trace originates from. Resolved on BeginPlay */
 	UPROPERTY(Transient)
 	TObjectPtr<UCameraComponent> CachedCamera;
@@ -113,6 +118,9 @@ protected:
 
 	/** True while the inspected item is a note being read */
 	bool bIsReading = false;
+
+	/** True while the rotate key is held during inspection */
+	bool bInspectDragging = false;
 
 	/** Page shown while reading */
 	int32 ReadPage = 0;
@@ -200,8 +208,16 @@ public:
 	UFUNCTION(BlueprintPure, Category="Interaction|Note")
 	ANoteItem* GetReadNote() const;
 
-	/** Rotates the inspected item from look input. No-op when not inspecting */
+	/** Rotates the inspected item from look input. No-op when not inspecting, or not dragging with bRequireDragToRotate */
 	void AddInspectRotation(float Yaw, float Pitch);
+
+	/** Rotate key (LMB) pressed / released during inspection. Ignored (and cleared) when not inspecting or while reading */
+	UFUNCTION(BlueprintCallable, Category="Interaction")
+	void SetInspectDragging(bool bDragging);
+
+	/** True while the rotate key is held during inspection */
+	UFUNCTION(BlueprintPure, Category="Interaction")
+	bool IsInspectDragging() const { return bInspectDragging; }
 
 	/** Returns true while an item is being inspected */
 	UFUNCTION(BlueprintPure, Category="Interaction")

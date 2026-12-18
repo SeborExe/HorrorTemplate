@@ -230,7 +230,7 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   in front of the camera (pulled back 15 cm from a wall hit). Right hand / two-handed item first, else
   left; refused while inspecting, interaction-blocked or in the journal. `GetThrowCharge` (BlueprintPure,
   -1 when not charging) feeds a HUD bar. While inspecting, `DoAim` rotates the inspected item instead
-  of the camera and `DoMove` / `DoJumpStart` / hand use are suppressed. Hand use goes
+  of the camera (only while LMB is held: LMB Started → `Interaction->SetInspectDragging(true)`, released → false) and `DoMove` / `DoJumpStart` / hand use are suppressed. Hand use goes
   through the controller's inventory (`UseHandItem`). `DoStartSprint` / `DoStopSprint` /
   `DoUseLeftHand` / `DoUseRightHand` are `BlueprintCallable` for touch UI.
   `NotifyControllerChanged` binds to the new controller's inventory `OnEquippedChanged`
@@ -395,6 +395,16 @@ Blueprints are for composition, designer tuning and one-off scripted behaviour.
   space to the saved transform, then `FinishReturn` restores collision / physics. A new inspect or `EndPlay`
   (after its cancel) finishes a running return at once. A save made during the 0.25 s return could store the item
   mid-air (not handled).
+  Inspect rotate on LMB drag (Dec 18 2026, `Docs/InspectRotate_Setup.md`; built, checked in PIE by
+  Claude, waiting for the user's test): `AddInspectRotation` turns the item only while `bInspectDragging` when `bRequireDragToRotate`
+  (EditAnywhere, default true; false = old free rotation). `SetInspectDragging(bool)` (BlueprintCallable; set only while
+  inspecting and not reading) / `IsInspectDragging` (BlueprintPure); the drag is cleared in `BeginInspect`,
+  `CancelInspect`, `ConfirmPickup` and `StartReading`. The pawn sets it from `UseLeftAction` (LMB) Started while
+  inspecting and clears it on Completed / Canceled (`DoUseLeftReleased`). Without LMB the mouse does nothing during
+  inspection (camera stays locked, cursor hidden, no inertia - user's picks). HUD hint: second line of
+  `WBP_PickupItemInfo` (`SetSecondaryInfoText`), `Hold [LMB] to rotate   Click [Esc] to put down`, the same for items and
+  notes. `IA_LeftAction` has Pressed + Released triggers: together they act as a hold (Released keeps it Ongoing), so
+  don't remove Released alone.
   `SetInteractionBlocked(bool)` (counted) clears focus and makes `Interact` a no-op.
   Hold: for an `AInteractiveObject` with `SupportsHoldInteraction()`, `Interact` (key pressed,
   `ETriggerEvent::Started`) calls `BeginHoldInteract` and stores `HeldObject`; `StopInteract`
@@ -1600,7 +1610,7 @@ Journal app next to J, incoming calls through the dialogue system.
     Tick); frame order: world tick → Slate input → Slate widget tick + paint → FTSTicker; `NativeConstruct` runs after
     the cached Slate widget is set (`IsConstructed()` true).
 - Phone polish: battery and clock (Dec 18 2026, polish stage 5 / audit PHN-2, PHN-3, PHN-4, MSG-1; user's picks =
-  the recommended options; editor setup `Docs/PhonePolish_Setup.md`; built and set up in the editor Dec 18 2026, see "Editor setup" below; waiting for the user's PIE test):
+  the recommended options; editor setup `Docs/PhonePolish_Setup.md`; built and set up in the editor Dec 18 2026, see "Editor setup" below; tested by the user Dec 18 2026):
   - `UHorrorPhoneComponent` battery: `ScreenBatteryDrain` 0.05 %/s while Using / Call (on top of the LED timer, the
     camera's Night drain and flash cost). `UpdatePower` (each tick with the phone actor): battery ≤ 0 (not infinite) →
     `EnterDeadState` (CloseApp, LED off, a call leaves the ear via `EndCallHold`, Using → `ShowDeadScreen` else the

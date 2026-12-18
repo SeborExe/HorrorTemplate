@@ -292,6 +292,11 @@ void AHorrorPlayerPawn::DoUseLeftReleased()
 	{
 		Hiding->SetPeeking(false);
 	}
+
+	if (Interaction)
+	{
+		Interaction->SetInspectDragging(false);
+	}
 }
 
 void AHorrorPlayerPawn::DoJumpEnd()
@@ -319,7 +324,7 @@ void AHorrorPlayerPawn::DoAim(float Yaw, float Pitch)
 		return;
 	}
 
-	// while inspecting an item, look input spins the item instead of the player
+	// while inspecting an item, look input spins the item instead of the player (while LMB is held, see SetInspectDragging)
 	if (Interaction && Interaction->IsInspecting())
 	{
 		Interaction->AddInspectRotation(Yaw * LookSensitivity, Pitch * LookSensitivity);
@@ -447,8 +452,10 @@ void AHorrorPlayerPawn::DoUseLeftHand()
 		return;
 	}
 
+	// inspecting: hold LMB and move the mouse to turn the item
 	if (Interaction && Interaction->IsInspecting())
 	{
+		Interaction->SetInspectDragging(true);
 		return;
 	}
 

@@ -1,6 +1,6 @@
 # Roadmapa mechanik — HorrorTemplate (styl Fears to Fathom)
 
-Silnik: **UE 5.9** (projekt przeniesiony z 5.8 dnia 2026-12-13). Stan na 2026-12-17. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
+Silnik: **UE 5.9** (projekt przeniesiony z 5.8 dnia 2026-12-13). Stan na 2026-12-18. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
 
 Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako kopia w Projekcie
 „Horrt Template UE5”. Po skończeniu punktu odhacz go w obu miejscach.
@@ -262,8 +262,8 @@ Audyt wszystkich systemów: `Docs/Polish_Audit.md` (ID punktów, priorytet, nak�
   HUD, grafy BP bez zmian); menu i pauza z fade'em (gra rusza od razu, menu znika w 0,2 s); przejścia stron w telefonie;
   dialog wchodzi z fade'em, ▼ miga. Czasy w Project Settings → Game → Horror Template → UI Fades; węzły BP Fade In /
   Fade Out Widget (UIX-1, DLG-2, HUD-3). Podświetlenie fokusu w menu (UIX-2) jeszcze nie.
-- 🔨 Telefon: bateria i zegar (C++ 2026-12-18, setup w edytorze wg `Docs/PhonePolish_Setup.md` zrobiony 2026-12-18, czeka
-  na test): rozładowany telefon (czarny ekran, przez 1,5 s ikona pustej baterii, bez aplikacji, latarki, aparatu i
+- ✅ Telefon: bateria i zegar (C++ 2026-12-18, setup w edytorze wg `Docs/PhonePolish_Setup.md` zrobiony 2026-12-18, test
+  2026-12-18): rozładowany telefon (czarny ekran, przez 1,5 s ikona pustej baterii, bez aplikacji, latarki, aparatu i
   połączeń; SMS-y i telefony czekają do naładowania), ekran też zużywa baterię, ostrzeżenia 15% / 5% i przyciemniony
   ekran (PHN-2); ładowarka `AHorrorPhoneCharger` (działa tylko z prądem, telefon zostaje na niej, ok. 1%/s) i baterie
   do latarki `AHorrorBatteryPickup`; zegar chodzi od 23:40 (Project Settings → Horror Template → Phone|Clock), zapis,
@@ -277,6 +277,10 @@ Audyt wszystkich systemów: `Docs/Polish_Audit.md` (ID punktów, priorytet, nak�
   Sound + „wstecz” na Esc. Instrukcja edytora `Docs/Audio_Setup.md`. Kroki gracza też syntetyczne (drewno: 8 chodu,
   6 biegu, lądowanie, losowane bez powtórki; beton na później; wersja 2 tego samego dnia: model kontaktu buta, rezonansu deski i pokoju), do podmiany na nagrania. Głosy, oddech stalkera,
   drzwi, kartka i kryjówka czekają na prawdziwe nagrania (AUD-1 częściowo, AUD-3, AUD-5, AUD-6, INT-4, STK-2 tymczasowo).
+- 🔨 Obracanie przedmiotu na LPM (C++ 2026-12-18, setup w edytorze wg `Docs/InspectRotate_Setup.md` zrobiony 2026-12-18, czeka na test): podczas
+  inspekcji przedmiot obraca się tylko przy wciśniętym LPM (przytrzymaj i ruszaj myszką), bez LPM nic się nie rusza,
+  kursor ukryty, bez bezwładności; podpowiedź „Hold [LMB] to rotate” w HUD. Opcja **Require Drag To Rotate** na
+  komponencie `Interaction` (wyłączona = stare obracanie samą myszką). Przy czytaniu notatki LPM dalej przewraca strony.
 
 ## Kolejność
 
