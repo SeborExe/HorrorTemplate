@@ -293,7 +293,7 @@ Audyt wszystkich systemów: `Docs/Polish_Audit.md` (ID punktów, priorytet, nak�
 
 ## Rozdział demo (10–15 min)
 
-- 🔨 Rozdział demo z istniejących systemów (C++ 2026-12-19, zbudowane; mapa (część 1) postawiona 2026-12-19, czeka na test w PIE; projekt `Docs/DemoChapter_Design.md`,
+- 🔨 Rozdział demo z istniejących systemów (C++ 2026-12-19, zbudowane; mapa (część 1) i fabuła (część 2) zrobione 2026-12-19, czekają na test użytkownika w PIE; zostaje część 3 (stalker); projekt `Docs/DemoChapter_Design.md`,
   setup w edytorze po kolei: `Docs/DemoChapter_Map_Setup.md` → `Docs/DemoChapter_Story_Setup.md` →
   `Docs/DemoChapter_Stalker_Setup.md`): jedna noc w domu cioci Carol w lesie (pilnowanie domu). SMS-y i telefon,
   sąsiad Mr. Hale (NPC; zwrot: obok od lat nikt nie mieszka), mignięcia postaci, która znika, gdy się na nią patrzy,

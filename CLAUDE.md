@@ -1763,6 +1763,23 @@ Journal app next to J, incoming calls through the dialogue system.
       was outside), `Lamp_Shed` X 1900 (its shade hangs at 170 cm), `Bolt_Back` Z 130 (above the handle).
     - `PostProcess` (unbound): the settings of `Lvl_FirstPerson`'s volume (VHS, outline; `Lvl_StalkerTest` has none) plus
       exposure fixed at EV100 0.5 like `Lvl_MainMenu` (with free auto exposure the night looked like dusk).
+  - Part 2 (story) built Dec 19 2026 per `Docs/DemoChapter_Story_Setup.md`, checked in PIE by Claude from the key to the
+    main menu (one load from the autosave in the Power step), not played by the user yet. Assets in `/Game/Demo/` (Phone,
+    Dialogue, Notes, Items, Blueprints, Quests), actors in `Demo/Story` and `Demo/Triggers`, New Game Map =
+    `Lvl_Demo_House`, `WBP_HUD` `ChapterEndPanel` (ZOrder 200, in Faded Widgets: the WBP overrides that list, so new C++
+    defaults don't reach it). Differences from the spec:
+    - Phone Conversation Restarts on for `Trigger_Inside` and `Trigger_Escape` (an unanswered chat would block the next).
+    - `Bolt_Back` Y 993, scale Y 0.1: the door's collision hull covered it, so it couldn't be focused.
+    - Keys at Z 19.8 / 92.8 (the mesh pivot is above the mesh), `ATT_Synth_Door` (falloff 2500) for the knock.
+    - Ending: a 10th quest step (no tag, hidden objective: conversation with Carol finished) follows "Get to the car";
+      `Trigger_End` waits for the completed quest's tag `Quest.Demo.HouseSitting`, delay 4 (SMS take 17-33 s).
+      `Trigger_EndFallback` (`Fact.Demo.Escaped`, 45 s) ends the chapter when the phone is dead (chats pause then).
+    - `Key_Car` starts hidden without collision; `Trigger_CarKeysShow` (`Fact.Demo.PowerBack`, blocked by
+      `Fact.Demo.HasCarKeys`, repeatable so it runs again after a load) shows it.
+    - `DA_Quest_Test` Auto Start off (it was tracked before the demo quest); start it with `Quest.Start Quest.Test`.
+  - Quest graphs can be built with WidgetExecutor: drag from a pin to empty space, type "Step" in the menu (this doesn't
+    link), then drag pin to pin; the red error overlay blocks pins under it. Fill a node's `step` from Python with
+    `QuestStep.import_text`.
   - Editor Python gotcha: setting a property on a BP component of a placed actor re-creates the component, so get the
     component again before each `set_editor_property`. NavMesh: console `BUILDPATHS` (`RebuildNavigation` isn't enough).
 - `HorrorMenus.h` (Dec 10 2026) — `UHorrorMenuWidget` (abstract; `SetIsFocusable(true)` in the constructor;

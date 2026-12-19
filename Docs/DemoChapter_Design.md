@@ -63,7 +63,8 @@ start trigger starts it (so other maps don't get it). Steps in order, each Succe
 | `Step.Demo.Keys` | Find the car keys | `Objective.Demo.CarKeys` "Find Carol's car keys" - `Event.Item.PickedUp` + `Item.Key.Demo.Car` | yes | `Fact.Demo.HasCarKeys` |
 | `Step.Demo.Escape` | Get to the car | `Objective.Demo.ReachCar` "Get to the car" - `Event.Interact.Used` + `Object.Demo.Car` | no | `Fact.Demo.Escaped` |
 
-Then Quest Completed. The quest grants nothing else.
+A hidden 10th step (no tag, title "Get to the car") waits for `Event.Phone.ConversationFinished` + `Contact.Demo.Carol`,
+so the ending starts after her last text. Then Quest Completed. The quest grants nothing else.
 
 How the level follows the quest: every step's success grants a `Fact.Demo.*` flag, and event triggers set to
 **Trigger On Story Tags** wait for that flag and run their reactions / Actions. A trigger that fired is saved, a step
@@ -92,7 +93,9 @@ Unless noted: Trigger On Overlap off, Trigger On Story Tags on, Trigger Once on.
 | `Trigger_BackInside` | overlap box just inside the back door; Trigger On Overlap **on**, Trigger On Story Tags off; Required `Fact.Demo.PowerBack` | 0 | Door Command Slam `Door_Back` (bolt after slam off). Fear 0.4, shake Impact 0.4. Monologue (Interrupt): "...Someone's in the house." Grants `Fact.Demo.HuntStarted`. Actions: NPC Command Set Present off (NPC `Watcher`); Stalker Command Appear At `TP_Stalker_Hall` (activate after appear on); Stalker Command Follow Route `StalkerRoute_House` |
 | `Trigger_KeysTaken` | `Fact.Demo.HasCarKeys` | 0.5 | Actions: Stalker Command Investigate `TP_CarolsRoom`. Monologue (If Silent): "Got them. Out. Now." |
 | `Trigger_Escape` | `Fact.Demo.Escaped` | 0 | Actions: Lock Controls (movement + interaction); Stalker Command Deactivate (hide); Phone Contact Carol + `DLG_SMS_Demo_Carol_End` |
-| `Trigger_End` | `Fact.Demo.Escaped` | 7 | Actions: End Chapter "END OF CHAPTER ONE" / "Thank you for playing the demo.", fade 2, hold 7, delete save on |
+| `Trigger_End` | `Quest.Demo.HouseSitting` (quest completed) | 4 | Actions: End Chapter "END OF CHAPTER ONE" / "Thank you for playing the demo.", fade 2, hold 7, delete save on |
+| `Trigger_EndFallback` | `Fact.Demo.Escaped` | 45 | The same End Chapter, for a dead phone (its chats pause) |
+| `Trigger_CarKeysShow` | `Fact.Demo.PowerBack`; blocked by `Fact.Demo.HasCarKeys`; Trigger Once off | 0 | Actions: Show `Key_Car` (hidden, no collision until then) |
 
 ## 5. Phone
 
