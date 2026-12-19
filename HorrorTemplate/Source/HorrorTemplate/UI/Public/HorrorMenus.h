@@ -90,6 +90,55 @@ private:
 };
 
 /**
+ *  Base for one focusable menu element (WBP_MenuButton, the settings rows): highlighted while it holds keyboard /
+ *  gamepad focus (itself or a child, e.g. its Button or Slider) or the mouse is over it. "Highlight Changed" tells
+ *  the Blueprint to show it (brighter text, "> "), so mouse, keyboard and gamepad look the same.
+ *  Focus On Hover: the mouse moves the focus here, so only one element is lit and the arrows / d-pad go on from it
+ *  (needs Is Focusable or a Desired Focus Widget, e.g. the inner Button). Moving the focus with the arrows / d-pad
+ *  plays the menu Hover sound (the mouse hover sound stays in the Blueprint).
+ */
+UCLASS(Abstract)
+class HORRORTEMPLATE_API UHorrorMenuItemWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+
+	/** Lit now (focused or hovered) */
+	UFUNCTION(BlueprintPure, Category = "Menu")
+	bool IsHighlighted() const { return bHighlighted; }
+
+protected:
+
+	/** The highlight turned on / off: show it (e.g. the hover look) */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Menu", meta = (DisplayName = "Highlight Changed"))
+	void HighlightChanged(bool bNowHighlighted);
+
+	/** The mouse moves the focus to this element (one highlight at a time). Off = hover and focus light it separately */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Menu")
+	bool bFocusOnHover = true;
+
+	/** Focus moved here with the arrows / d-pad: play the menu Hover sound */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Menu")
+	bool bPlayFocusSound = true;
+
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+	virtual void NativeOnAddedToFocusPath(const FFocusEvent& InFocusEvent) override;
+	virtual void NativeOnRemovedFromFocusPath(const FFocusEvent& InFocusEvent) override;
+	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
+
+private:
+
+	bool bInFocusPath = false;
+	bool bMouseOver = false;
+	bool bHighlighted = false;
+
+	void RefreshHighlight();
+};
+
+/**
  *  Player controller of the main menu map: no pawn, the view from the level's menu camera (a Camera Actor
  *  tagged "MenuCamera", else the first one), MenuWidgetClass on screen, mouse cursor, UI-only input.
  *  Applies the player's settings (volumes, gamma, VHS strength) on start.

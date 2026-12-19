@@ -236,6 +236,93 @@ void UHorrorMenuWidget::PlayMenuSound(const UObject* WorldContextObject, EHorror
 	}
 }
 
+// ---------------------------------------------------------------- menu item (button / settings row)
+
+void UHorrorMenuItemWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	// tell the Blueprint the state it starts in (lit if a screen focused it while building)
+	bInFocusPath = HasFocusedDescendants() || HasAnyUserFocus();
+	bMouseOver = false;
+	bHighlighted = bInFocusPath;
+	HighlightChanged(bHighlighted);
+}
+
+void UHorrorMenuItemWidget::NativeDestruct()
+{
+	bInFocusPath = false;
+	bMouseOver = false;
+	bHighlighted = false;
+
+	Super::NativeDestruct();
+}
+
+void UHorrorMenuItemWidget::NativeOnAddedToFocusPath(const FFocusEvent& InFocusEvent)
+{
+	Super::NativeOnAddedToFocusPath(InFocusEvent);
+
+	const bool bWasHighlighted = bHighlighted;
+	bInFocusPath = true;
+	RefreshHighlight();
+
+	// arrows / d-pad only: no sound when a screen opens and focuses its first element, or for the mouse
+	if (bPlayFocusSound && !bWasHighlighted && InFocusEvent.GetCause() == EFocusCause::Navigation)
+	{
+		UHorrorMenuWidget::PlayMenuSound(this, EHorrorMenuSound::Hover);
+	}
+}
+
+void UHorrorMenuItemWidget::NativeOnRemovedFromFocusPath(const FFocusEvent& InFocusEvent)
+{
+	Super::NativeOnRemovedFromFocusPath(InFocusEvent);
+
+	bInFocusPath = false;
+	RefreshHighlight();
+}
+
+void UHorrorMenuItemWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
+
+	bMouseOver = true;
+
+	// the focus follows the mouse: only a focusable element (or its Desired Focus Widget) may take it, else
+	// Slate would give the focus to the menu screen around it
+	if (bFocusOnHover && !bInFocusPath && !IsDesignTime())
+	{
+		if (UWidget* HoverFocusWidget = GetDesiredFocusWidget())
+		{
+			HoverFocusWidget->SetFocus();
+		}
+		else if (IsFocusable())
+		{
+			SetFocus();
+		}
+	}
+
+	RefreshHighlight();
+}
+
+void UHorrorMenuItemWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
+{
+	Super::NativeOnMouseLeave(InMouseEvent);
+
+	bMouseOver = false;
+	RefreshHighlight();
+}
+
+void UHorrorMenuItemWidget::RefreshHighlight()
+{
+	// with Focus On Hover the focus stays when the mouse leaves, so the element stays lit
+	const bool bNewHighlighted = bInFocusPath || bMouseOver;
+	if (bNewHighlighted != bHighlighted)
+	{
+		bHighlighted = bNewHighlighted;
+		HighlightChanged(bHighlighted);
+	}
+}
+
 // ---------------------------------------------------------------- menu controller
 
 AHorrorMenuPlayerController::AHorrorMenuPlayerController()

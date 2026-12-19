@@ -17,7 +17,9 @@
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "CoreGlobals.h"
 #include "GameFramework/Pawn.h"
+#include "HAL/IConsoleManager.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -28,6 +30,11 @@
 #include "HorrorTemplate.h"
 
 #define LOCTEXT_NAMESPACE "HorrorPhoneCamera"
+
+static TAutoConsoleVariable<int32> CVarHorrorPhoneCaptureInterval(
+	TEXT("Horror.Phone.CaptureInterval"),
+	-1,
+	TEXT("Phone camera capture while aiming: -1 = the component's Viewfinder Capture Interval, 0 = only for the shot, N = every Nth frame (1 = every frame like before, for before / after measurements)"));
 
 UHorrorPhoneCameraComponent::UHorrorPhoneCameraComponent()
 {
@@ -68,7 +75,7 @@ void UHorrorPhoneCameraComponent::BeginPlay()
 		return;
 	}
 
-	// the photo: a small render target, filled every frame only while the camera view is up
+	// the photo: a small render target, rendered only for the shots (and a short warm-up when the view comes up)
 	RenderTarget = NewObject<UTextureRenderTarget2D>(this, TEXT("PhoneCameraTarget"));
 	RenderTarget->RenderTargetFormat = RTF_RGBA8;
 	RenderTarget->ClearColor = FLinearColor::Black;
@@ -143,12 +150,33 @@ void UHorrorPhoneCameraComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		Phone->SetBatteryLevel(Phone->GetBatteryLevel() - NightBatteryDrain * DeltaTime);
 	}
 
-	UpdateCapture();
-
-	// the flash is on: read the shot once the lit frame has been captured
-	if (FlashFramesLeft >= 0 && FlashFramesLeft-- == 0)
+	// the shot: the capture rendered its frames (the last one in an earlier frame, so it is on the GPU): read it
+	if (ShotFramesLeft == 0)
 	{
+		ShotFramesLeft = -1;
 		FinishPhoto();
+		return;
+	}
+
+	if (ShotFramesLeft > 0)
+	{
+		--ShotFramesLeft;
+		CaptureFrame();
+		return;
+	}
+
+	if (ViewWarmupLeft > 0)
+	{
+		--ViewWarmupLeft;
+		CaptureFrame();
+		return;
+	}
+
+	const int32 CaptureInterval = GetCaptureInterval();
+	if (CaptureInterval > 0 && ++IntervalFramesWaited >= CaptureInterval)
+	{
+		IntervalFramesWaited = 0;
+		CaptureFrame();
 	}
 }
 
@@ -229,7 +257,10 @@ void UHorrorPhoneCameraComponent::EnterView()
 		}
 	}
 
-	Capture->bCaptureEveryFrame = true;
+	// the capture renders only when needed: a short warm-up now (its Lumen lighting and exposure), then for the shots
+	Capture->bCaptureEveryFrame = false;
+	ViewWarmupLeft = ViewWarmupFrames;
+	IntervalFramesWaited = 0;
 	UpdateCapture();
 
 	// the HUD gives way to the camera UI
@@ -263,11 +294,9 @@ void UHorrorPhoneCameraComponent::ExitView()
 	bInView = false;
 	ZoomIndex = 0;
 
-	// a flash in progress: the shot is dropped, the LED goes back
-	if (FlashFramesLeft >= 0)
-	{
-		FlashFramesLeft = -1;
-	}
+	// a shot in progress: dropped, the LED goes back
+	ShotFramesLeft = -1;
+	ViewWarmupLeft = 0;
 	EndFlash();
 
 	if (Capture)
@@ -333,7 +362,64 @@ void UHorrorPhoneCameraComponent::UpdateCapture()
 		CaptureSettings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Lumen;
 		CaptureSettings.bOverride_ReflectionMethod = true;
 		CaptureSettings.ReflectionMethod = EReflectionMethod::Lumen;
+
+		// a shot has only a few frames to light its own Lumen scene: update as much of it per frame as the engine allows
+		CaptureSettings.bOverride_LumenSceneLightingUpdateSpeed = true;
+		CaptureSettings.LumenSceneLightingUpdateSpeed = 16.0f;
+		CaptureSettings.bOverride_LumenFinalGatherLightingUpdateSpeed = true;
+		CaptureSettings.LumenFinalGatherLightingUpdateSpeed = 4.0f;
 	}
+
+	// and the exposure follows that lighting at once (the first frame, before any bounce light, would set it too high)
+	constexpr float InstantExposureSpeed = 100.0f;
+	Capture->PostProcessSettings.bOverride_AutoExposureSpeedUp = true;
+	Capture->PostProcessSettings.AutoExposureSpeedUp = InstantExposureSpeed;
+	Capture->PostProcessSettings.bOverride_AutoExposureSpeedDown = true;
+	Capture->PostProcessSettings.AutoExposureSpeedDown = InstantExposureSpeed;
+}
+
+void UHorrorPhoneCameraComponent::ResetCaptureState()
+{
+	if (!Capture)
+	{
+		return;
+	}
+
+	// GetViewState releases the state while it isn't persistent; the next capture allocates a new one
+	Capture->bAlwaysPersistRenderingState = false;
+	Capture->GetViewState(0);
+	Capture->bAlwaysPersistRenderingState = true;
+
+	// the next capture is a camera cut
+	LastCaptureFrame = 0;
+}
+
+void UHorrorPhoneCameraComponent::CaptureFrame()
+{
+	if (!Capture)
+	{
+		return;
+	}
+
+	UpdateCapture();
+
+	// after a pause the capture's history (anti-aliasing, Lumen, exposure) belongs to an old view: start it fresh.
+	// A camera cut also sets the capture's auto exposure straight to its target
+	constexpr uint64 StaleHistoryFrames = 10;
+	if (GFrameCounter - LastCaptureFrame > StaleHistoryFrames)
+	{
+		Capture->bCameraCutThisFrame = true;
+	}
+	LastCaptureFrame = GFrameCounter;
+
+	// rendered with this frame (before the main view)
+	Capture->CaptureSceneDeferred();
+}
+
+int32 UHorrorPhoneCameraComponent::GetCaptureInterval() const
+{
+	const int32 ConsoleInterval = CVarHorrorPhoneCaptureInterval.GetValueOnGameThread();
+	return ConsoleInterval >= 0 ? ConsoleInterval : ViewfinderCaptureInterval;
 }
 
 void UHorrorPhoneCameraComponent::BuildPostProcess(FPostProcessSettings& OutSettings) const
@@ -440,7 +526,7 @@ void UHorrorPhoneCameraComponent::PlayCameraSound(USoundBase* Sound) const
 
 bool UHorrorPhoneCameraComponent::TakePhoto()
 {
-	if (!bInView || FlashFramesLeft >= 0 || bFlashLightBoosted)
+	if (!bInView || ShotFramesLeft >= 0 || bFlashLightBoosted)
 	{
 		return false;
 	}
@@ -468,7 +554,13 @@ bool UHorrorPhoneCameraComponent::TakePhoto()
 
 	PlayCameraSound(ShutterSound);
 
-	// flash: the LED much brighter for a moment; the shot is read once that frame was captured
+	// the capture paused while aiming: a light switched since then would still be lit (or dark) in the photo
+	if (GetCaptureInterval() != 1)
+	{
+		ResetCaptureState();
+	}
+
+	// flash: the LED much brighter for a moment; the shot is read once the lit frames were captured
 	if (CameraMode == EHorrorCameraMode::Flash)
 	{
 		AHorrorPhone* PhoneActor = Phone->GetPhone();
@@ -495,13 +587,14 @@ bool UHorrorPhoneCameraComponent::TakePhoto()
 				}
 			}
 
-			FlashFramesLeft = 2;
+			ShotFramesLeft = FMath::Max(PhotoWarmupFrames, 2);
 			GetWorld()->GetTimerManager().SetTimer(FlashTimer, this, &UHorrorPhoneCameraComponent::EndFlash, FlashTime, false);
 			return true;
 		}
 	}
 
-	FinishPhoto();
+	// the capture renders a few frames from now on, then Tick reads the shot
+	ShotFramesLeft = FMath::Max(PhotoWarmupFrames, 1);
 	return true;
 }
 
@@ -512,8 +605,8 @@ void UHorrorPhoneCameraComponent::EndFlash()
 		return;
 	}
 
-	// the lit frame is not read yet (a very low frame rate): keep the light a little longer
-	if (FlashFramesLeft >= 0)
+	// the lit frames are not read yet (a low frame rate): keep the light a little longer
+	if (ShotFramesLeft >= 0)
 	{
 		GetWorld()->GetTimerManager().SetTimer(FlashTimer, this, &UHorrorPhoneCameraComponent::EndFlash, 0.03f, false);
 		return;

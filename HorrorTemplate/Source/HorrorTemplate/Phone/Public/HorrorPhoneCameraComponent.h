@@ -31,8 +31,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FHorrorPhotosChangedSignature);
  *  "through the phone": the arms and the phone are hidden from the player's view, a camera modifier adds the filter
  *  (cheap phone: grain, vignette, fringe, optional Filter Material; Night: brighter, green) and the zoom (FOV), and
  *  the full screen View Widget (WBP_CameraView) is shown, the HUD is hidden. Mouse look works (slower when zoomed).
- *  A scene capture renders the same view into a small render target every frame while the view is up; the shutter
- *  reads it (JPEG in the save) and checks the photo targets (UHorrorPhotoTargetComponent) in the frame.
+ *  A scene capture renders the same view into a small render target only when it is needed: a few frames when the
+ *  view comes up (warm-up) and a few frames after the shutter, then the shot is read (JPEG in the save) and the
+ *  photo targets (UHorrorPhotoTargetComponent) in the frame are checked. The viewfinder itself is the player's view,
+ *  so aiming costs nothing extra (Viewfinder Capture Interval / Horror.Phone.CaptureInterval keep it rendering).
  *  Modes: Photo, Flash (the phone LED flashes for the shot; noise "PhoneFlash" for the stalker), Night (drains the
  *  battery while the view is up).
  *  Photo targets with Visibility ThroughCamera / OnlyOnPhoto are hidden from the player's own view here.
@@ -165,6 +167,22 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Photo")
 	bool bPhotoLumen = true;
 
+	/** Frames the capture renders after the shutter before the shot is read (its Lumen lighting, exposure and
+	 *  anti-aliasing start from nothing and settle in them). More = closer to the viewfinder, a little later shot
+	 *  (8 = about 0.13 s at 60 fps) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Performance", meta = (ClampMin = 1, ClampMax = 30))
+	int32 PhotoWarmupFrames = 8;
+
+	/** Frames the capture renders when the camera view comes up, so its shaders and buffers are ready before the
+	 *  first shot (0 = none). The shot itself doesn't use their lighting */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Performance", meta = (ClampMin = 0, ClampMax = 60))
+	int32 ViewWarmupFrames = 2;
+
+	/** While aiming: 0 = the capture renders only for the shot (cheapest); N = also every Nth frame, to keep its
+	 *  lighting warm (1 = every frame, the old behaviour: the shot then keeps the running lighting). Console Horror.Phone.CaptureInterval overrides it */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Performance", meta = (ClampMin = 0, ClampMax = 30))
+	int32 ViewfinderCaptureInterval = 0;
+
 	/** Saved photos only: brightness multiplier if they still differ from the viewfinder (1 = as captured; 1.3 matched the viewfinder in testing) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Photo", meta = (ClampMin = 0.25, ClampMax = 4))
 	float PhotoBrightness = 1.3f;
@@ -271,8 +289,17 @@ private:
 	ESlateVisibility HUDVisibility = ESlateVisibility::SelfHitTestInvisible;
 	bool bHUDHidden = false;
 
-	/** Flash: frames left before the shot is read, the LED state to restore */
-	int32 FlashFramesLeft = -1;
+	/** The shot: capture frames left before it is read (0 = read it now, -1 = no shot in progress) */
+	int32 ShotFramesLeft = -1;
+
+	/** Warm-up captures left after the view came up; frames since the last interval capture */
+	int32 ViewWarmupLeft = 0;
+	int32 IntervalFramesWaited = 0;
+
+	/** GFrameCounter of the last capture (a long gap = camera cut for the capture's history) */
+	uint64 LastCaptureFrame = 0;
+
+	/** Flash: the LED state to restore */
 	float FlashSavedIntensity = 0.0f;
 	bool bFlashLightWasOn = false;
 	bool bFlashLightBoosted = false;
@@ -283,6 +310,16 @@ private:
 	void EnterView();
 	void ExitView();
 	void UpdateCapture();
+
+	/** Follows the camera and renders the capture once this frame */
+	void CaptureFrame();
+
+	/** Throws away the capture's view state: its Lumen scene, histories and exposure. They only update while it
+	 *  renders, so after a pause they still hold the lighting of the last capture */
+	void ResetCaptureState();
+
+	/** The capture interval while aiming (console override, else Viewfinder Capture Interval) */
+	int32 GetCaptureInterval() const;
 
 	/** Reads the render target, stores the photo, checks the targets */
 	void FinishPhoto();

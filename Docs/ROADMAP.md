@@ -281,6 +281,15 @@ Audyt wszystkich systemów: `Docs/Polish_Audit.md` (ID punktów, priorytet, nak�
   inspekcji przedmiot obraca się tylko przy wciśniętym LPM (przytrzymaj i ruszaj myszką), bez LPM nic się nie rusza,
   kursor ukryty, bez bezwładności; podpowiedź „Hold [LMB] to rotate” w HUD. Opcja **Require Drag To Rotate** na
   komponencie `Interaction` (wyłączona = stare obracanie samą myszką). Przy czytaniu notatki LPM dalej przewraca strony.
+- 🔨 Fokus w menu i wydajność aparatu (C++ 2026-12-18, setup w edytorze wg `Docs/MenuCamPolish_Setup.md`, setup
+  zrobiony 2026-12-19, otwarte problemy w `CLAUDE.md`, czeka na poprawki i test): przycisk lub wiersz ustawień z fokusem klawiatury / pada wygląda jak po najechaniu myszą, mysz
+  przenosi fokus (zawsze świeci jeden element), krok strzałką / padem gra dźwięk Hover; klasa `UHorrorMenuItemWidget`
+  dla `WBP_MenuButton` i wierszy ustawień (UIX-2). Aparat telefonu nie renderuje już scene capture co klatkę: wizjer
+  to zwykły widok gracza, capture tylko kilka klatek po wejściu w widok i po migawce (zdjęcie ok. 0,2 s później; od
+  2026-12-19 każde zdjęcie liczy światło od nowa, więc zmiana światła jest na nim widoczna);
+  zapas: **Viewfinder Capture Interval** na `PhoneCamera`, konsola `Horror.Phone.CaptureInterval 1` = stare zachowanie
+  do pomiaru (CAM-1). Do zrobienia: „Windowed fullscreen” w ustawieniach wchodzi na strzałki `<` `>` → poprawka
+  układu `WBP_SettingChoice` wg `Docs/SettingChoice_Layout_Fix.md` (2026-12-19).
 
 ## Kolejność
 

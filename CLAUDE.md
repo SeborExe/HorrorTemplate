@@ -1108,7 +1108,8 @@ Journal app next to J, incoming calls through the dialogue system.
     attached actors and the phone go into `PlayerController->HiddenActors` (and the capture's); a
     `UHorrorPhoneCameraModifier` (camera modifier) adds the zoom FOV and the filter post process; the HUD is hidden
     and `ViewWidgetClass` (`UHorrorCameraViewWidget`) is shown. A `USceneCaptureComponent2D` (480 × 270, FinalColorLDR,
-    persistent view state) follows the camera every frame while in view; `TakePhoto` reads the render target
+    persistent view state) renders only on demand since Dec 18 2026 (audit CAM-1, see "Menu focus + camera performance"
+    below): `CaptureFrame` = follow the camera + `CaptureSceneDeferred`; `TakePhoto` starts a shot, Tick reads the render target
     (`ReadPixels`), applies `PhotoBrightness` (C++ default 1.3 since Dec 17 2026), compresses JPEG (`FImageUtils::CompressImage`). Modes Photo / Flash
     (LED × 8, battery, noise "PhoneFlash") / Night (`NightGain` colour gain, battery drain; no exposure bias:
     it triggers Lumen's CachedLightingPreExposure warning).
@@ -1670,6 +1671,45 @@ Journal app next to J, incoming calls through the dialogue system.
     - `Lvl_StalkerTest`: `Charger_B` (1440, 12.2, 4.6) yaw 90, Power Circuit `Power.House` (= `FuseBox_B`);
       `Battery_Test` (440, 465, 0.75).
     - Sounds: low battery `S_Phone_Buzz`, shutdown `S_Cam_Error`, charger `S_Light_SwitchClick`.
+- Menu focus + camera performance (Dec 18 2026, polish / audit UIX-2 + CAM-1; editor steps `Docs/MenuCamPolish_Setup.md`,
+  built and set up, see the open issues below):
+  - `UHorrorMenuItemWidget` (`HorrorMenus.h`, abstract): parent for one focusable menu element (`WBP_MenuButton`,
+    `WBP_SettingSlider` / `Toggle` / `Choice`). Highlighted = in the focus path (`NativeOnAddedToFocusPath` /
+    `NativeOnRemovedFromFocusPath`, so focus on its inner Button / Slider counts) or mouse over
+    (`NativeOnMouseEnter` / `Leave`). BP event **Highlight Changed (bNowHighlighted)** (also once after Construct),
+    pure `IsHighlighted`. `bFocusOnHover` (on): mouse enter focuses `GetDesiredFocusWidget()`, else the widget when
+    `IsFocusable()`, else nothing - `FSlateApplication::SetUserFocus` walks up to the nearest focusable widget, so a
+    non-focusable row would focus the whole menu screen. `bPlayFocusSound` (on): Hover menu sound only when the cause
+    is `EFocusCause::Navigation` (screen-open focus and mouse play nothing; the BP's On Hovered keeps the mouse sound).
+    Engine facts checked: `UUserWidget::NativeOnFocusChanging` fires Added only when newly in the path, so focus moving
+    from the user widget to its own child fires nothing; `NativeOnFocusReceived` forwards to the Desired Focus Widget.
+  - `UHorrorPhoneCameraComponent`: the capture never has `bCaptureEveryFrame`. `ViewWarmupFrames` (2) captures when
+    the view comes up, `PhotoWarmupFrames` (8; flash at least 2) captures after the shutter, then Tick reads the shot
+    one frame after the last capture (`ShotFramesLeft`: N..1 = capture, 0 = read, -1 = idle; replaces
+    `FlashFramesLeft`). `ViewfinderCaptureInterval` (0) = extra captures while aiming; console
+    `Horror.Phone.CaptureInterval` (-1 = component, 0 = shot only, 1 = every frame like before). After more than 10
+    frames without a capture `bCameraCutThisFrame` is set (fresh TAA / Lumen history; the engine's eye adaptation
+    jumps to its target on a camera cut, `PostProcessEyeAdaptation.cpp` ForceTarget). The capture keeps its own
+    Lumen scene data (`AddLumenSceneData` per view state), which is why it warms up. Before (cost): render thread 13-15 ms vs
+    8 ms, GPU 8-9 vs 6 ms in the camera view (Dec 13 2026); after (Dec 19 2026, csvprofile): GPU 6.2 ms (9.1 with
+    interval 1, 6.5 with interval 3, 6.0 stowed), game thread 13.1 vs 15.8 ms.
+  - Editor setup done Dec 19 2026 (the four widgets reparented, compiled + saved). Open issues found in PIE:
+    - Fixed: the `WBP_MenuButton` instances in `WBP_MainMenu`, `WBP_Settings`, `WBP_Confirm` and `WBP_Difficulty` had their
+      own Is Focusable = off, so the main menu opened with the focus on the screen itself. Now on; gamepad checked in PIE.
+      A new menu button instance needs it on too (Desired Focus Widget can't forward to a non-focusable one).
+    - `UHorrorMenuItemWidget`: highlighted = focus || mouse over, so a resting mouse + arrows light two buttons.
+    - Settings: Down / Up skip the toggle rows and don't reach Reset / Back (Tab does).
+    - Settings → Picture (Dec 19 2026, user's PIE screenshot): "Windowed fullscreen" in the Window mode row is wider than
+      the space between `WBP_SettingChoice`'s `<` / `>` and runs into both arrows. Layout fix (wider value slot = slider
+      width, 12 px padding, value text Clip To Bounds + Ellipsis, option texts unchanged) in
+      `Docs/SettingChoice_Layout_Fix.md`, waiting for Rider + test.
+  - Photos after a light change (fixed Dec 19 2026): the paused capture kept the old Lumen lighting, so a room whose
+    power just went out was still lit in the photo. `TakePhoto` now calls `ResetCaptureState` (view state released
+    through `bAlwaysPersistRenderingState` off + `GetViewState(0)`; not with capture interval 1) and `UpdateCapture`
+    sets Lumen Scene Lighting Update Speed 16, Final Gather 4 and Auto Exposure Speed Up / Down 100 on the capture
+    only. Faster Lumen or more frames without the reset don't help; the reset without the fast exposure overexposes lit
+    rooms. Checked in PIE against interval 1: dark, lit, flash, right after opening; Night is a little darker
+    (mean luma 65 vs 83). A shot takes about 0.2 s.
 - `HorrorMenus.h` (Dec 10 2026) — `UHorrorMenuWidget` (abstract; `SetIsFocusable(true)` in the constructor;
   `NativeOnKeyDown` Escape / `Gamepad_FaceButton_Right` / `Gamepad_Special_Right` → BlueprintNativeEvent
   `Back`, Handled - nested menus handle their own Back first because key events bubble up from the focus),
@@ -1690,7 +1730,8 @@ Journal app next to J, incoming calls through the dialogue system.
   - Project Settings → Horror Template filled (MainMenuMap `Lvl_MainMenu`, NewGameMap `Lvl_StalkerTest`).
   - `/Game/UI/Menu/`:
     - `WBP_MenuButton`: `Label`, dispatcher `Clicked`, `FocusButton`; focusable, forwards focus to its Button.
-      Hover = brighter text + "> "; keyboard / gamepad focus has no highlight yet.
+      Hover = brighter text + "> "; keyboard / gamepad focus has no highlight yet (Dec 18 2026: to be reparented to
+      `HorrorMenuItemWidget`, look moved to Highlight Changed, per `Docs/MenuCamPolish_Setup.md`).
     - `WBP_Confirm`: `Ask(Message)`, `Confirmed` / `Cancelled`.
     - Row widgets with `FocusControl`:
       - `WBP_SettingSlider`: Min / Max / Step / DisplayMultiplier / Decimals / Prefix / Suffix, `SetValue` / `GetValue`, `ValueChanged`.
@@ -1700,6 +1741,8 @@ Journal app next to J, incoming calls through the dialogue system.
         `UCheckBox::SetIsChecked` doesn't broadcast.
       - `WBP_SettingToggle`: `SetChecked` / `GetChecked`, `Toggled`.
       - `WBP_SettingChoice`: `Options`, `SetOptions` / `SetIndex` / `GetIndex`, `Changed`.
+        `ControlBox` (SizeBox 400 px, same as the slider row's 300 + 100) → `ControlRow` [`<`, `ValueText` (Fill, 12 px
+        side padding, Clip To Bounds + Ellipsis), `>`] (Dec 19 2026, `Docs/SettingChoice_Layout_Fix.md`).
     - `WBP_Settings`:
       - `Working` is the only source of truth.
         - `Open`: Working = Get Settings → `FillControls`.
