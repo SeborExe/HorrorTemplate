@@ -55,6 +55,7 @@ struct FHorrorHUDPhoneBanner
  *   - Journal Entry Added         - a new note went into the journal ("Journal updated")
  *   - Hidden Changed / Breath Changed - in a hiding spot: hints ("E Leave", "LMB Peek", "Space Hold breath"), breath bar
  *   - Game Over                   - the death screen text (UHorrorGameFlowLibrary::GameOver), drawn above the fade
+ *   - Chapter End                 - the end-of-chapter screen (UHorrorGameFlowLibrary::EndChapter), drawn above the fade
  *   - Settings Changed            - the player's options changed (e.g. subtitle size); also once at the start
  *   - Phone Notification          - a text message came while the phone is away ("New message from Mom")
  *   - Hide Phone Notification     - its time is up (or a call needs the slot)
@@ -156,6 +157,9 @@ public:
 
 	/** Shows the game over screen (UHorrorGameFlowSubsystem) */
 	void ShowGameOver(const FText& Message);
+
+	/** Shows the end-of-chapter screen (UHorrorGameFlowSubsystem::EndChapter) */
+	void ShowChapterEnd(const FText& ChapterTitle, const FText& ChapterSubtitle);
 
 	/** The player's options (UHorrorSettingsSubsystem): at the start and after every change */
 	void ApplySettings(const FHorrorSettingsData& Settings) { BP_SettingsChanged(Settings); }
@@ -276,6 +280,13 @@ protected:
 	/** The player died (caught). Show Message over the black screen; the game reloads the last save by itself */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Game Over"))
 	void BP_ShowGameOver(const FText& Message);
+
+	/**
+	 *  The chapter ended: show ChapterTitle ("End of Chapter One") and ChapterSubtitle over the black screen, e.g. in a
+	 *  ChapterEndPanel (fades in by itself). The main menu opens by itself after the end screen's time
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Chapter End"))
+	void BP_ShowChapterEnd(const FText& ChapterTitle, const FText& ChapterSubtitle);
 
 	/** The player's options: e.g. Subtitle Scale for the subtitle font size. Comes at the start and after every change */
 	UFUNCTION(BlueprintImplementableEvent, Category="HUD", meta = (DisplayName = "Settings Changed"))

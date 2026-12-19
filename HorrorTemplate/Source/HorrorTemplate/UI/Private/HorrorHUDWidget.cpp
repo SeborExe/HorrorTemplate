@@ -30,7 +30,9 @@ UHorrorHUDWidget::UHorrorHUDWidget(const FObjectInitializer& ObjectInitializer)
 		FHorrorFadedWidget(TEXT("JournalPanel")),
 		FHorrorFadedWidget(TEXT("SceneText"), 0.6f, 0.8f),
 		// over the black screen, slowly; gone with the level reload
-		FHorrorFadedWidget(TEXT("GameOverPanel"), 1.5f, 0.0f)
+		FHorrorFadedWidget(TEXT("GameOverPanel"), 1.5f, 0.0f),
+		// the end of a chapter, the same way
+		FHorrorFadedWidget(TEXT("ChapterEndPanel"), 1.5f, 0.0f)
 	};
 }
 
@@ -89,6 +91,12 @@ void UHorrorHUDWidget::ShowGameOver(const FText& Message)
 {
 	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
 	BP_ShowGameOver(Message);
+}
+
+void UHorrorHUDWidget::ShowChapterEnd(const FText& ChapterTitle, const FText& ChapterSubtitle)
+{
+	FHorrorUIFadeWatch::FScope FadeScope(FadeWatch);
+	BP_ShowChapterEnd(ChapterTitle, ChapterSubtitle);
 }
 
 void UHorrorHUDWidget::SetupInventory(UInventoryComponent* InInventory)

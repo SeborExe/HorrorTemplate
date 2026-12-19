@@ -17,6 +17,7 @@ class USceneComponent;
 class USoundBase;
 class UHorrorPhoneContact;
 class UDialogueAsset;
+class UDialogueAction;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEventTriggeredSignature, AActor*, InstigatorActor);
 
@@ -31,7 +32,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEventTriggeredSignature, AActor*, I
  *  Built-in reactions, all optional: grant / remove story flags, a sound (2D or 3D at FocusPoint),
  *  a camera shake, a fear spike, a forced look at FocusPoint, trigger listed jumpscares, a monologue
  *  (the player character says something - an asset or one line typed here), a phone conversation
- *  (a contact starts writing: PhoneContact + PhoneConversation), a phone call (PhoneCallContact + PhoneCallConversation).
+ *  (a contact starts writing: PhoneContact + PhoneConversation), a phone call (PhoneCallContact + PhoneCallConversation),
+ *  and a list of Actions - the same story actions as in dialogue options (quests, story tags, phone time, power,
+ *  stalker / NPC / door commands, show / hide actors, scene text, end of the chapter; StoryWorldActions.h).
+ *
+ *  Trigger On Story Tags: fires by itself as soon as Required Story Tags are all set and none of Blocked By Story Tags
+ *  (no tags = when the level starts), so a quest step that grants a tag on enter can drive the level. Not while a save
+ *  is loading; a once-only trigger that fired is saved and stays fired.
  *  Anything else: the "Event Triggered" Blueprint event in a subclass, or bind On Triggered from
  *  the Level Blueprint (select the placed trigger, right click in the Level Blueprint).
  *  Also reports the quest event Event.Trigger.Fired with TriggerTag as context.
@@ -52,6 +59,10 @@ public:
 	/** True when it may fire now: not used up, not cooling down, story flags satisfied */
 	UFUNCTION(BlueprintPure, Category = "Event Trigger")
 	bool CanTrigger() const;
+
+	/** Required Story Tags all set and none of Blocked By Story Tags (true when both are empty) */
+	UFUNCTION(BlueprintPure, Category = "Event Trigger")
+	bool AreStoryTagsMet() const;
 
 	/** Lets a once-only event fire again */
 	UFUNCTION(BlueprintCallable, Category = "Event Trigger")
@@ -92,6 +103,14 @@ protected:
 	/** Fire when the player walks into the Trigger box. Off = only Trigger Event starts it */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Trigger")
 	bool bTriggerOnOverlap = true;
+
+	/**
+	 *  Fire by itself as soon as Required Story Tags are all set and none of Blocked By Story Tags is (checked 4 times
+	 *  a second, not while a save loads). No tags = when the level starts. The Watch Rule still applies. A repeatable
+	 *  trigger fires each time the tags become set again
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Trigger")
+	bool bTriggerOnStoryTags = false;
 
 	/** Fire only once (saved). Off = repeatable after RetriggerCooldown */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Trigger")
@@ -213,11 +232,22 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Trigger|Reactions")
 	bool bPhoneCallCanDecline = true;
 
+	/**
+	 *  Story actions run in order after the reactions above (Speaker = this trigger): Start Quest, Grant Story Tags,
+	 *  Set Phone Time, Power, Stalker Command, NPC Command, Door Command, Show / Hide Actors, Show Scene Text, End Chapter...
+	 */
+	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Event Trigger|Reactions")
+	TArray<TObjectPtr<UDialogueAction>> Actions;
+
 	// --- state
 
 	/** Set when it has fired. Saved */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category = "Event Trigger")
 	bool bHasFired = false;
+
+	/** Fired, but the reactions wait for Trigger Delay. Saved: a game saved in between runs them after the load */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category = "Event Trigger")
+	bool bReactionsPending = false;
 
 	/** The event happened: put custom reactions here (door slam, lights, animation). InstigatorActor may be null */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Event Trigger", meta = (DisplayName = "Event Triggered"))
@@ -245,6 +275,18 @@ private:
 
 	/** Trigger overlaps from bHasFired (BeginPlay, load, reset) */
 	void ApplyRestingState();
+
+	/** Trigger On Story Tags: starts / stops the check timer */
+	void UpdateStoryTagWatch();
+
+	/** Trigger On Story Tags: fires when the tags just became met */
+	void CheckStoryTags();
+
+	/** Runs the reactions now, or after Trigger Delay */
+	void ScheduleReactions();
+
+	FTimerHandle StoryTagTimer;
+	bool bStoryTagsWereMet = false;
 
 	TWeakObjectPtr<AActor> PendingInstigator;
 	FTimerHandle DelayTimer;

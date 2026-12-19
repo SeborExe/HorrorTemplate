@@ -17,6 +17,8 @@
 #include "Dialogue/DialogueAsset.h"
 #include "QuestFunctionLibrary.h"
 #include "QuestManagerComponent.h"
+#include "SaveKitSubsystem.h"
+#include "Dialogue/DialogueAction.h"
 
 AHorrorEventTrigger::AHorrorEventTrigger()
 {
@@ -47,6 +49,14 @@ void AHorrorEventTrigger::BeginPlay()
 	}
 
 	ApplyRestingState();
+	UpdateStoryTagWatch();
+
+	// the save came in before BeginPlay, from a game saved while the reactions waited for Trigger Delay
+	if (bReactionsPending && !GetWorldTimerManager().IsTimerActive(DelayTimer))
+	{
+		PendingInstigator = UGameplayStatics::GetPlayerPawn(this, 0);
+		ScheduleReactions();
+	}
 }
 
 void AHorrorEventTrigger::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -73,6 +83,11 @@ bool AHorrorEventTrigger::CanTrigger() const
 		}
 	}
 
+	return AreStoryTagsMet();
+}
+
+bool AHorrorEventTrigger::AreStoryTagsMet() const
+{
 	if (RequiredStoryTags.IsEmpty() && BlockedByStoryTags.IsEmpty())
 	{
 		return true;
@@ -194,6 +209,15 @@ void AHorrorEventTrigger::FireEvent(AActor* InstigatorActor)
 		Trigger->SetGenerateOverlapEvents(false);
 	}
 
+	UpdateStoryTagWatch();
+	ScheduleReactions();
+}
+
+void AHorrorEventTrigger::ScheduleReactions()
+{
+	// saved with the trigger: a save made during the delay still gets the reactions after the load
+	bReactionsPending = true;
+
 	if (TriggerDelay > 0.0f)
 	{
 		GetWorldTimerManager().SetTimer(DelayTimer, this, &ThisClass::RunReactions, TriggerDelay, false);
@@ -206,6 +230,8 @@ void AHorrorEventTrigger::FireEvent(AActor* InstigatorActor)
 
 void AHorrorEventTrigger::RunReactions()
 {
+	bReactionsPending = false;
+
 	AActor* InstigatorActor = PendingInstigator.Get();
 	const FVector FocusLocation = FocusPoint->GetComponentLocation();
 
@@ -278,6 +304,18 @@ void AHorrorEventTrigger::RunReactions()
 		}
 	}
 
+	if (!Actions.IsEmpty())
+	{
+		APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
+		for (UDialogueAction* StoryAction : Actions)
+		{
+			if (StoryAction)
+			{
+				StoryAction->Run(PlayerController, this, GetWorld());
+			}
+		}
+	}
+
 	BP_OnEventTriggered(InstigatorActor);
 	OnTriggered.Broadcast(InstigatorActor);
 
@@ -298,16 +336,77 @@ void AHorrorEventTrigger::ResetEvent()
 	CancelPendingEvent();
 
 	bHasFired = false;
+	bReactionsPending = false;
+	bStoryTagsWereMet = false;
 	LastFireTime = -1.0;
 	PendingInstigator.Reset();
 
 	ApplyRestingState();
+	UpdateStoryTagWatch();
 }
 
 void AHorrorEventTrigger::OnSaveDataLoaded_Implementation()
 {
 	// may come before or after BeginPlay; both end in the same state
 	ApplyRestingState();
+	UpdateStoryTagWatch();
+
+	// saved while waiting for Trigger Delay: the reactions never ran in that game
+	if (bReactionsPending && HasActorBegunPlay() && !GetWorldTimerManager().IsTimerActive(DelayTimer))
+	{
+		PendingInstigator = UGameplayStatics::GetPlayerPawn(this, 0);
+		ScheduleReactions();
+	}
+}
+
+void AHorrorEventTrigger::UpdateStoryTagWatch()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	const bool bWatch = bTriggerOnStoryTags && !(bTriggerOnce && bHasFired);
+	FTimerManager& Timers = GetWorldTimerManager();
+
+	if (!bWatch)
+	{
+		Timers.ClearTimer(StoryTagTimer);
+	}
+	else if (!Timers.IsTimerActive(StoryTagTimer))
+	{
+		// the first look a moment after the start, once the controller's quest log and a loading save are in place
+		Timers.SetTimer(StoryTagTimer, this, &ThisClass::CheckStoryTags, 0.25f, true, 0.5f);
+	}
+}
+
+void AHorrorEventTrigger::CheckStoryTags()
+{
+	if (!bTriggerOnStoryTags || (bTriggerOnce && bHasFired))
+	{
+		UpdateStoryTagWatch();
+		return;
+	}
+
+	// the save decides first whether it already fired
+	if (const USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(this))
+	{
+		if (SaveKit->IsLoading())
+		{
+			return;
+		}
+	}
+
+	// only the moment the tags become met counts (a repeatable trigger doesn't fire again every cooldown);
+	// requirements without a quest log can't be checked yet and count as not met
+	const bool bMet = AreStoryTagsMet();
+	const bool bBecameMet = bMet && !bStoryTagsWereMet;
+	bStoryTagsWereMet = bMet;
+
+	if (bBecameMet && !bPending)
+	{
+		TryTrigger(UGameplayStatics::GetPlayerPawn(this, 0), false);
+	}
 }
 
 void AHorrorEventTrigger::ApplyRestingState()

@@ -1284,6 +1284,13 @@ Journal app next to J, incoming calls through the dialogue system.
   at `FocusPoint`, `Jumpscares` array → `TriggerJumpscare`, BP **`Event Triggered`**,
   dispatcher `OnTriggered(Instigator)` (bind from the Level BP), quest event
   `Event.Trigger.Fired` (context `TriggerTag`).
+  Dec 19 2026 (demo chapter): `Actions` (Instanced `UDialogueAction` array; each `Run(PC, this, World)` in
+  `RunReactions` before the BP event, so a trigger can drive the world without a Level BP - see `StoryWorldActions.h`).
+  `bTriggerOnStoryTags`: fires by itself when `RequiredStoryTags` / `BlockedByStoryTags` become met (poll 0.25 s,
+  first check 0.5 s after BeginPlay; edge-detected on pure `AreStoryTagsMet()`, so a repeatable trigger doesn't re-fire
+  every cooldown; skipped while SaveKit `IsLoading()`); the box still works too. `bReactionsPending` (SaveGame): set
+  when the reactions are scheduled, cleared in `RunReactions`, so a save taken during `TriggerDelay` re-runs them after
+  the load (BeginPlay / `OnSaveDataLoaded`). `CanTrigger` = once / cooldown checks + `AreStoryTagsMet()`.
 - `UHorrorVisionLibrary` — "can the player see it": `EWatchState` NotVisible / Peripheral (on
   screen) / LookedAt. `EvaluatePoints(PC, Points, LookAngle, MaxDistance, IgnoreActor)`: a point
   counts when `ProjectWorldLocationToScreen` lands inside the viewport and a Visibility trace
@@ -1388,6 +1395,12 @@ Journal app next to J, incoming calls through the dialogue system.
   `ReloadDelay` (< 0 = never) `ReloadLastSave` = SaveKit `GetNewestSlot(autosaves too)` + `LoadGame(OpenSavedMap)`,
   else `OpenLevel(current)`. `UHorrorGameFlowLibrary::GameOver` (FadeTime 1.5, ReloadDelay 4),
   `IsGameOver`, `ReloadLastSave`, `GetGameFlow`. Console (non-Shipping): `Horror.GameOver`.
+  End of chapter (Dec 19 2026): `EndChapter(Title, Subtitle, FadeTime 2, HoldTime 7, bDeleteSave true)` → stop the
+  monologue, `LockControls`, `FadeOut`, HUD `ShowChapterEnd`, `OnChapterEnded`; after FadeTime + HoldTime
+  `FinishChapter` (waits 0.25 s while SaveKit `IsSaving`) → `EndSession`, delete every slot when bDeleteSave (the
+  chapter is one playthrough; the menu's Continue disappears), `ReturnToMainMenu`. `IsChapterEnding`; `GameOver` is
+  ignored while the chapter ends. Library `EndChapter` / `IsChapterEnding`. Console: `Horror.EndChapter [keep]`
+  (`keep` = don't delete the saves).
   Menus (Dec 10 2026, category Game Flow|Menu; maps / slot from `UHorrorProjectSettings`): `StartNewGame`
   (deletes every SaveKit slot incl. autosaves - one playthrough -, `StartNewGame(GameSlot, GameSlot, true)`,
   `OpenLevelBySoftObjectPtr(NewGameMap)`; false without a map), `ContinueGame` (`GetNewestSlot(autosaves too)` +
@@ -1444,6 +1457,22 @@ Journal app next to J, incoming calls through the dialogue system.
   Key `Version` (= 2) next to `Settings`: another / missing version → defaults, written back (the first PIE test
   saved FOV 0, all volumes / sizes 0 from `WBP_Settings`, Dec 10 2026 - black screen in game; widget fix spec
   `Docs/Settings_Widget_Fix.md`).
+- `StoryWorldActions.h` (Dec 19 2026, demo chapter) — `UDialogueAction` subclasses that drive the world, used in
+  `AHorrorEventTrigger::Actions` (and usable on dialogue options). Level actors are `TSoftObjectPtr` (fine in a level
+  actor; avoid them in dialogue assets); an empty or unloaded reference logs a warning (`Resolve`).
+  **Power** (Trip / Restore, `FuseBox` or `Circuit` (Power.*), `bInstant`), **Stalker Command** (Activate, Deactivate,
+  Appear At, Follow Route, Go To, Investigate, Search Area, Check Hiding Spot, Start Chase, Leave To, Stand Still,
+  Set Intelligence; empty Stalker = first in the world), **NPC Command** (Go To, Follow Route, Stand Still, Leave To,
+  Appear At, Set Present, Set Attention, Turn Toward, Turn Away From Player, Look At, Clear Look, Say Line, Start Talk,
+  Set Talk Enabled, Vanish / Appear When Unseen; empty NPC = the Speaker), **Door Command** (Open, Close, Open To,
+  Slam, Bolt, Unbolt, Rattle), **Show / Hide Actors** (not saved - drive it from story tags so a load repeats it),
+  **Show Scene Text** (hidden after `ShowTime`), **Time Skip** (`UAsyncTimeSkip`; `BlackoutActions` run while the
+  screen is black), **Teleport Player** (`TeleportTo` + control rotation; capsule half-height added), **Lock
+  Controls**, **End Chapter** (→ `UHorrorGameFlowLibrary::EndChapter`).
+- `DemoChapterTags.cpp` (Dec 19 2026) — the demo chapter's tags as static native tags
+  (`UE_DEFINE_GAMEPLAY_TAG_STATIC`, no ini): `Quest.Demo.HouseSitting`, `Step.Demo.*`, `Objective.Demo.*`,
+  `Fact.Demo.*`, `Trigger.Demo.*`, `Object.Demo.*`, `Item.Key.Demo.House` / `Car`, `Photo.Demo.Backyard`,
+  `Contact.Demo.Carol` / `Unknown`, `NPC.Demo.Hale`, `Power.Demo.House`. Full list in `Docs/DemoChapter_Design.md`.
 - `StoryDialogueActions.h` — `UDialogueAction` subclasses for dialogue options:
   **Grant Story Tags** (`TagsToGrant` / `TagsToRemove` on the quest log),
   **Report Quest Event** (`EventTag`, `ContextTags`, `Amount`), **Start Quest**
@@ -1466,7 +1495,9 @@ Journal app next to J, incoming calls through the dialogue system.
   centred, Collapsed; the event sets the text, then HitTestInvisible / Collapsed via a Select; Dec 14 2026, not
   tested in PIE yet). `ShowSceneText` / `HideSceneText` (called by `USceneControlComponent`) → BP
   `Show Scene Text (Text)` / `Hide Scene Text` — a line over the screen, drawn above fades.
-  `ShowGameOver` (`UHorrorGameFlowSubsystem`) → BP `Game Over (Message)`. `ShowSubtitle(Speaker, Text,
+  `ShowGameOver` (`UHorrorGameFlowSubsystem`) → BP `Game Over (Message)`. `ShowChapterEnd(Title, Subtitle)`
+  (`EndChapter`) → BP `Chapter End (ChapterTitle, ChapterSubtitle)` (Dec 19 2026; `ChapterEndPanel` with
+  `ChapterEndTitle` / `ChapterEndSubtitle`, drawn above the fade). `ShowSubtitle(Speaker, Text,
   Duration)` / `HideSubtitle` (`UMonologueComponent`) → BP `Subtitle` / `Hide Subtitle`.
   `ApplySettings(FHorrorSettingsData)` (`UHorrorSettingsSubsystem`) → BP `Settings Changed (Settings)`
   (subtitle size). The current state is pushed on setup.
@@ -1591,7 +1622,7 @@ Journal app next to J, incoming calls through the dialogue system.
     `ContinueHintMinOpacity` 0.25.
   - `UHorrorHUDWidget`: ctor, `FadedWidgets` (HUD|Fades) default SubtitlePanel, WBP_PickupItemInfo 0.1 / 0.12,
     HidingHints, BreathBar, ControlHintText, PhoneBanner, CallBanner, JournalToast, ReadingPanel, JournalPanel,
-    SceneText 0.6 / 0.8 (`WBP_HUD` class default: the real widget, `FadeInfo_Text`), GameOverPanel 1.5 / 0 (the "1.5 s fade by hand" is now C++). Every BP event call
+    SceneText 0.6 / 0.8 (`WBP_HUD` class default: the real widget, `FadeInfo_Text`), GameOverPanel 1.5 / 0 (the "1.5 s fade by hand" is now C++), ChapterEndPanel 1.5 / 0 (Dec 19 2026). Every BP event call
     is wrapped in a scope (the formerly inline Show/Hide Scene Text, Control Hint, Subtitle, Game Over moved to the .cpp).
   - `UHorrorMenuWidget`: overrides virtual `UWidget::SetVisibility` (no UFUNCTION on the override): show → fade in;
     hide → `HitTestInvisible` + fade out, then `Super::SetVisibility(pending)`; nothing fades in the frame the screen
@@ -1710,6 +1741,30 @@ Journal app next to J, incoming calls through the dialogue system.
     only. Faster Lumen or more frames without the reset don't help; the reset without the fast exposure overexposes lit
     rooms. Checked in PIE against interval 1: dark, lit, flash, right after opening; Night is a little darker
     (mean luma 65 vs 83). A shot takes about 0.2 s.
+- Demo chapter (Dec 19 2026; 10-15 min, built from the existing systems; editor work in progress):
+  - Story: house-sitting for aunt Carol in a house in the woods, one night; neighbour Mr. Hale (NPC; twist: nobody has
+    lived next door for years), glimpses of a watcher (`AHorrorNPC` with VanishWhenUnseen, driven by trigger watch
+    rules), a figure only on the photo (OnlyOnPhoto target), bed time skip to 02:13, power trip, shed fuse box, one hunt
+    for the car keys, the car = End Chapter → "End of Chapter One" → main menu.
+  - Scripting: quest `QD_Demo_HouseSitting` (9 steps, autosave, each grants a `Fact.Demo.*` tag on success) +
+    `AHorrorEventTrigger`s with `bTriggerOnStoryTags` and `StoryWorldActions` (no Level BP). Watcher appear / vanish
+    = two triggers chained by `Fact.Demo.WatcherTreeline` / `WatcherGarden`.
+  - Docs: `Docs/DemoChapter_Design.md` (beats, quest, triggers, texts), editor specs in order
+    `Docs/DemoChapter_Map_Setup.md` (`Lvl_Demo_House`, no World Partition, greybox) → `Docs/DemoChapter_Story_Setup.md`
+    (contacts, dialogues, notes, keys, quest, triggers, HUD `ChapterEndPanel`, New Game Map) →
+    `Docs/DemoChapter_Stalker_Setup.md` (watcher, photo figure, stalker, route, hiding spots, hunt triggers).
+  - Sound: `SourceArt/Audio/Door/S_Door_Knock.wav` (synthetic, 5 knocks, 48 kHz mono).
+  - Part 1 (map) built Dec 19 2026 per `Docs/DemoChapter_Map_Setup.md`, not played in PIE yet: `/Game/Maps/Lvl_Demo_House`
+    (no World Partition, `GM_Horror`), materials in `/Game/Demo/Materials/`. Differences from the spec:
+    - Door openings 110.8 wide, header from Z 224 (the size of `BP_Door`'s frame). All four doors have Open Away From
+      Player off, so they always open into the house / room.
+    - `TV_Stand` Y 345..545 (it blocked the living room arch), shed doorway X 1940..2060 (100 cm got no NavMesh),
+      `TP_Stalker_Living` (415, 250, 10) (it was inside `Coffee_Table`), NavMesh bounds from Y -2700 (`TP_Hale_Leave`
+      was outside), `Lamp_Shed` X 1900 (its shade hangs at 170 cm), `Bolt_Back` Z 130 (above the handle).
+    - `PostProcess` (unbound): the settings of `Lvl_FirstPerson`'s volume (VHS, outline; `Lvl_StalkerTest` has none) plus
+      exposure fixed at EV100 0.5 like `Lvl_MainMenu` (with free auto exposure the night looked like dusk).
+  - Editor Python gotcha: setting a property on a BP component of a placed actor re-creates the component, so get the
+    component again before each `set_editor_property`. NavMesh: console `BUILDPATHS` (`RebuildNavigation` isn't enough).
 - `HorrorMenus.h` (Dec 10 2026) — `UHorrorMenuWidget` (abstract; `SetIsFocusable(true)` in the constructor;
   `NativeOnKeyDown` Escape / `Gamepad_FaceButton_Right` / `Gamepad_Special_Right` → BlueprintNativeEvent
   `Back`, Handled - nested menus handle their own Back first because key events bubble up from the focus),

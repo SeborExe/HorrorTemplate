@@ -1,6 +1,6 @@
 # Roadmapa mechanik — HorrorTemplate (styl Fears to Fathom)
 
-Silnik: **UE 5.9** (projekt przeniesiony z 5.8 dnia 2026-12-13). Stan na 2026-12-18. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
+Silnik: **UE 5.9** (projekt przeniesiony z 5.8 dnia 2026-12-13). Stan na 2026-12-19. Legenda: ✅ gotowe · 🔨 kod napisany, czeka na build/test · 🔌 jest w pluginie, brakuje podpięcia do gry · ❌ do zrobienia
 
 Plik żyje w repo jako `Docs/ROADMAP.md` (czyta go Claude Code w Riderze) i jako kopia w Projekcie
 „Horrt Template UE5”. Po skończeniu punktu odhacz go w obu miejscach.
@@ -290,6 +290,20 @@ Audyt wszystkich systemów: `Docs/Polish_Audit.md` (ID punktów, priorytet, nak�
   zapas: **Viewfinder Capture Interval** na `PhoneCamera`, konsola `Horror.Phone.CaptureInterval 1` = stare zachowanie
   do pomiaru (CAM-1). Do zrobienia: „Windowed fullscreen” w ustawieniach wchodzi na strzałki `<` `>` → poprawka
   układu `WBP_SettingChoice` wg `Docs/SettingChoice_Layout_Fix.md` (2026-12-19).
+
+## Rozdział demo (10–15 min)
+
+- 🔨 Rozdział demo z istniejących systemów (C++ 2026-12-19, zbudowane; mapa (część 1) postawiona 2026-12-19, czeka na test w PIE; projekt `Docs/DemoChapter_Design.md`,
+  setup w edytorze po kolei: `Docs/DemoChapter_Map_Setup.md` → `Docs/DemoChapter_Story_Setup.md` →
+  `Docs/DemoChapter_Stalker_Setup.md`): jedna noc w domu cioci Carol w lesie (pilnowanie domu). SMS-y i telefon,
+  sąsiad Mr. Hale (NPC; zwrot: obok od lat nikt nie mieszka), mignięcia postaci, która znika, gdy się na nią patrzy,
+  postać widoczna tylko na zdjęciu, sen do 02:13, wyłączenie prądu i skrzynka bezpieczników w szopie, jedno polowanie
+  stalkera przy szukaniu kluczyków, ucieczka do auta → „End of Chapter One” → menu główne (zapis kasowany).
+  Nowa mapa `Lvl_Demo_House` (bez World Partition, greybox). C++: trigger zdarzeń dostał listę **Actions** (prąd,
+  stalker, NPC, drzwi, pokaż / ukryj aktory, tekst na ekranie, przeskok czasu, teleport, blokada, koniec rozdziału)
+  i **Trigger On Story Tags** (odpala się sam, gdy flagi fabuły się zgadzają; odporny na zapis w trakcie opóźnienia);
+  `EndChapter` + HUD „Chapter End” + konsola `Horror.EndChapter [keep]`; tagi rozdziału w C++ (bez ini); dźwięk
+  pukania `S_Door_Knock`.
 
 ## Kolejność
 

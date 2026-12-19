@@ -20,7 +20,8 @@
 
 void UHorrorGameFlowSubsystem::GameOver(const FText& Message, float FadeTime, float ReloadDelay)
 {
-	if (bGameOver)
+	// the ending is already on screen: being caught in its fade doesn't count
+	if (bGameOver || bChapterEnding)
 	{
 		return;
 	}
@@ -56,6 +57,76 @@ void UHorrorGameFlowSubsystem::GameOver(const FText& Message, float FadeTime, fl
 			World->GetTimerManager().SetTimer(ReloadTimer, FTimerDelegate::CreateUObject(this, &UHorrorGameFlowSubsystem::ReloadLastSave),
 				FMath::Max(ReloadDelay, 0.01f), false);
 		}
+	}
+}
+
+void UHorrorGameFlowSubsystem::EndChapter(const FText& ChapterTitle, const FText& ChapterSubtitle, float FadeTime, float HoldTime, bool bDeleteSave)
+{
+	if (bChapterEnding || bGameOver)
+	{
+		return;
+	}
+
+	bChapterEnding = true;
+	bDeleteSaveAtChapterEnd = bDeleteSave;
+
+	if (UMonologueComponent* Monologue = UMonologueComponent::GetMonologue(this))
+	{
+		Monologue->StopMonologue();
+	}
+
+	if (USceneControlComponent* SceneControl = USceneControlComponent::GetSceneControl(this))
+	{
+		SceneControl->LockControls(true, true, true);
+		SceneControl->FadeOut(FadeTime, FLinearColor::Black, true);
+	}
+
+	if (const AHorrorMainPlayerController* HorrorController = Cast<AHorrorMainPlayerController>(UGameplayStatics::GetPlayerController(this, 0)))
+	{
+		if (UHorrorHUDWidget* HUD = HorrorController->GetHUDWidget())
+		{
+			HUD->ShowChapterEnd(ChapterTitle, ChapterSubtitle);
+		}
+	}
+
+	OnChapterEnded.Broadcast();
+
+	if (HoldTime >= 0.0f)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().SetTimer(ChapterTimer, FTimerDelegate::CreateUObject(this, &UHorrorGameFlowSubsystem::FinishChapter),
+				FMath::Max(FadeTime, 0.0f) + FMath::Max(HoldTime, 0.01f), false);
+		}
+	}
+}
+
+void UHorrorGameFlowSubsystem::FinishChapter()
+{
+	USaveKitSubsystem* SaveKit = USaveKitSubsystem::Get(this);
+
+	if (bDeleteSaveAtChapterEnd && SaveKit)
+	{
+		// an autosave from the last step may still be writing: delete after it, or it comes back
+		if (SaveKit->IsSaving())
+		{
+			if (UWorld* World = GetWorld())
+			{
+				World->GetTimerManager().SetTimer(ChapterTimer, FTimerDelegate::CreateUObject(this, &UHorrorGameFlowSubsystem::FinishChapter), 0.25f, false);
+				return;
+			}
+		}
+
+		SaveKit->EndSession();
+		for (const FSaveKitSlotInfo& Info : SaveKit->GetAllSlots(/*bIncludeAutosaves*/ true))
+		{
+			SaveKit->DeleteSlot(Info.SlotName, /*bAlsoDeleteAutosave*/ true);
+		}
+	}
+
+	if (!UHorrorGameFlowLibrary::ReturnToMainMenu(this))
+	{
+		UE_LOG(LogHorrorTemplate, Warning, TEXT("End Chapter: no Main Menu Map set, staying on the end screen."));
 	}
 }
 
@@ -154,6 +225,20 @@ bool UHorrorGameFlowLibrary::IsGameOver(const UObject* WorldContextObject)
 {
 	const UHorrorGameFlowSubsystem* GameFlow = GetGameFlow(WorldContextObject);
 	return GameFlow && GameFlow->IsGameOver();
+}
+
+void UHorrorGameFlowLibrary::EndChapter(const UObject* WorldContextObject, FText ChapterTitle, FText ChapterSubtitle, float FadeTime, float HoldTime, bool bDeleteSave)
+{
+	if (UHorrorGameFlowSubsystem* GameFlow = GetGameFlow(WorldContextObject))
+	{
+		GameFlow->EndChapter(ChapterTitle, ChapterSubtitle, FadeTime, HoldTime, bDeleteSave);
+	}
+}
+
+bool UHorrorGameFlowLibrary::IsChapterEnding(const UObject* WorldContextObject)
+{
+	const UHorrorGameFlowSubsystem* GameFlow = GetGameFlow(WorldContextObject);
+	return GameFlow && GameFlow->IsChapterEnding();
 }
 
 void UHorrorGameFlowLibrary::ReloadLastSave(const UObject* WorldContextObject)
@@ -340,6 +425,16 @@ static FAutoConsoleCommandWithWorldAndArgs GHorrorGameOverCommand(
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UHorrorGameFlowLibrary::GameOver(World, NSLOCTEXT("HorrorGameFlow", "DebugGameOver", "Game Over"));
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GHorrorEndChapterCommand(
+	TEXT("Horror.EndChapter"),
+	TEXT("Horror.EndChapter [keep] - ends the chapter (fade, Chapter End screen, main menu). 'keep' = don't delete the saves."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		const bool bKeepSaves = Args.Num() > 0 && Args[0].Equals(TEXT("keep"), ESearchCase::IgnoreCase);
+		UHorrorGameFlowLibrary::EndChapter(World, NSLOCTEXT("HorrorGameFlow", "DebugChapterTitle", "End of Chapter One"),
+			NSLOCTEXT("HorrorGameFlow", "DebugChapterSubtitle", "Thanks for playing"), 2.0f, 5.0f, !bKeepSaves);
 	}));
 
 #endif

@@ -33,6 +33,19 @@ public:
 
 	bool IsGameOver() const { return bGameOver; }
 
+	/** The chapter ended (before the fade) */
+	UPROPERTY(BlueprintAssignable, Category = "Game Flow")
+	FHorrorGameOverSignature OnChapterEnded;
+
+	/**
+	 *  End of a chapter: controls locked, fade to black over FadeTime, the HUD's Chapter End screen, then after
+	 *  HoldTime the saves are deleted (bDeleteSave) and the main menu opens. HoldTime < 0 = stay (the HUD / a script
+	 *  calls Return To Main Menu). Once per world; a game over can't interrupt it
+	 */
+	void EndChapter(const FText& ChapterTitle, const FText& ChapterSubtitle, float FadeTime, float HoldTime, bool bDeleteSave);
+
+	bool IsChapterEnding() const { return bChapterEnding; }
+
 	/** Loads the newest save, or restarts the level */
 	void ReloadLastSave();
 
@@ -53,8 +66,15 @@ private:
 
 	void RunPendingLevelAction();
 
+	/** After the end screen: deletes the saves (waits for a save in flight), then the main menu */
+	void FinishChapter();
+
 	FTimerHandle ReloadTimer;
 	bool bGameOver = false;
+
+	FTimerHandle ChapterTimer;
+	bool bChapterEnding = false;
+	bool bDeleteSaveAtChapterEnd = false;
 
 	FTimerHandle LevelFadeTimer;
 	TFunction<void()> PendingLevelAction;
@@ -82,6 +102,17 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Game Flow", meta = (WorldContext = "WorldContextObject"))
 	static bool IsGameOver(const UObject* WorldContextObject);
+
+	/**
+	 *  The chapter is over: lock controls, fade to black over FadeTime, HUD "Chapter End" with ChapterTitle /
+	 *  ChapterSubtitle, and after HoldTime seconds delete the saves (bDeleteSave, so Continue doesn't drop the player
+	 *  back before the ending) and open the main menu. HoldTime < 0 = stay on the end screen. Only the first call counts
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Game Flow", meta = (WorldContext = "WorldContextObject", AdvancedDisplay = "FadeTime,HoldTime,bDeleteSave"))
+	static void EndChapter(const UObject* WorldContextObject, FText ChapterTitle, FText ChapterSubtitle, float FadeTime = 2.0f, float HoldTime = 7.0f, bool bDeleteSave = true);
+
+	UFUNCTION(BlueprintPure, Category = "Game Flow", meta = (WorldContext = "WorldContextObject"))
+	static bool IsChapterEnding(const UObject* WorldContextObject);
 
 	/** Loads the newest save (autosaves included), or restarts the level when there is none */
 	UFUNCTION(BlueprintCallable, Category = "Game Flow", meta = (WorldContext = "WorldContextObject"))
